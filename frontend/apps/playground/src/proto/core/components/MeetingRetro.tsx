@@ -16,6 +16,7 @@ import {
   retroStatuses,
   retrosOf,
   saveMyRetro,
+  captainOnRoster,
   retroMeetingDate,
   shortDateTime,
   toggleLike,
@@ -29,7 +30,7 @@ import {
 import { useDisplayTimeZone } from '@core/lib/use-display-timezone';
 import type { Study } from '@studyclub/types';
 import { Badge, Button, ButtonLink, FilterChip, Textarea, cx, toast } from '@studyclub/ui';
-import { ThumbsUp } from 'lucide-react';
+import { ChevronDown, ThumbsUp } from 'lucide-react';
 
 /* ── 👍 ───────────────────────────────────────────────────────────────── */
 
@@ -53,7 +54,7 @@ function LikeChip({ retro, section, onToggle }: { retro: Retro; section: RetroSe
       data-anno='retro:3-3'
       selected={retro.liked[section]}
       onClick={onToggle}
-      aria-label={`${retro.authorName}의 ${label}에 공감 ${count}개${retro.liked[section] ? ' · 공감 취소' : ''}`}
+      aria-label={`이 ${label} 답에 공감 ${count}개${retro.liked[section] ? ' · 공감 취소' : ''}`}
       className='tnum'
     >
       <ThumbsUp size={14} aria-hidden /> {count}
@@ -70,11 +71,14 @@ export function RetroBoard({
   meetingId,
   onMeetingChange,
   members,
+  readOnly = false,
 }: {
   study: Study;
   role: ScheduleRole;
   locale: string;
   meetingId?: string;
+  /** 열람 전용 — 백오피스 회고 탭. 작성 버튼 · 「나」 표시가 없다 */
+  readOnly?: boolean;
   /** 회차를 고를 때 — 없으면 사용자 사이트 주소(…/retro?meeting=)를 바꾼다. 백오피스 회고 탭은 탭 안 상태로 바꾼다 */
   onMeetingChange?: (meetingId: string) => void;
   /** 이 사람들만 쓸 사람으로 본다 — 백오피스 회고 탭에서 고른 반의 크루. 없으면 스터디 전체(사용자 사이트는 서버가 내 반만 준다) */
@@ -91,18 +95,20 @@ export function RetroBoard({
   if (ended.length === 0) {
     return (
       <p data-anno='retro:5' className='py-16 text-center type-body-sm text-fg-muted'>
-        아직 끝난 미팅이 없어요. 미팅이 끝나면 여기서 회고를 남기고 볼 수 있어요.
+        아직 끝난 미팅이 없습니다. 미팅이 끝나면 여기서 회고를 남기고 볼 수 있습니다.
       </p>
     );
   }
   const current = ended.find((s) => s.meeting.id === meetingId) ?? ended[ended.length - 1];
-  // 캡틴은 미팅 참여자가 아니다 — 「나」로 표시할 답이 없다. 프로토 로그인 회원이 그 반 참여자로도 잡혀 있어 백오피스 회고 탭에서 걸러 준다
+  // 백오피스 회고 탭은 열람 전용이다 — 「나」로 표시할 답이 없다. 프로토 로그인 회원이 그 반 참여자로도 잡혀 있어 걸러 준다
   const retros = retrosOf(study, current.meeting.id, undefined, members).map((r) =>
-    role === 'captain' && r.me ? { ...r, me: false } : r,
+    readOnly && r.me ? { ...r, me: false } : r,
   );
   const missing = missingOf(study, current.meeting.id, undefined, members);
   const lead = role !== 'crew';
-  const canWrite = role !== 'captain' && current.open;
+  // 쓸 사람 = 그날 반 명부에 있던 사람. 캡틴도 명부에 있으면 쓴다 — 명부에 없는 캡틴은 쓰지 않는다
+  const writer = !readOnly && current.iWrite;
+  const canWrite = writer && current.open;
   const deadline = shortDateTime(current.deadline.toISOString(), zone, true);
   const like = (r: Retro, s: RetroSection) => {
     toggleLike(study, current.meeting.id, r.authorId, s);
@@ -130,46 +136,29 @@ export function RetroBoard({
           ))}
         </div>
         <div data-anno='retro:2-3' className='flex flex-wrap items-center gap-3'>
-          {/* 쓴 사람 수는 네비게이터 · 캡틴만 — 크루에게는 남이 썼는지 보이지 않는다 */}
-          {lead && (
-            <span data-anno='retro:2-4' className='tnum type-body-sm text-fg-secondary'>
-              {current.targets}명 중 <b className='text-fg'>{current.written}명</b> 작성
-            </span>
-          )}
           <span className='tnum type-body-sm text-fg-muted'>
             {current.open ? `${deadline}까지` : `${deadline} 마감`}
           </span>
-          {role !== 'captain' &&
-            (!current.open ? (
-              <Button data-anno='retro:2-5' size='sm' disabled>
-                회고 마감
-              </Button>
-            ) : (
-              <ButtonLink
-                data-anno='retro:2-5'
-                size='sm'
-                variant={current.mine ? 'secondary' : 'primary'}
-                linkAs={Link}
-                href={retroHref(locale, study.study_id, current.meeting.id, true)}
-              >
-                {current.mine ? '내 회고 수정' : '회고 작성'}
-              </ButtonLink>
-            ))}
+          {canWrite && (
+            <ButtonLink
+              data-anno='retro:2-5'
+              size='sm'
+              variant={current.mine ? 'secondary' : 'primary'}
+              linkAs={Link}
+              href={retroHref(locale, study.study_id, current.meeting.id, true)}
+            >
+              {current.mine ? '내 회고 수정' : '회고 작성'}
+            </ButtonLink>
+          )}
         </div>
       </div>
 
       <div className={cx(lead && 'grid gap-4 lg:grid-cols-[13rem_1fr]')}>
         {lead && <WritingStatus retros={retros} missing={missing} />}
         <div className='flex min-w-0 flex-col gap-4'>
-          {/* 크루에게는 누가 안 썼는지(이름)를 보이지 않는다 — 내가 안 썼을 때만 쓰자고 권한다. 이름 목록은 네비게이터 · 캡틴의 작성 현황에만. */}
-          {canWrite && !current.mine && (
-            <p data-anno='retro:4' className='rounded-card bg-info-bg px-5 py-3 type-body-sm text-info-fg'>
-              아직 회고를 작성하지 않았어요! 회고를 작성해 생각을 나누어 보아요.
-            </p>
-          )}
           {retros.length === 0 ? (
             <p className='rounded-card border border-dashed border-border py-12 text-center type-body-sm text-fg-muted'>
-              아직 이 회차에 남긴 회고가 없어요.
+              아직 이 회차에 남긴 회고가 없습니다.
             </p>
           ) : (
             RETRO_SECTIONS.map((s, i) => (
@@ -222,15 +211,19 @@ function QuestionCard({
           <li
             key={r.authorId}
             className={cx(
-              'grid grid-cols-[7rem_1fr_auto] items-center gap-3 border-t border-border py-2.5 first:border-t-0',
+              'grid grid-cols-[1fr_auto] items-center gap-3 border-t border-border py-2.5 first:border-t-0',
               r.me && '-mx-3 rounded-control bg-brand-subtle/40 px-3',
             )}
           >
-            <span className='flex min-w-0 items-center gap-1.5 type-label-sm text-fg-secondary'>
-              <span className='truncate'>{r.authorName}</span>
-              {r.me && <Badge tone='member'>나</Badge>}
+            {/* 회고는 익명이다 — 이름 없이 답만. 내 답에만 「나」 */}
+            <span className='whitespace-pre-wrap break-words type-body-sm text-fg'>
+              {r.me && (
+                <Badge tone='member' className='mr-1.5 align-middle'>
+                  나
+                </Badge>
+              )}
+              {r[section]}
             </span>
-            <span className='whitespace-pre-wrap break-words type-body-sm text-fg'>{r[section]}</span>
             <LikeChip retro={r} section={section} onToggle={() => onLike(r, section)} />
           </li>
         ))}
@@ -241,22 +234,41 @@ function QuestionCard({
 
 function WritingStatus({ retros, missing }: { retros: Retro[]; missing: { id: string; name: string }[] }) {
   return (
-    <aside
+    <details
       data-anno='retro-lead:1'
-      className='h-fit rounded-card border border-border bg-surface-raised p-4 shadow-sm'
+      className='group h-fit rounded-card border border-border bg-surface-raised shadow-sm'
       aria-label='작성 현황'
     >
-      <p className='type-label-lg text-fg'>작성 현황</p>
-      <ul className='mt-2'>
-        {retros.map((r) => (
-          <li key={r.authorId} className='flex items-center justify-between border-t border-border py-2 type-body-sm'>
-            <span>
-              {r.authorName}
-              {r.me ? ' (나)' : ''}
-            </span>
-            <Badge tone='present'>작성</Badge>
-          </li>
-        ))}
+      {/* 서랍 — 처음엔 닫혀 있다. 쓴 수는 머리의 m/n 으로 보이니, 누가 썼는지는 열어서 본다 */}
+      <summary
+        tabIndex={0}
+        className='flex cursor-pointer list-none items-center justify-between gap-2 rounded-card px-4 py-3 [&::-webkit-details-marker]:hidden'
+      >
+        <span className='type-label-lg text-fg'>
+          작성 현황{' '}
+          <span className='tnum type-label-sm text-fg-muted'>
+            {retros.length}/{retros.length + missing.length}
+          </span>
+        </span>
+        <ChevronDown
+          size={16}
+          aria-hidden
+          className='shrink-0 text-fg-muted group-open:rotate-180 motion-safe:transition-transform'
+        />
+      </summary>
+      <ul className='px-4 pb-2'>
+        {/* 누가 썼는지만 — 쓴 순서로 두면 답 순서와 맞춰 볼 수 있다. 서버는 명부 순서, 프로토는 이름순으로 대신한다 */}
+        {[...retros]
+          .sort((a, b) => a.authorName.localeCompare(b.authorName, 'ko'))
+          .map((r) => (
+            <li key={r.authorId} className='flex items-center justify-between border-t border-border py-2 type-body-sm'>
+              <span>
+                {r.authorName}
+                {r.me ? ' (나)' : ''}
+              </span>
+              <Badge tone='present'>작성</Badge>
+            </li>
+          ))}
         {missing.map((m) => (
           <li key={m.id} className='flex items-center justify-between border-t border-border py-2 type-body-sm'>
             <span>{m.name}</span>
@@ -264,7 +276,7 @@ function WritingStatus({ retros, missing }: { retros: Retro[]; missing: { id: st
           </li>
         ))}
       </ul>
-    </aside>
+    </details>
   );
 }
 
@@ -299,18 +311,25 @@ export function RetroWriteForm({
   }, [study, meetingId]);
 
   const listHref = retroHref(locale, study.study_id, meetingId);
-  if (status === undefined) return null;
+  // 명부에 없는 캡틴은 작성 버튼이 없다. 공유된 작성 주소로 들어오면 안내 화면 없이 그 회차의 회고 탭으로 돌려보낸다
+  const [offRoster, setOffRoster] = useState(false);
+  useEffect(() => {
+    const off = role === 'captain' && !captainOnRoster(study.id);
+    setOffRoster(off);
+    if (off) router.replace(listHref);
+  }, [role, study.id, router, listHref]);
 
-  const blocked =
-    role === 'captain'
-      ? '캡틴은 미팅 참여자가 아니라 회고를 쓰지 않아요.'
-      : !status
-        ? '이 회차를 찾을 수 없어요.'
-        : !status.ended
-          ? '미팅이 끝나면 회고를 쓸 수 있어요.'
-          : !status.open
-            ? '작성 기한이 지나 회고를 쓰거나 고칠 수 없어요.'
-            : null;
+  if (status === undefined || offRoster) return null;
+
+  const blocked = !status
+    ? '이 회차를 찾을 수 없습니다.'
+    : !status.ended
+      ? '미팅이 끝나면 회고를 쓸 수 있습니다.'
+      : !status.open
+        ? '작성 기한이 지나 회고를 쓰거나 고칠 수 없습니다.'
+        : !status.iWrite
+          ? '이 회차의 회고를 작성할 수 없습니다.'
+          : null;
   if (blocked || !status) {
     return (
       <div data-anno='retro:6' className='py-16 text-center'>
@@ -323,40 +342,41 @@ export function RetroWriteForm({
   }
 
   const end = meetingWindow(study, status.meeting).end;
+
   const submit = () => {
     const errs = validateRetro(answers);
     setErrors(errs);
-    if (Object.keys(errs).length > 0) return;
-    const res = saveMyRetro(study, status.meeting.id, answers);
-    if (!res.ok) {
-      toast.error(res.reason === 'CLOSED' ? '작성 기한이 지나 저장하지 못했어요.' : '저장하지 못했어요.');
+    const firstError = RETRO_SECTIONS.find((s) => errs[s.key])?.key;
+    if (firstError) {
+      document.getElementById(`retro-${firstError}`)?.focus();
       return;
     }
-    toast.success(editing ? '회고를 고쳤어요.' : '회고를 남겼어요.');
+    const res = saveMyRetro(study, status.meeting.id, answers);
+    if (!res.ok) {
+      toast.error(res.reason === 'CLOSED' ? '작성 기한이 지나 저장하지 못했습니다.' : '회고를 저장하지 못했습니다. 다시 시도해 주세요.');
+      return;
+    }
+    toast.success(editing ? '회고가 저장되었습니다.' : '회고가 제출되었습니다.');
     router.push(listHref);
   };
 
   return (
-    <div className='mx-auto max-w-3xl'>
+    <div>
       <h2 className='type-headline-md'>
         {status.label} 회고 {editing ? '수정' : '작성'}
       </h2>
-      <p className='mt-1 type-body-sm text-fg-secondary'>오늘 미팅에서 좋았던 점, 개선할 점, 소감을 남겨 주세요.</p>
 
       <div
         data-anno='retro:7'
-        className='mt-5 flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-surface-raised px-5 py-4'
+        className='mt-4 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 type-body-sm'
       >
-        <div>
-          <p className='type-label-lg text-fg'>
-            {status.label} · {retroMeetingDate(study, status.meeting, zone)}
-            {status.meeting.title ? ` · ${status.meeting.title}` : ''}
-          </p>
-          <p className='mt-0.5 type-body-sm text-fg-muted'>
-            {shortDateTime(status.deadline.toISOString(), zone, true)}까지 쓰고 고칠 수 있어요
-          </p>
-        </div>
-        <Badge tone='ended'>미팅 종료 {shortDateTime(end.toISOString(), zone, true)}</Badge>
+        <p className='text-fg'>
+          {status.label} · {retroMeetingDate(study, status.meeting, zone)}
+          {status.meeting.title ? ` · ${status.meeting.title}` : ''}
+        </p>
+        <p className='tnum text-fg-muted'>
+          {shortDateTime(status.deadline.toISOString(), zone, true)}까지 · 종료 {shortDateTime(end.toISOString(), zone, true)}
+        </p>
       </div>
 
       <form
@@ -371,10 +391,10 @@ export function RetroWriteForm({
         {RETRO_SECTIONS.map((s, i) => (
           <Textarea
             key={s.key}
-            label={`${i + 1}. ${s.label}`}
+            id={`retro-${s.key}`}
+            label={`${i + 1}. ${s.label}${s.required ? '' : ' (선택)'}`}
             required={s.required}
-            labelHint={s.required ? undefined : '선택'}
-            helper={errors[s.key] ? undefined : s.hint}
+            help={s.hint}
             error={errors[s.key]}
             placeholder={s.placeholder}
             rows={5}
@@ -392,7 +412,7 @@ export function RetroWriteForm({
           <ButtonLink variant='secondary' linkAs={Link} href={listHref}>
             취소
           </ButtonLink>
-          <Button type='submit'>{editing ? '수정 저장' : '회고 제출'}</Button>
+          <Button type='submit'>{editing ? '저장' : '제출'}</Button>
         </div>
       </form>
     </div>

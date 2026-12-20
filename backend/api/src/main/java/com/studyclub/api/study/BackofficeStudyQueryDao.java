@@ -23,20 +23,29 @@ import org.springframework.stereotype.Repository;
 class BackofficeStudyQueryDao implements BackofficeStudyDao {
     // 정원을 차지하는 인원 — 명부 ACTIVE 중 정원 역할 (결정 D4-A, study-recruit-status/spec.md).
     // Study.recruitStatus() 에 crewCount 로 넘기는 값과 같은 기준이다.
-    private static final String CREW_COUNT =
+    private static final String CAPACITY_HOLDER_COUNT =
             "(SELECT COUNT(p.ID) FROM STUDY_PARTICIPANT p"
                     + " WHERE p.STUDY_ID = s.ID"
                     + " AND p.STATUS = 'ACTIVE'"
                     + " AND p.PARTICIPANT_ROLE IN ('MEMBER', 'LEADER'))";
 
+    // 보이는 인원 — 완료(COMPLETED)도 센다. 「인원」 정렬이 끝난 스터디를 0명으로 밀어내지 않게.
+    // StudyParticipantRepository.countCrewByStudyIds 와 같은 기준이다.
+    private static final String CREW_COUNT =
+            "(SELECT COUNT(p.ID) FROM STUDY_PARTICIPANT p"
+                    + " WHERE p.STUDY_ID = s.ID"
+                    + " AND p.STATUS IN ('ACTIVE', 'COMPLETED')"
+                    + " AND p.PARTICIPANT_ROLE IN ('MEMBER', 'LEADER'))";
+
     // Study.recruitStatus()의 조회 조건. 명부 ACTIVE 인원을 세며 신청서 수를 쓰지 않는다 (결정 D4-A).
-    // OPEN의 null 마감·null 정원·모집 회차 없음도 기존 엔티티와 동일하게 처리한다.
+    // OPEN의 null 마감·null 정원·모집 회차 없음도 기존 엔티티와 동일하게 처리한다. END_AT 이 지난 OPEN 은 끝난 스터디라 모집 마감이다.
     // 정책 변경 시 AdminStudyQueryIntegrationTest의 엔티티 대비 검증도 함께 유지한다.
     private static final String RECRUITING =
             "(s.STATUS = 'OPEN'"
+                    + " AND (s.END_AT IS NULL OR s.END_AT > :asOf)"
                     + " AND (r.RECRUIT_DEADLINE_AT IS NULL OR r.RECRUIT_DEADLINE_AT > :asOf)"
                     + " AND (r.RECRUITMENT_CAPACITY IS NULL OR "
-                    + CREW_COUNT
+                    + CAPACITY_HOLDER_COUNT
                     + " < r.RECRUITMENT_CAPACITY))";
 
     private static final String RECRUIT_ORDER = "CASE WHEN " + RECRUITING + " THEN 0 ELSE 1 END";
@@ -103,6 +112,11 @@ class BackofficeStudyQueryDao implements BackofficeStudyDao {
             params.put("status", filter.status().name());
             params.put("asOf", Timestamp.from(asOf));
         }
+        if (filter.statuses() != null) {
+            conditions.add(StudyLifecycleQuery.STATUS_SQL + " IN (:statuses)");
+            params.put("statuses", filter.statuses().stream().map(Enum::name).toList());
+            params.put("asOf", Timestamp.from(asOf));
+        }
         if (filter.studyId() != null) {
             conditions.add("s.ID = :studyId");
             params.put("studyId", filter.studyId());
@@ -159,7 +173,9 @@ class BackofficeStudyQueryDao implements BackofficeStudyDao {
                                     RECRUIT_END_ASC,
                                     RECRUIT_END_DESC,
                                     APPLICANTS_ASC,
-                                    APPLICANTS_DESC ->
+                                    APPLICANTS_DESC,
+                                    TIMEZONE_ASC,
+                                    TIMEZONE_DESC ->
                                     true;
                             default -> false;
                         };
@@ -217,8 +233,10 @@ class BackofficeStudyQueryDao implements BackofficeStudyDao {
                                     + " WHEN 'BOOK_CLUB' THEN '북클럽' WHEN 'LANGUAGE' THEN '어학'"
                                     + " WHEN 'LIFESTYLE' THEN '라이프스타일' WHEN 'PRODUCT' THEN '기획 · PM'"
                                     + " WHEN 'BUSINESS' THEN '비즈니스' WHEN 'OTHER' THEN '기타' END";
+                    // 모집 시간대 방식 — 지역을 고름 → 전 지역 → 미정(모집 회차 없음 포함)
                     case "TIMEZONE" ->
-                            "CASE s.TIMEZONE WHEN 'KST' THEN 0 WHEN 'PST' THEN 1 WHEN 'BOTH' THEN 2 END";
+                            "CASE r.RECRUITMENT_TZ_MODE WHEN 'selected' THEN 0 WHEN 'all' THEN 1"
+                                    + " ELSE 2 END";
                     case "RECRUIT_START" -> "r.START_AT";
                     case "RECRUIT_END" -> "r.RECRUIT_DEADLINE_AT";
                     case "RECRUIT" -> RECRUIT_ORDER;

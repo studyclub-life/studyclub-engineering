@@ -59,14 +59,23 @@ erDiagram
   CLUB_EVENT ||--o{ CLUB_EVENT_QUESTION : "신청 질문"
   CLUB_EVENT |o..o{ CLUB_EVENT_REGISTRATION : "신청 (FK 없음)"
   ACCOUNT |o..o{ CLUB_EVENT_REGISTRATION : "신청한 크루 (FK 없음)"
+  CLUB_EVENT |o..o{ EVENT_MAIL : "운영자 메일 (FK 없음)"
+  EVENT_MAIL ||--o{ EVENT_MAIL_RECIPIENT : "받는 사람"
+  ACCOUNT |o..o{ EVENT_MAIL : "보낸 캡틴 (FK 없음)"
+  ACCOUNT |o..o{ EVENT_MAIL_RECIPIENT : "받는 크루 (FK 없음)"
+  CLUB_EVENT_REGISTRATION |o..o{ EVENT_MAIL_RECIPIENT : "받게 된 신청 (FK 없음)"
+  NOTIFICATION_TEMPLATE |o..o{ EVENT_MAIL : "쓴 템플릿 (FK 없음)"
+  EVENT_MAIL |o..o{ NOTIFICATION : "메일 (REFERENCE_ID, FK 없음)"
+  CLUB_EVENT_REGISTRATION |o..o{ NOTIFICATION : "자동 메일 (REFERENCE_ID, FK 없음)"
   STUDY_PROGRAM ||--o{ STUDY : "기수"
   STUDY ||--o{ STUDY_GROUP : "분반"
   STUDY_GROUP ||--o{ STUDY_MEETING : "회차"
   STUDY_MEETING ||--o{ STUDY_ATTENDANCE : "출석"
   ACCOUNT ||--o{ STUDY_ATTENDANCE : ""
-  STUDY ||--o| STUDY_DISCORD_LINK : "디스코드 연결 (없을 수 있음)"
+  STUDY_PROGRAM ||--o| STUDY_DISCORD_LINK : "디스코드 연결 (없을 수 있음, 기수들이 같이 씀)"
   STUDY ||--o{ STUDY_RECRUITMENT : "모집"
   STUDY_RECRUITMENT ||--o{ STUDY_APPLICATION : "신청서"
+  STUDY_RECRUITMENT ||--o{ STUDY_RECRUITMENT_ZONE : "모집 지역"
   ACCOUNT ||--o{ STUDY_APPLICATION : ""
   STUDY_GROUP ||--o{ STUDY_PARTICIPANT : "명부"
   ACCOUNT ||--o{ STUDY_PARTICIPANT : ""
@@ -103,6 +112,14 @@ erDiagram
   CLUB_EVENT ||--o{ CLUB_EVENT_QUESTION : "신청 질문"
   CLUB_EVENT |o..o{ CLUB_EVENT_REGISTRATION : "신청 (FK 없음)"
   ACCOUNT |o..o{ CLUB_EVENT_REGISTRATION : "신청한 크루 (FK 없음)"
+  CLUB_EVENT |o..o{ EVENT_MAIL : "운영자 메일 (FK 없음)"
+  EVENT_MAIL ||--o{ EVENT_MAIL_RECIPIENT : "받는 사람"
+  ACCOUNT |o..o{ EVENT_MAIL : "보낸 캡틴 (FK 없음)"
+  ACCOUNT |o..o{ EVENT_MAIL_RECIPIENT : "받는 크루 (FK 없음)"
+  CLUB_EVENT_REGISTRATION |o..o{ EVENT_MAIL_RECIPIENT : "받게 된 신청 (FK 없음)"
+  NOTIFICATION_TEMPLATE |o..o{ EVENT_MAIL : "쓴 템플릿 (FK 없음)"
+  EVENT_MAIL |o..o{ NOTIFICATION : "메일 (REFERENCE_ID, FK 없음)"
+  CLUB_EVENT_REGISTRATION |o..o{ NOTIFICATION : "자동 메일 (REFERENCE_ID, FK 없음)"
   NOTIFICATION {
     bigint ID PK
     varchar EVENT_TYPE
@@ -110,9 +127,11 @@ erDiagram
     varchar RECIPIENT_VALUE
     bigint RECIPIENT_USER_ID
     bigint TEMPLATE_ID
-    bigint REFERENCE_ID "STUDY_NOTICE.ID 등 (FK 없음)"
+    bigint REFERENCE_ID "STUDY_NOTICE.ID · EVENT_MAIL.ID · CLUB_EVENT_REGISTRATION.ID 등 (FK 없음)"
     bigint SENDER_ACCOUNT_ID "보낸 사람 ACCOUNT.ID (FK 없음)"
     json PAYLOAD
+    varchar SUBJECT_TEMPLATE "템플릿 제목 원문 스냅샷 (행사 메일)"
+    text BODY_TEMPLATE "템플릿 본문 원문 스냅샷 (행사 메일)"
     varchar STATUS
     datetime LOCKED_AT
     varchar ERROR_TYPE
@@ -168,6 +187,7 @@ erDiagram
     varchar  REGION_GROUP         "KR / NA / ETC"
     varchar  SYSTEM_ROLE          "MEMBER / ADMIN"
     varchar  TIME_ZONE            "IANA"
+    varchar  ADMIN_DISPLAY_TIME_ZONE "백오피스 헤더 IANA"
     varchar  DISCORD_ID        UK "snowflake"
     varchar  DISCORD_HANDLE
     varchar  DISCORD_NICKNAME     "스터디클럽 서버 별명. 없으면 신청 시 필수 입력"
@@ -332,6 +352,34 @@ erDiagram
     datetime UPDATED_AT
   }
 
+  EVENT_MAIL {
+    bigint     ID                 PK
+    bigint     CLUB_EVENT_ID        "행사 (FK 없음)"
+    varchar    TYPE                 "ANNOUNCEMENT / CANCELLATION"
+    varchar    AUDIENCE             "ALL / ONLINE / OFFLINE / CANCELLED_ACTIVE"
+    bigint     TEMPLATE_ID          "쓴 템플릿 (FK 없음)"
+    varchar    SUBJECT              "공통 제목"
+    mediumtext BODY                 "공통 본문 (nickname 은 원문)"
+    varchar    FORMAT               "HTML / TEXT"
+    text       NOTICE               "운영진 안내 내용"
+    varchar    DISPLAY_TIME_ZONE
+    int        RECIPIENT_COUNT
+    bigint     SENDER_ACCOUNT_ID    "보낸 캡틴 (FK 없음)"
+    varchar    IDEMPOTENCY_KEY      "UK (SENDER_ACCOUNT_ID, KEY)"
+    datetime   CREATED_AT
+    datetime   UPDATED_AT
+  }
+
+  EVENT_MAIL_RECIPIENT {
+    bigint   ID                PK
+    bigint   EVENT_MAIL_ID     FK
+    bigint   ACCOUNT_ID          "받는 크루 (FK 없음)"
+    bigint   REGISTRATION_ID     "받게 된 신청 (FK 없음)"
+    varchar  CHANNEL             "ONLINE / OFFLINE"
+    datetime CREATED_AT
+    datetime UPDATED_AT
+  }
+
   STUDY_PROGRAM {
     bigint   ID                PK
     varchar  TITLE
@@ -350,7 +398,7 @@ erDiagram
     json     APPLICATION_FORM     "이 기수 신청 폼 질문 정의"
     json     CURRICULUM           "주차별 커리큘럼"
     datetime START_AT
-    datetime END_AT               "고정 종료 없는 클럽은 NULL"
+    datetime END_AT               "NULL 이면 끝나지 않음"
     varchar  DISCORD_CHANNEL_URL
     varchar  DRIVE_URL
     varchar  SCHEDULE              "운영 일정 요약"
@@ -360,6 +408,7 @@ erDiagram
     bigint   ID                 PK
     bigint   STUDY_ID              "→ STUDY 참조"
     varchar  NAME                  "목요일반"
+    varchar  GROUP_TYPE            "KICKOFF · REGULAR (기본)"
     time     START_AT              "분반 정규 시작 시각"
     varchar  TIMEZONE              "IANA"
     int      CAPACITY              "분반 정원"
@@ -374,7 +423,6 @@ erDiagram
     datetime END_AT                "실제 종료"
     varchar  TITLE                 "표시용 제목 (50자)"
     varchar  SERIES_ID             "반복 묶음 ID (UUID)"
-    varchar  MEETING_TYPE          "KICKOFF · REGULAR"
     bigint   PRESENTER1_PARTICIPANT_ID "발표자1 → STUDY_PARTICIPANT"
     bigint   PRESENTER2_PARTICIPANT_ID "발표자2 → STUDY_PARTICIPANT"
   }
@@ -387,6 +435,13 @@ erDiagram
     datetime START_AT
     datetime RECRUIT_DEADLINE_AT     "계획된 모집 마감"
     int      RECRUITMENT_CAPACITY    "NULL 이면 제한 없음"
+    varchar  RECRUITMENT_TZ_MODE     "unset · all · selected"
+  }
+
+  STUDY_RECRUITMENT_ZONE {
+    bigint   ID                   PK
+    bigint   STUDY_RECRUITMENT_ID    "→ STUDY_RECRUITMENT (논리 FK)"
+    varchar  TIME_ZONE               "정본 IANA"
   }
 
   STUDY_APPLICATION {
@@ -401,7 +456,7 @@ erDiagram
     bigint   ACCOUNT_ID            FK
     bigint   STUDY_GROUP_ID        "→ STUDY_GROUP 참조"
     bigint   STUDY_ID              "→ STUDY 참조 (비정규화)"
-    varchar  STATUS                "ACTIVE / PAUSED / WITHDRAWN / COMPLETED / DELETED"
+    varchar  STATUS                "ACTIVE / WITHDRAWN / COMPLETED / DELETED"
     varchar  PARTICIPANT_ROLE      "MEMBER / LEADER"
     datetime JOINED_AT             "편입 시각"
     datetime LEFT_AT               "참여 종료 시각. WITHDRAWN·DELETED 일 때만"
@@ -446,7 +501,7 @@ erDiagram
 
   STUDY_DISCORD_LINK {
     bigint   ID                 PK
-    bigint   STUDY_ID           FK "→ STUDY"
+    bigint   PROGRAM_ID            "→ STUDY_PROGRAM (FK 없음)"
     varchar  DISCORD_STUDY_ID      "카테고리 snowflake (문자열)"
     varchar  DISCORD_ROLE_ID       "역할 snowflake (문자열)"
   }
@@ -494,7 +549,7 @@ erDiagram
   STUDY_PROGRAM         ||--o{ STUDY_REVIEW         : "전체 후기 조회 (비정규화)"
 
   STUDY                 ||--o{ STUDY_GROUP           : "분반"
-  STUDY                 ||--o| STUDY_DISCORD_LINK    : "디스코드 연결 (없을 수 있음)"
+  STUDY_PROGRAM         ||--o| STUDY_DISCORD_LINK    : "디스코드 연결 (없을 수 있음, 기수들이 같이 씀)"
   STUDY                 ||--o{ STUDY_RECRUITMENT     : "모집"
   STUDY_RECRUITMENT     ||--o{ STUDY_APPLICATION     : "신청서"
   STUDY                 ||--o{ STUDY_REVIEW          : "후기"
@@ -533,13 +588,14 @@ erDiagram
 | 스터디 | [STUDY_GROUP](./STUDY_GROUP.md)                         | 분반 (요일·시간대별)           | —                                    |
 | 스터디 | [STUDY_MEETING](./STUDY_MEETING.md)                     | 회차 (분반의 N번째 모임)        | —                                    |
 | 모집  | [STUDY_RECRUITMENT](./STUDY_RECRUITMENT.md)             | 모집 회차 — 기수의 모집 기간/조건   | —                                    |
+| 모집  | [STUDY_RECRUITMENT_ZONE](./STUDY_RECRUITMENT_ZONE.md)   | 모집 회차가 고른 모집 지역(IANA)    | —                                    |
 | 모집  | [STUDY_APPLICATION](./STUDY_APPLICATION.md)             | 신청서 (폼 스냅샷 + 답변)       | `STATUS`                             |
 | 모집  | [STUDY_PARTICIPANT](./STUDY_PARTICIPANT.md)             | 명부 — 분반에 소속된 사람        | `STATUS`, `PARTICIPANT_ROLE`         |
 | 모집  | [STUDY_PARTICIPANT_GROUP_MOVE](./STUDY_PARTICIPANT_GROUP_MOVE.md) | 반 이동 기록 — 옛 반 · 새 반 이름과 시각 | —                                    |
 | 운영  | [STUDY_ATTENDANCE](./STUDY_ATTENDANCE.md)                           | 회차별 출석                 | `STATUS`                             |
 | 운영  | [STUDY_MEETING_RETRO](./STUDY_MEETING_RETRO.md)                     | 미팅 회고 — 참여자가 남긴 좋았던 점·개선할 점·소감 | —                           |
 | 운영  | [STUDY_MEETING_RETRO_LIKE](./STUDY_MEETING_RETRO_LIKE.md)           | 회고 공감 — 회고 × 문항 × 계정 한 줄 | —                                 |
-| 운영  | [STUDY_DISCORD_LINK](./STUDY_DISCORD_LINK.md)           | 스터디 ↔ 디스코드 카테고리·역할 ID  | —                                    |
+| 운영  | [STUDY_DISCORD_LINK](./STUDY_DISCORD_LINK.md)           | 프로그램 ↔ 디스코드 카테고리·역할 ID | —                                    |
 | 반응  | [STUDY_REVIEW](./STUDY_REVIEW.md)                       | 후기                     | —                                    |
 | 반응  | [STUDY_BOOKMARK](./STUDY_BOOKMARK.md)                   | 북마크                    | —                                    |
 | 제안  | [STUDY_PROPOSAL](./STUDY_PROPOSAL.md)                   | "이런 스터디 열어주세요"         | `STATUS`                             |
@@ -556,6 +612,8 @@ erDiagram
 | 행사 | [CLUB_EVENT_CHANNEL](./CLUB_EVENT_CHANNEL.md) | 행사 참여 방식(온라인·오프라인)별 정원·장소·링크 | — |
 | 행사 | [CLUB_EVENT_QUESTION](./CLUB_EVENT_QUESTION.md) | 행사 신청 질문 (현재 질문, 신청은 사본을 따로 둔다) | — |
 | 행사 | [CLUB_EVENT_REGISTRATION](./CLUB_EVENT_REGISTRATION.md) | 행사 신청 — 크루 신청 · 본인 취소 · 운영진 처리가 함께 쓴다 (재신청은 새 행) | `STATUS`, `CANCEL_REASON` |
+| 행사 | [EVENT_MAIL](./EVENT_MAIL.md) | 행사 운영자 메일(안내 · 취소 안내) 발송 기록 — 메일 이력 탭 (메일 결과는 NOTIFICATION) | — |
+| 행사 | [EVENT_MAIL_RECIPIENT](./EVENT_MAIL_RECIPIENT.md) | 행사 메일을 받는 사람 (메일 한 건에 한 사람 한 행) | — |
 
 
 ## ERD 추가·변경 절차

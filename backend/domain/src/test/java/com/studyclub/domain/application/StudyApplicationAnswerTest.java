@@ -24,7 +24,8 @@ class StudyApplicationAnswerTest {
                                 null,
                                 null,
                                 List.of(),
-                                false),
+                                false,
+                                null),
                         new ApplicationFormQuestion(
                                 "first",
                                 "하나",
@@ -33,7 +34,8 @@ class StudyApplicationAnswerTest {
                                 null,
                                 null,
                                 List.of(),
-                                false));
+                                false,
+                                null));
         StudyApplicationAnswer answer =
                 StudyApplicationAnswer.create(
                         "별명",
@@ -190,7 +192,8 @@ class StudyApplicationAnswerTest {
                 null,
                 null,
                 options,
-                allowOther);
+                allowOther,
+                null);
     }
 
     @Test
@@ -253,5 +256,15 @@ class StudyApplicationAnswerTest {
                                         List.of(question)))
                 .isInstanceOf(BusinessException.class)
                 .hasMessage("answers.question: enum");
+    }
+
+    @Test
+    @DisplayName("성공 - 참여 가능 요일은 비워도 된다")
+    void acceptsNoAvailableDays() {
+        for (List<String> days : java.util.Arrays.asList(null, List.<String>of())) {
+            StudyApplicationAnswer answer =
+                    StudyApplicationAnswer.create("닉네임", days, null, Map.of(), false, List.of());
+            assertThat(answer.availableDays()).isEmpty();
+        }
     }
 }

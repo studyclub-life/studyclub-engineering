@@ -1,4 +1,4 @@
-import { form, results, study } from './fixtures';
+import { cohortRoster, form, results, runningCohort, study } from './fixtures';
 import type { Recipe, ScreenStateDef, ScreenStep } from '../../types';
 
 const detailPath = '/api/admin/studies/20';
@@ -23,11 +23,14 @@ export const prdStudyStates: ScreenStateDef[] = [
   state('study-detail--edit-invalid', 'BO-ST-004-V02', '스터디 수정 필수값 오류', '/studies/20', '제목을 입력하세요.', [], [
     { action: 'fill', selector: 'role=textbox[name="제목" s]', value: '' }, click('button:has-text("저장")'),
   ]),
-  state('study-detail--unpublished', 'BO-ST-003-V04', '미공개 상세 헤더', '/studies/20', '비공개: 사용자 사이트에 안 보임'),
+  state('study-detail--unpublished', 'BO-ST-003-V04', '미공개 상세 헤더', '/studies/20', '작성 중'),
   state('study-detail--closed', 'BO-ST-003-V03', '모집 마감 헤더', '/studies/20', '모집 마감', [{ path: detailPath, json: { ...study, status: 'OPEN', recruitStatus: 'RECRUIT_CLOSED' } }]),
-  state('study-detail--next-cohort', 'BO-ST-021-S01', '클럽 다음 기수 입력', '/studies/20', '다음 기수 만들기', [{ path: detailPath, json: { ...study, studyKind: 'CLUB' } }], [click('button:has-text("다음 기수 만들기")')]),
-  state('study-detail--publish-confirm', 'BO-ST-020-V04', '스터디 공개 확인', '/studies/20', '공개하시겠습니까?', [], [click('[role="switch"]')]),
-  state('study-detail--unpublish-confirm', 'BO-ST-020-V05', '스터디 비공개 확인', '/studies/20', '비공개로 전환하시겠습니까?', [{ path: detailPath, json: { ...study, status: 'OPEN', recruitStatus: 'RECRUITING' } }], [click('[role="switch"]')]),
+  state('study-detail--next-cohort', 'BO-ST-021-S01', '클럽 다음 달 기수 만들기', '/studies/20', '이어서 참여', [
+    { path: detailPath, json: runningCohort },
+    { path: `${detailPath}/participants`, json: cohortRoster },
+  ], [click('button:has-text("다음 달 기수 만들기")')]),
+  state('study-detail--publish-confirm', 'BO-ST-020-V04', '스터디 공개 확인', '/studies/20', '공개하시겠습니까?', [], [click('button:has-text("사이트 공개")')]),
+  state('study-detail--unpublish-confirm', 'BO-ST-020-V05', '스터디 비공개 확인', '/studies/20', '비공개로 전환하시겠습니까?', [{ path: detailPath, json: { ...study, status: 'OPEN', recruitStatus: 'RECRUITING' } }], [click('button:has-text("비공개 전환")')]),
   state('study-detail--publish-blocked', 'BO-ST-020-V03', '신청 폼 없어 공개 불가', '/studies/20', '신청 폼을 먼저', [{ path: formPath, json: { ...form, questions: [] } }]),
   state('study-detail--application-form-loading', 'BO-ST-023-V01', '신청 폼 로딩', formUrl, '불러오는 중', [{ path: formPath, pending: true }]),
   state('study-detail--application-form-read-error', 'BO-ST-023-V02', '신청 폼 조회 실패', formUrl, '신청 폼을 불러오지 못했습니다.', [{ path: formPath, status: 500, json: {} }]),
@@ -38,7 +41,6 @@ export const prdStudyStates: ScreenStateDef[] = [
   state('study-detail--application-form-saved', 'BO-ST-023-V11', '신청 폼 저장 완료', formUrl, '저장되었습니다.', [{ path: formPath, method: 'PUT', json: form }], [save]),
   state('study-detail--application-form-save-error', 'BO-ST-023-V12', '신청 폼 저장 실패', formUrl, '저장하지 못했습니다. 다시 시도해 주세요.', [{ path: formPath, method: 'PUT', status: 500, json: {} }], [save]),
   state('study-detail--application-form-forbidden', 'BO-ST-023-V04', '신청 폼 수정 권한 없음', formUrl, '이 스터디의 신청 폼을 고칠 권한이 없습니다.', [{ path: formPath, method: 'PUT', status: 403, json: {} }], [save]),
-  state('study-detail--application-form-locked', 'BO-ST-023-V13', '모집 시작 후 신청 폼 잠금', formUrl, '모집이 시작되어 신청 폼을 수정할 수 없습니다.', [{ path: detailPath, json: { ...study, status: 'OPEN', recruitStatus: 'RECRUITING' } }, { path: formPath, method: 'PUT', status: 409, json: { errorCode: 'LOCKED', errorMessage: '모집이 시작되어 신청 폼을 수정할 수 없습니다.' } }], [save]),
   ...[
     ['loading', '01', '불러오는 중', { pending: true }],
     ['error', '02', '결과를 불러오지 못했습니다.', { status: 500, json: {} }],
@@ -54,7 +56,7 @@ export const prdStudyStates: ScreenStateDef[] = [
 for (const item of prdStudyStates) {
   if (item.id === 'study-detail--application-form-editing') item.assertions!.visible = ['[aria-label="질문 타입"]', '[aria-label="질문 제목"]'];
   if (item.id === 'study-detail--application-form-saving') item.assertions!.disabled = ['form[aria-label="신청 폼 설계"] button[type="submit"]'];
-  if (['study-detail--application-form-forbidden', 'study-detail--application-form-locked'].includes(item.id)) item.assertions!.hidden = ['form[aria-label="신청 폼 설계"] button[type="submit"]'];
+  if (['study-detail--application-form-forbidden'].includes(item.id)) item.assertions!.hidden = ['form[aria-label="신청 폼 설계"] button[type="submit"]'];
   if (['study-list--create', 'study-detail--next-cohort', 'study-detail--publish-confirm', 'study-detail--unpublish-confirm'].includes(item.id)) item.assertions!.visible = [dialog];
   if (['study-detail--application-form-empty', 'study-detail--application-results-individual'].includes(item.id)) item.viewports = ['desktop', 'mobile'];
 }

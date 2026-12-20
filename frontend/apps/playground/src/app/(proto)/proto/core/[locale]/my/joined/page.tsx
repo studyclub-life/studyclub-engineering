@@ -1,13 +1,18 @@
 'use client';
 
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 
+import { CLUBS, clubOfStudy } from '@console/lib/clubs';
+import { CalendarSubscription } from '@core/components/CalendarSubscription';
+import { NotificationReadReceipt } from '@core/components/NotificationsProvider';
+import { ProfileBackfillBanner } from '@core/components/ProfileConsent';
 import { SegmentTabs } from '@core/components/SegmentTabs';
+import { StudyFeedbackButton } from '@core/components/StudyFeedbackButton';
 import { meetingWindow, meetingsOf } from '@core/lib/attendance';
 import { bookScore, myAttendanceBook, type MyAttendanceBook } from '@core/lib/attendance-book';
-import { getUser } from '@core/lib/auth';
+import { getUser, needsProfileBackfill } from '@core/lib/auth';
 import { type Locale } from '@core/lib/content';
 import { t } from '@core/lib/i18n';
 import {
@@ -38,6 +43,8 @@ import { Award, BookOpen, ChevronLeft, ChevronRight } from 'lucide-react';
 
 import { MEETING_SPEC, SPEC } from './spec';
 import { ScreenSpecRegistrar } from '@/proto/annotate';
+import { cohortMonthOf, cohortProgress, cohortScore, cohortSpan } from '@/proto/club/club-card';
+import { useClubSheet } from '@/proto/club/sheet';
 import { kindRules } from '@/proto/lib/study-kind';
 import { useMswStudies } from '@/proto/lib/use-msw-studies';
 
@@ -135,7 +142,7 @@ function weekRangeLabel(days: WeekDay[]): string {
   return `${ymd.slice(0, 4)}년 ${Number(ymd.slice(5, 7))}월`;
 }
 
-/** 내 스터디룸에서 들어가는 스터디 일정. 주소 값은 study_id(STUDY.ID). 클럽도 같은 껍데기에 탭만 다르다 */
+/** 내 스터디에서 들어가는 스터디 일정. 주소 값은 study_id(STUDY.ID). 클럽도 같은 껍데기에 탭만 다르다 */
 function schedulePath(locale: Locale, study: Study): string {
   return `/proto/core/${locale}/my/joined/${study.study_id}/schedule`;
 }
@@ -171,11 +178,16 @@ function WeekStrip({
         <h2 className='type-title-md'>
           {thisWeek ? '이번 주 일정 ' : '주간 일정 '} <span className='tnum font-semibold text-fg-muted'>{range}</span>
         </h2>
-        <div className='flex items-center gap-2'>
+        <div className='flex max-w-full flex-wrap items-center gap-x-2 gap-y-1'>
           <p data-anno='1-1-1' className='type-label-sm text-fg-secondary'>
             {locale === 'ko' ? '내 시간대: ' : 'My time zone: '}
             {scheduleZoneTitle(wallTz, locale)}
           </p>
+          {!needsProfileBackfill(getUser()) && (
+            <Suspense fallback={null}>
+              <CalendarSubscription studies={studies} locale={locale} />
+            </Suspense>
+          )}
           <div className='flex items-center gap-3'>
             <IconButton variant='tertiary' size='sm' aria-label='이전 주' onClick={onPrev} icon={<ChevronLeft />} />
             <IconButton variant='tertiary' size='sm' aria-label='다음 주' onClick={onNext} icon={<ChevronRight />} />
@@ -232,15 +244,20 @@ function WeekStrip({
 }
 
 /**
- * 내 스터디룸 — 참여 목록.
+ * 내 스터디 — 참여 목록.
  *
  * 기본 탭은 참여중. 크루가 여기 오는 이유는 지금 어디 들어가는지 확인하는 것이다.
  * 이번 주 회차는 주간 줄에서 보고, 카드나 주간 칸을 누르면 그 스터디의 스터디 일정으로 간다.
  * 출석 기록 · 디스코드 · 자료실은 스터디 일정에 있다.
  */
 export default function MyJoinedPage() {
+  return <Suspense fallback={null}><MyJoinedContent /></Suspense>;
+}
+
+function MyJoinedContent() {
   const params = useParams();
   const router = useRouter();
+  const requestedFilter = useSearchParams().get('status');
   const locale = ((params?.locale as string) ?? 'ko') as Locale;
   const [ready, setReady] = useState(false);
   const [mineIds, setMineIds] = useState<string[]>([]);
@@ -263,8 +280,13 @@ export default function MyJoinedPage() {
         .filter((a) => a.status === 'accepted')
         .map((a) => a.studyId),
     );
+    if (requestedFilter && FILTERS.some((item) => item.key === requestedFilter)) {
+      setFilter(requestedFilter as Filter);
+      setSort(defaultSortOf(requestedFilter as Filter));
+      setPage(1);
+    }
     setReady(true);
-  }, [locale, router]);
+  }, [locale, requestedFilter, router]);
 
   const allStudies = useMswStudies();
 
@@ -321,11 +343,20 @@ export default function MyJoinedPage() {
 
   return (
     <div className={`${PAGE} pb-16 pt-10`}>
+      <NotificationReadReceipt target={requestedFilter ? `/my/joined?status=${requestedFilter}` : '/my/joined'} />
       <ScreenSpecRegistrar spec={SPEC} />
       <ScreenSpecRegistrar spec={MEETING_SPEC} />
-      <h1 data-anno='1' className='type-headline-lg'>
-        내 스터디룸
-      </h1>
+      <header className='flex items-center justify-between gap-3'>
+        <h1 data-anno='1' className='type-headline-lg'>내 스터디</h1>
+        <StudyFeedbackButton locale={locale} />
+      </header>
+
+      {needsProfileBackfill(getUser()) && (
+        <ProfileBackfillBanner
+          locale={locale}
+          next={requestedFilter ? `/proto/core/${locale}/my/joined?status=${requestedFilter}` : `/proto/core/${locale}/my/joined`}
+        />
+      )}
 
       <WeekStrip
         days={days}
@@ -399,35 +430,38 @@ export default function MyJoinedPage() {
   );
 }
 
-function MissionClear({ book }: { book: MyAttendanceBook }) {
+/** 완주 점수판 — 스터디는 회차, 클럽은 날짜로 센다. 막대는 센 칸마다 하나 */
+type Score = { attended: number; total: number; bars: boolean[]; unit: '회' | '일' };
+
+function studyScore(book: MyAttendanceBook): Score {
   const { attended, total } = bookScore(book);
-  const bars = book.meetings.filter((s) => {
-    const st = book.cells[s.id];
-    return st !== undefined && st !== 'excused';
-  });
+  const bars = book.meetings
+    .filter((s) => {
+      const st = book.cells[s.id];
+      return st !== undefined && st !== 'excused';
+    })
+    .map((s) => ['present', 'late'].includes(book.cells[s.id] ?? ''));
+  return { attended, total, bars, unit: '회' };
+}
+
+function MissionClear({ score }: { score: Score }) {
+  const { attended, total, bars, unit } = score;
   return (
-    <div data-anno='4-4' className='mt-3 rounded-card border border-warning-400 bg-bg px-3 py-2.5 shadow-xs'>
-      <p className='flex items-center gap-1.5 type-label-lg text-warning-700'>
+    <div data-anno='4-4' className='mt-3 rounded-card border border-complete-line bg-bg px-3 py-2.5 shadow-xs'>
+      <p className='flex items-center gap-1.5 type-label-lg text-complete-fg'>
         <Award size={15} strokeWidth={2.5} aria-hidden='true' />
         완주를 축하합니다!
       </p>
       <p className='mt-1 flex items-baseline gap-1'>
-        <span className='tnum type-headline-md text-warning-700'>{attended}</span>
+        <span className='tnum type-headline-md text-complete-fg'>{attended}</span>
         <span className='type-title-md text-fg-muted'>/</span>
         <span className='tnum type-title-md text-fg-muted'>{total}</span>
-        <span className='ml-1 type-label-lg text-fg-muted'>회</span>
+        <span className='ml-1 type-label-lg text-fg-muted'>{unit}</span>
       </p>
       <ol className='mt-2.5 flex gap-1' aria-hidden='true'>
-        {bars.map((s) => {
-          const st = book.cells[s.id];
-          const filled = st === 'present' || st === 'late';
-          return (
-            <li
-              key={s.id}
-              className={cx('h-2 min-w-0 flex-1 rounded-pill', filled ? 'bg-warning-400' : 'bg-surface-3')}
-            />
-          );
-        })}
+        {bars.map((filled, i) => (
+          <li key={i} className={cx('h-2 min-w-0 flex-1 rounded-pill', filled ? 'bg-complete-line' : 'bg-surface-3')} />
+        ))}
       </ol>
     </div>
   );
@@ -442,6 +476,12 @@ function StudyItem({ study, locale, wallTz }: { study: Study; locale: Locale; wa
   const ended = life === 'ended' && !completed;
   // 이 스터디에서 내 역할 — 맡은 스터디가 아니면 크루.
   const role: ScheduleRole = manageAccessOf(study.id)?.role ?? 'crew';
+  // 클럽은 회차가 없다 — 기간 · 진행 · 완주를 그 기수 달의 날짜로 센다 (출석 판과 같은 기록)
+  const club = clubOfStudy(study);
+  const clubMonth = cohortMonthOf(study, life !== 'ended');
+  const [sheet] = useClubSheet(club ?? CLUBS[0], clubMonth);
+  // 프로토의 「나」 — 출석 판과 같이 명단 첫 사람. 캡틴은 명단에 없다
+  const meId = role === 'captain' ? undefined : sheet.members[0]?.id;
   // 카드는 스터디 일정으로 간다. 참여를 중단한 스터디는 더 이상 참가자가 아니라 링크가 없다.
   const linked = !ended;
 
@@ -453,10 +493,10 @@ function StudyItem({ study, locale, wallTz }: { study: Study; locale: Locale; wa
         className={cx(
           'relative flex gap-4 overflow-hidden',
           linked && 'transition-colors hover:border-border-strong hover:bg-surface-1',
-          completed && 'border-warning-400 bg-warning-50 shadow-sm',
+          completed && 'border-complete-line bg-complete-bg shadow-sm',
         )}
       >
-        {completed && <span className='absolute inset-y-0 left-0 w-1 bg-warning-400' aria-hidden='true' />}
+        {completed && <span className='absolute inset-y-0 left-0 w-1 bg-complete-line' aria-hidden='true' />}
         <span
           data-anno='4-1'
           className='relative grid h-12 w-12 shrink-0 place-items-center rounded-card text-white'
@@ -465,7 +505,7 @@ function StudyItem({ study, locale, wallTz }: { study: Study; locale: Locale; wa
         >
           <Icon size={20} strokeWidth={1.75} />
           {completed && (
-            <span className='absolute -bottom-1 -right-1 grid h-5 w-5 place-items-center rounded-full bg-warning-400 text-fg shadow-sm'>
+            <span className='absolute -bottom-1 -right-1 grid h-5 w-5 place-items-center rounded-full bg-complete-line text-fg shadow-sm'>
               <Award size={12} strokeWidth={2.5} />
             </span>
           )}
@@ -489,18 +529,21 @@ function StudyItem({ study, locale, wallTz }: { study: Study; locale: Locale; wa
                     {t(study.title, locale)}
                   </span>
                 )}
-                <span data-anno='meeting:1' className='shrink-0'>
-                  <Badge tone={role === 'crew' ? 'member' : role}>{SCHEDULE_ROLE_LABEL[role]}</Badge>
-                </span>
+                {/* 크루는 표시하지 않는다 — 대부분 모든 카드가 크루라 정보가 없다 */}
+                {role !== 'crew' && (
+                  <span data-anno='meeting:1' className='shrink-0'>
+                    <Badge tone={role}>{SCHEDULE_ROLE_LABEL[role]}</Badge>
+                  </span>
+                )}
               </div>
               <p data-anno='4-5' className='mt-0.5 type-body-sm text-fg-muted'>
-                {durationOf(study, locale, wallTz)}
+                {club ? cohortSpan(clubMonth) : durationOf(study, locale, wallTz)}
               </p>
             </div>
             <span className='flex shrink-0 items-center gap-0.5'>
               <span data-anno='4-3' className='ml-1'>
                 {completed ? (
-                  <span className='inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-pill bg-warning-100 px-2 py-0.5 type-label-sm text-warning-700'>
+                  <span className='inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-pill bg-complete-bg px-2 py-0.5 type-label-sm text-complete-fg'>
                     <Award size={12} strokeWidth={2.5} aria-hidden='true' />
                     완주
                   </span>
@@ -514,14 +557,14 @@ function StudyItem({ study, locale, wallTz }: { study: Study; locale: Locale; wa
           </div>
 
           {completed ? (
-            <MissionClear book={book} />
+            <MissionClear score={club ? { ...cohortScore(sheet, meId), unit: '일' } : studyScore(book)} />
           ) : (
             <div className='mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2'>
               <p
                 data-anno='4-4'
                 className={cx('min-w-0', ended ? 'type-label-lg text-fg-muted' : 'type-title-md text-fg')}
               >
-                {upcomingOf(study, locale, wallTz)}
+                {club ? cohortProgress(sheet, role === 'captain', meId) : upcomingOf(study, locale, wallTz)}
               </p>
             </div>
           )}

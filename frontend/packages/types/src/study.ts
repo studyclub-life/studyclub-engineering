@@ -1,29 +1,30 @@
 import type { L10n } from './i18n';
 
-export type StudyStatus = "recruiting" | "ongoing" | "closed";
-export type StudyFormat = "online" | "offline" | "hybrid";
-export type StudyKind = "study" | "club";
-export type StudyTimezone = "KST" | "PST" | "both";
+/** 사용자 사이트 목록 단계 — 모집중 · 시작 예정(시작 전인데 모집 마감) · 진행중 · 종료. 진행 중의 추가 모집은 `canApply` 가 말한다. */
+export type StudyStatus = 'recruiting' | 'upcoming' | 'ongoing' | 'closed';
+export type StudyFormat = 'online' | 'offline' | 'hybrid';
+export type StudyKind = 'study' | 'club';
+export type StudyTimezone = 'KST' | 'PST' | 'both';
 /** 모집 범위. 실제 반 일정의 기준 시간대와 별개다. */
 export type RecruitmentTimeZones = { mode: 'unset' | 'all' | 'selected'; zones: string[] };
 
 export type StudyCategory =
-  | "AI · ML"
-  | "알고리즘"
-  | "데이터"
-  | "소프트웨어 개발"
-  | "커리어"
-  | "북클럽"
-  | "어학"
-  | "라이프스타일"
-  | "기획 · PM"
-  | "비즈니스"
-  | "기타";
+  | 'AI · ML'
+  | '알고리즘'
+  | '데이터'
+  | '소프트웨어 개발'
+  | '커리어'
+  | '북클럽'
+  | '어학'
+  | '라이프스타일'
+  | '기획 · PM'
+  | '비즈니스'
+  | '기타';
 
-export type RecruitmentStatus = "open" | "monthly" | "always" | "closed";
+export type RecruitmentStatus = 'open' | 'monthly' | 'always' | 'closed';
 export type Recruitment = {
   status: RecruitmentStatus;
-  cadence?: "one-time" | "monthly" | "weekly" | "rolling";
+  cadence?: 'one-time' | 'monthly' | 'weekly' | 'rolling';
   form_url?: string;
   start?: string;
   deadline?: string;
@@ -32,12 +33,7 @@ export type Recruitment = {
   note?: L10n;
 };
 
-export type ApplicationQuestionType =
-  | "text"
-  | "textarea"
-  | "radio"
-  | "checkbox"
-  | "select";
+export type ApplicationQuestionType = 'text' | 'textarea' | 'radio' | 'checkbox' | 'select';
 
 export type ApplicationQuestion = {
   id: string;
@@ -48,6 +44,8 @@ export type ApplicationQuestion = {
   allowOther?: boolean;
   placeholder?: string;
   description?: string;
+  /** 클럽 기수 전용 — 이 질문의 답을 출석부 닉네임 옆에 보인다. 폼에 2개까지 고를 수 있다 (specs/club-cohort) */
+  showInRoster?: boolean;
 };
 
 export type StudyWeek = { label: L10n; title: L10n };
@@ -70,11 +68,26 @@ export type Study = {
   schedule?: L10n;
   timezone?: StudyTimezone;
   recruitmentTimeZones?: RecruitmentTimeZones;
+  recruitmentTimeZoneLabel?: string;
+  canApply?: boolean;
+  recruitDeadlineAt?: string;
+  deadlineLabel?: string;
+  deadlineDays?: number | null;
+  deadlineReadAt?: number;
+  startLocalDate?: string;
+  /** 킥오프 일시 — 서버가 표시 시간대로 포맷한 「날짜 시각 약칭」. 상세 화면용 */
+  kickoffLabel?: string;
+  /** 목록 카드의 킥오프 날짜(`YYYY-MM-DD`, 표시 시간대). 킥오프가 없는 스터디는 비어 있다 */
+  kickoffLocalDate?: string;
+  displayTimeZone?: string;
   lead?: string;
   seats?: { total: number; taken: number };
   discord_url?: string;
   driveUrl?: string;
   startAt?: string;
+  endAt?: string;
+  /** 시간대 없는 벽시계 `yyyy-mm-ddTHH:mm` — playground 저장분. 예시 데이터는 UTC ISO(`…Z`)라서 읽을 때 둘 다 받는다. */
+  kickoffAt?: string;
   recruit_url?: string;
   order?: number;
   year?: string;
@@ -110,10 +123,10 @@ export type Study = {
   past_participants?: L10n[];
 };
 
-export type StudyProgram = NonNullable<Study["program"]> & { cohorts: number };
+export type StudyProgram = NonNullable<Study['program']> & { cohorts: number };
 
-export type RecruitState = "apply" | "closed";
-export type PublishState = "draft" | "live";
-export type LifecycleState = "DRAFT" | "OPEN" | "ONGOING" | "ENDED" | "CLOSED";
+export type RecruitState = 'apply' | 'closed';
+export type PublishState = 'draft' | 'live';
+export type LifecycleState = 'DRAFT' | 'OPEN' | 'ONGOING' | 'ENDED' | 'CLOSED';
 /** API 의 STUDY.STATUS 그대로. {@link LifecycleState} 와 같은 값이다. */
 export type StudyLifecycleStatus = LifecycleState;

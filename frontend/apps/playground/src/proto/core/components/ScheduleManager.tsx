@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 
-import { TimeZoneField } from '@core/components/TimeZoneField';
+import { calendarEvent, googleEventUrl } from '@core/lib/calendar';
 import {
   addDaysYmd,
   DOW_LABEL,
@@ -38,9 +38,11 @@ import { studySource, type ScheduleSource } from '@core/lib/schedule-source';
 import { scheduleZoneTitle } from '@core/lib/schedule-timezone';
 import { localDateTime, relativeTimeChanges } from '@core/lib/time-zone-preview';
 import { useDisplayTimeZone, useIsConsoleTimeZone, useTimeZoneChangeLock } from '@core/lib/use-display-timezone';
-import type { Study } from '@studyclub/types';
+import type { Locale, Study } from '@studyclub/types';
 import {
+  TimeZoneField,
   Button,
+  ButtonLink,
   Checkbox,
   Input,
   Modal,
@@ -52,7 +54,7 @@ import {
   TimePicker,
   DatePicker,
 } from '@studyclub/ui';
-import { Plus, X } from 'lucide-react';
+import { CalendarPlus, Plus, X } from 'lucide-react';
 
 /**
  * 스터디 일정 — 구글 시트 출석부의 일정표를 옮긴 화면. 참가자 누구나 본다.
@@ -73,8 +75,10 @@ export function ScheduleManager({
   canEdit,
   onDirtyChange,
   source,
+  allowPresenterSignup = true,
   startAdding = false,
   compact = false,
+  calendarLocale,
   onStartedAdding,
 }: {
   study: Study;
@@ -84,9 +88,12 @@ export function ScheduleManager({
   source?: ScheduleSource;
   /** 열자마자 회차 추가 창을 띄운다 — 백오피스 출석 탭의 「회차 추가」가 이리로 보낸다. */
   startAdding?: boolean;
+  allowPresenterSignup?: boolean;
   onStartedAdding?: () => void;
   /** 제목 · 발표자 열을 좁힌다 — 백오피스는 옆에 메뉴가 있어 본문이 좁다. 가로 스크롤 없이 들어가게. */
   compact?: boolean;
+  /** 참가자의 내 스터디 일정 화면에서만 한 회차를 캘린더에 추가한다. */
+  calendarLocale?: Locale;
 }) {
   const src = source ?? studySource(study, group.timeZone);
   const [adding, setAdding] = useState(canEdit && startAdding);
@@ -119,8 +126,11 @@ export function ScheduleManager({
   // 킥오프는 캡틴만 정한다. 백오피스가 넘긴 반에만 있다
   const canSetKickoff = canEdit && Boolean(src.setKickoff);
   const people = src.people;
+  // 발표 신청은 그 반 명부에 있을 때만 — 반 칩으로 다른 반을 보면 칸이 닫힌다
+  const onRoster = people.some((p) => p.id === ME_ID);
   const nameOf = (id?: string) => people.find((p) => p.id === id)?.name;
   const started = (m: ProtoMeeting) => src.startOf(m).getTime() <= now;
+  const nextMeeting = calendarLocale && meetings.find((meeting) => !started(meeting));
   const upcomingCount = regular.filter((m) => !started(m)).length;
 
   const saved = (m: ProtoMeeting): RowDraft => ({
@@ -297,6 +307,21 @@ export function ScheduleManager({
           </span>
         </h2>
         <div className='flex max-w-full flex-wrap items-center gap-2'>
+          {calendarLocale && nextMeeting && (
+            <ButtonLink
+              data-anno='schedule:8-1'
+              external
+              variant='secondary'
+              size='sm'
+              leadingIcon={<CalendarPlus size={15} />}
+              href={googleEventUrl(
+                calendarEvent(study, nextMeeting, src.startOf(nextMeeting), calendarLocale),
+                study.discord_url,
+              )}
+            >
+              {calendarLocale === 'en' ? 'Add next session to Google Calendar' : '다음 회차 Google 캘린더에 추가'}
+            </ButtonLink>
+          )}
           {canEdit && !consoleTimeZone ? (
             <div data-anno='schedule:8' className='flex items-center'>
               <div className='w-48 max-w-full'>
@@ -499,7 +524,7 @@ export function ScheduleManager({
                     const other = slot === 'presenter1' ? m.presenter2 : m.presenter1;
                     const which = slot === 'presenter1' ? '발표자1' : '발표자2';
                     // 크루의 선착순 신청 — 빈 칸은 포인트 색 실선 칩 「신청」, 내 이름은 강조 칩 + × 로 취소.
-                    if (!canEdit && !past && !id && other !== ME_ID) {
+                    if (allowPresenterSignup && !canEdit && !past && onRoster && !id && other !== ME_ID) {
                       return (
                         <Button
                           type='button'
@@ -514,7 +539,7 @@ export function ScheduleManager({
                         </Button>
                       );
                     }
-                    if (!canEdit && !past && id === ME_ID) {
+                    if (allowPresenterSignup && !canEdit && !past && id === ME_ID) {
                       return (
                         // 「신청」 칩과 같은 너비(칸 너비) — 신청 전후로 칸 모양이 바뀌지 않는다. 이름은 가운데, ×는 오른쪽 끝
                         <span className='inline-flex h-8 w-full min-w-16 items-center gap-1 rounded-pill bg-brand-subtle pl-6 pr-0.5 type-label-sm text-brand'>

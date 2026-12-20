@@ -1,24 +1,17 @@
 import { type Study, type StudyStatus } from '@studyclub/types';
-import { CATEGORY_DISPLAY } from '@studyclub/utils';
-import { seoulDate } from '@studyclub/utils';
+import { CATEGORY_DISPLAY, formattedTimeLabel } from '@studyclub/utils';
 
 import type { ApiStudy, ApiStudyDetail, StudySearch } from './types';
 
-
 const PHASE_STATUS: Record<ApiStudy['phase'], StudyStatus> = {
   RECRUITING: 'recruiting',
+  UPCOMING: 'upcoming',
   ONGOING: 'ongoing',
   CLOSED: 'closed',
 };
 
 function l10n(text: string): { ko: string; en: string } {
   return { ko: text, en: text };
-}
-
-/** 응답의 시간대. `null`(미정)은 비워 둔다 — 문구 추정은 `studyTimezone` 이 한다. */
-function toTimezone(tz: ApiStudy['timezone']): Study['timezone'] {
-  if (tz === 'BOTH') return 'both';
-  return tz ?? undefined;
 }
 
 export function toStudy(api: ApiStudy): Study {
@@ -30,16 +23,33 @@ export function toStudy(api: ApiStudy): Study {
     summary: l10n(api.oneLineSummary),
     status: PHASE_STATUS[api.phase],
     kind: api.studyKind === 'CLUB' ? 'club' : 'study',
+    program:
+      api.programId != null
+        ? {
+            id: String(api.programId),
+            title: l10n(api.title),
+            kind: api.studyKind === 'CLUB' ? 'club' : 'study',
+          }
+        : undefined,
     category: CATEGORY_DISPLAY[api.category] ?? api.category,
     image: api.thumbnailUrl ?? undefined,
     schedule: api.schedule ? l10n(api.schedule) : undefined,
-    timezone: toTimezone(api.timezone),
+    recruitmentTimeZones: api.recruitmentTimeZones,
+    recruitmentTimeZoneLabel: api.recruitmentTimeZoneLabel,
+    canApply: api.canApply,
+    recruitDeadlineAt: api.recruitDeadlineAt ?? undefined,
+    deadlineLabel: api.recruitDeadlineFormatted ? formattedTimeLabel(api.recruitDeadlineFormatted) : undefined,
+    deadlineDays: api.recruitDeadlineFormatted?.dDay,
+    deadlineReadAt: api.recruitDeadlineFormatted ? Date.now() : undefined,
+    displayTimeZone: api.recruitDeadlineFormatted?.displayTimeZone ?? api.startAtFormatted?.displayTimeZone,
+    startLocalDate: api.startAtFormatted?.localDate,
+    kickoffLocalDate: api.kickoffAtFormatted?.localDate,
     date: api.endAt?.slice(0, 10),
     startAt: api.startAt ?? undefined,
     seats: api.capacity ? { total: api.capacity, taken: api.currentApplicants } : undefined,
     recruitment: {
       status: api.recruitStatus !== 'RECRUITING' ? 'closed' : api.recruitDeadlineAt ? 'open' : 'always',
-      deadline: seoulDate(api.recruitDeadlineAt),
+      deadline: api.recruitDeadlineFormatted?.localDate,
     },
   };
 }
@@ -51,7 +61,7 @@ export function studyQuery(search: StudySearch): URLSearchParams {
   const keyword = search.keyword?.trim();
   if (keyword) q.set('keyword', keyword);
   if (search.status) q.set('status', search.status.toUpperCase());
-  if (search.timezone) q.set('timezone', search.timezone.toUpperCase());
+  if (search.recruitmentZone) q.set('recruitmentZone', search.recruitmentZone);
   if (search.category) q.set('category', search.category);
   return q;
 }
@@ -72,18 +82,32 @@ export function toStudyFromDetail(api: ApiStudyDetail): Study {
     title: l10n(api.title),
     summary: l10n(api.oneLineSummary),
     description: api.description ? l10n(api.description) : undefined,
-    status: LIFECYCLE_STATUS[api.status],
+    status: api.phase ? PHASE_STATUS[api.phase] : LIFECYCLE_STATUS[api.status],
     kind: api.studyKind === 'CLUB' ? 'club' : 'study',
+    program: {
+      id: String(api.programId),
+      title: l10n(api.programTitle),
+      kind: api.studyKind === 'CLUB' ? 'club' : 'study',
+    },
     category: CATEGORY_DISPLAY[api.category] ?? api.category,
     image: api.thumbnailUrl ?? undefined,
     schedule: api.schedule ? l10n(api.schedule) : undefined,
-    timezone: toTimezone(api.timezone),
+    recruitmentTimeZones: api.recruitmentTimeZones,
+    recruitmentTimeZoneLabel: api.recruitmentTimeZoneLabel,
+    canApply: api.canApply,
+    recruitDeadlineAt: api.recruitDeadlineAt ?? undefined,
+    deadlineLabel: api.recruitDeadlineFormatted ? formattedTimeLabel(api.recruitDeadlineFormatted) : undefined,
+    deadlineDays: api.recruitDeadlineFormatted?.dDay,
+    deadlineReadAt: api.recruitDeadlineFormatted ? Date.now() : undefined,
+    displayTimeZone: api.recruitDeadlineFormatted?.displayTimeZone ?? api.startAtFormatted?.displayTimeZone,
+    startLocalDate: api.startAtFormatted?.localDate,
     startAt: api.startAt ?? undefined,
+    kickoffLabel: api.kickoffAtFormatted ? formattedTimeLabel(api.kickoffAtFormatted) : undefined,
     discord_url: api.discordChannelUrl ?? undefined,
     driveUrl: api.driveUrl ?? undefined,
     recruitment: {
       status: api.recruitStatus !== 'RECRUITING' ? 'closed' : api.recruitDeadlineAt ? 'open' : 'always',
-      deadline: seoulDate(api.recruitDeadlineAt),
+      deadline: api.recruitDeadlineFormatted?.localDate,
     },
   };
 }

@@ -91,7 +91,7 @@ public class MyStudyQueryService {
         List<MyStudy> items = new ArrayList<>();
         for (StudyParticipant participant : participants) {
             Study study = studyById.get(participant.getStudyId());
-            if (study == null) {
+            if (study == null || !study.isPubliclyVisible()) {
                 continue;
             }
             List<StudyMeeting> meetings =
@@ -124,6 +124,10 @@ public class MyStudyQueryService {
             Instant now) {
         MyStudyRelation relation = relation(participant.getStatus(), study.getStartAt(), now);
         boolean withdrawn = relation == MyStudyRelation.WITHDRAWN;
+        // 클럽 기수의 시작 전 날은 출석률에서 뺀다 (specs/club-cohort/spec.md 「날마다 회차」)
+        Instant cohortStartAt = studyKind == StudyKind.CLUB ? study.getStartAt() : null;
+        List<StudyMeeting> rateMeetings =
+                meetings.stream().filter(m -> !m.isBeforeCohortStart(cohortStartAt)).toList();
 
         // 킥오프는 0, 정규 회차는 1부터 — 스터디 일정 화면과 같은 번호 (specs/study-meeting/spec.md 결정 11)
         Map<Long, Integer> numbers = MeetingSchedule.numbersOf(meetings);
@@ -137,7 +141,9 @@ public class MyStudyQueryService {
                             meeting.getStartAt(),
                             meeting.getEndAt(),
                             visibleStatus(meeting, attendanceByMeetingId.get(meeting.getId()), now),
-                            AttendanceRateCalculator.countsToward(participant, meeting, now)));
+                            !meeting.isBeforeCohortStart(cohortStartAt)
+                                    && AttendanceRateCalculator.countsToward(
+                                            participant, meeting, now)));
         }
 
         return new MyStudy(
@@ -155,11 +161,10 @@ public class MyStudyQueryService {
                 withdrawn ? null : study.getDriveUrl(),
                 AttendanceRateCalculator.rate(
                         AttendanceRateCalculator.components(
-                                participant, meetings, attendanceByMeetingId, now)),
+                                participant, rateMeetings, attendanceByMeetingId, now)),
                 meetingViews);
     }
 
-    // PAUSED 의 탭은 미정이라 확정 전까지 ACTIVE 와 같이 날짜로 나눈다 (spec 미확정)
     static MyStudyRelation relation(ParticipantStatus status, Instant studyStartAt, Instant now) {
         return switch (status) {
             case COMPLETED -> MyStudyRelation.COMPLETED;
@@ -167,7 +172,7 @@ public class MyStudyQueryService {
             // 없다 — 탈퇴한 계정은 로그인 자체가 안 된다. 그래도 switch 를 완전하게 두기 위해 WITHDRAWN 과
             // 같은 화면 표시로 묶어 둔다.
             case WITHDRAWN, DELETED -> MyStudyRelation.WITHDRAWN;
-            case ACTIVE, PAUSED ->
+            case ACTIVE ->
                     studyStartAt != null && now.isBefore(studyStartAt)
                             ? MyStudyRelation.UPCOMING
                             : MyStudyRelation.ONGOING;

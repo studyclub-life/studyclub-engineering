@@ -5,7 +5,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.studyclub.api.application.ApplicationFormQuestionReader;
 import com.studyclub.domain.account.AccountRepository;
+import com.studyclub.domain.application.StudyApplicationRepository;
 import com.studyclub.domain.attendance.StudyAttendanceRepository;
 import com.studyclub.domain.participant.ParticipantRole;
 import com.studyclub.domain.participant.ParticipantStatus;
@@ -25,6 +27,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import tools.jackson.databind.ObjectMapper;
 
 /** includeWithdrawn 필터와 participantCount 전체 수 반환을 검증한다. */
 @ExtendWith(MockitoExtension.class)
@@ -41,6 +44,9 @@ class AttendanceServiceTest {
     @Mock StudyMeetingRepository studyMeetingRepository;
     @Mock StudyAttendanceRepository studyAttendanceRepository;
     @Mock AccountRepository accountRepository;
+    @Mock StudyApplicationRepository studyApplicationRepository;
+    @Mock ApplicationFormQuestionReader formQuestionReader;
+    @Mock ObjectMapper objectMapper;
 
     @InjectMocks AttendanceService service;
 

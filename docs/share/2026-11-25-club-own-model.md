@@ -1,12 +1,12 @@
 ---
-상태: 방향 결정 · 설계 검토 요청
-물어볼 사람: 백엔드 · 프론트 · 기획
+상태: R2 보류 — R1 은 이 문서를 따르지 않는다
+물어볼 사람: 기획 (세은)
 반영:
-  - 01-planning/_registry/policies/POL-0012-club-cohort.md — 안 됨 (이 문서 승인 뒤)
-  - specs/club-cohort/spec.md 데이터 · 스케줄러 · 출석 · 신청 절 — 안 됨 (이 문서 승인 뒤)
-  - 01-planning/stories/captain-carry-over-club-members · captain-club-monthly-attendance PRD — 안 됨 (이 문서 승인 뒤)
-  - playground 프로토 (클럽 기수의 스터디 상세 분기 정리) — 안 됨
+  - R1 은 2026-11-29 「구글 시트만 대체」 결정으로 기존 모델(기수 = 스터디, 날마다 회차, 기존 출석 API)을 쓴다 — POL-0012 「R1 에서 하지 않는 것」 · specs/club-cohort 「날마다 회차」
+  - 이 문서의 `CLUB_MEMBER` · `CLUB_CHECKIN` · `CLUB_MONTH_RESULT` 는 R2 에서 다시 본다
 ---
+
+> **R1 에서는 이 설계를 쓰지 않는다.** 클럽 출석은 날마다 회차 + 기존 출석 API 다 ([specs/club-cohort](../../specs/club-cohort/spec.md#날마다-회차--기수를-만들-때-함께-만든다)). 아래는 R2 검토용으로 남긴다.
 
 # 클럽은 「참여 이후」를 클럽 전용 모델로 — 모집 · 신청만 스터디와 함께 쓴다
 
@@ -80,7 +80,7 @@ STUDY_PROGRAM (CLUB)   클럽 하나 + 설정 (자동 초안 · 공개 날짜, R
 | 신청 | 기수에 `STUDY_PARTICIPANT` | 같은 신청 API. 저장할 때 `CLUB_MEMBER`(`ACTIVE`, `JOINED_MONTH` = 기수 달)를 만든다 |
 | 이미 멤버가 신청 | 「넘어갈 사람」을 직전 기수에서 계산해 막는다 | `ACTIVE` 멤버면 막는다 — 계산 없이 한 번 조회 |
 | 날마다 | 회차 행을 날마다 만든다 | 아무것도 만들지 않는다. 출석부 열 = 그 달의 날짜 |
-| 출석 입력 | 기존 출석 API + 클럽 예외(`reinstatements[]` 등) | 클럽 출석 API 하나 — `CLUB_CHECKIN` 일괄 저장 |
+| 출석 입력 | 기존 출석 API + 클럽 예외(`undoWithdrawals[]` 등) | 클럽 출석 API 하나 — `CLUB_CHECKIN` 일괄 저장 |
 | 참여 중단 | `STUDY_PARTICIPANT` → `WITHDRAWN` | `CLUB_MEMBER` → `LEFT`(`SELF` / `CAPTAIN`). 되돌리기도 같은 줄 |
 | 「다음 달에서 빼기」 | `CLUB_CARRY_OVER_EXCLUSION` 새 표 | `LEAVE_AFTER_MONTH = true` 한 칸 |
 | 달이 끝날 때 | 기수 종료 → 다음 기수 시작일에 사람 복사(스냅샷 포함) | `CLUB_MONTH_RESULT` 확정. 완주했고 빼지 않은 사람은 **그대로 `ACTIVE`** — 복사할 것이 없다. 아니면 `LEFT`(`NOT_COMPLETED` / `CAPTAIN`) |
@@ -95,7 +95,7 @@ STUDY_PROGRAM (CLUB)   클럽 하나 + 설정 (자동 초안 · 공개 날짜, R
 ### 지금 스펙에서 없어지는 것
 
 `STUDY_PARTICIPANT.CARRIED_FROM_ID` · 이어서 참여 답변 스냅샷 · `CLUB_CARRY_OVER_EXCLUSION` · 클럽 기수의 날마다 회차 행 ·
-출석 API 의 `reinstatements[]` · 클럽용 회차 판정 · 알림 예외 · 클럽 기수의 기본 반
+출석 API 의 `undoWithdrawals[]` · 클럽용 회차 판정 · 알림 예외 · 클럽 기수의 기본 반
 
 ## 백엔드에 묻는 것
 

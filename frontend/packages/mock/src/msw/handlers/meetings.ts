@@ -5,6 +5,8 @@ import { getStudyCrew } from "../../data/crew";
 import { currentUserName, mockClient, type MockResolveContext } from "../utils";
 
 const GROUP_ID_OFFSET = 1000;
+// 같은 스터디의 다른 반 — 크루·네비게이터도 보기만 한다
+const OTHER_GROUP_ID_OFFSET = 1500;
 /** 4줄 — line-clamp-4 에서 잘리지 않으므로 「모두 보기」 버튼 없음 */
 const RULES_SHORT = `1. 각 주차에 최대 2명(발표자1, 발표자2)이 발표를 진행합니다.
 2. 발표자1이 메인으로 발표하고, 발표자2는 부족한 점을 보충하거나 덧붙입니다.
@@ -26,8 +28,14 @@ function rulesFor(studyId: number): string {
   if (rulesState.has(studyId)) return rulesState.get(studyId)!;
   return LONG_RULES_IDS.has(studyId) ? RULES_LONG : RULES_SHORT;
 }
-export const CAPTAIN_STUDY_IDS = new Set([1, 9, 20]);
-export const NAVIGATOR_STUDY_IDS = new Set([11]);
+export const CAPTAIN_STUDY_IDS = new Set([1, 9, 14, 20]);
+/**
+ * 캡틴 스터디 중 내가 반 명부에 없는 곳 — 회차 응답의 me.participantId 가 null 이고 명부에 내가 없다.
+ * 나머지 캡틴 스터디(1 · 9)는 명부에 있다(스터디를 만들 때 들어간다). 회고는 명부에 있으면 쓰고, 없으면 쓰지 않는다.
+ */
+export const OFF_ROSTER_CAPTAIN_STUDY_IDS = new Set([20]);
+// 11 · 14 는 클럽 기수(얼리버드 · WeeklyX 9월)다 — 클럽에는 네비게이터가 없어 네비게이터 예시는 스터디(19)로 둔다
+export const NAVIGATOR_STUDY_IDS = new Set([19]);
 export const withdrawnState = new Map<number, Set<number>>();
 export function getWithdrawnParticipants(studyId: number): Set<number> {
   return withdrawnState.get(studyId) ?? new Set<number>();
@@ -66,6 +74,7 @@ type MeetingResponse = {
     active?: boolean;
   }>;
   meetings: MeetingRow[];
+  groups: Array<{ id: number; name: string }>;
 };
 const meetingState = new Map<number, MeetingRow[]>();
 
@@ -95,10 +104,10 @@ export function meetingsWithKickoff(
 export function getStudyMeetingIds(
   studyId: number,
   study: (typeof studies)[number],
-): Array<{ id: number; scheduledAt: string }> {
+): Array<{ id: number; scheduledAt: string; type: string }> {
   const stored = meetingState.get(studyId);
   if (stored)
-    return stored.map((m) => ({ id: m.id, scheduledAt: m.scheduledAt }));
+    return stored.map((m) => ({ id: m.id, scheduledAt: m.scheduledAt, type: m.type }));
   const crew = getStudyCrew(study);
   const time =
     study.schedule?.ko
@@ -108,6 +117,7 @@ export function getStudyMeetingIds(
   return meetingsWithKickoff(study, crew.meetings).map((m) => ({
     id: numericId(m.id),
     scheduledAt: `${m.date}T${time}:00+09:00`,
+    type: m.no === 0 ? "KICKOFF" : "REGULAR",
   }));
 }
 
@@ -146,11 +156,16 @@ function responseFor({
   const crew = getStudyCrew(study);
   const groupId = study.study_id + GROUP_ID_OFFSET;
   const isCaptain = CAPTAIN_STUDY_IDS.has(study.study_id);
+  const offRoster = isCaptain && OFF_ROSTER_CAPTAIN_STUDY_IDS.has(study.study_id);
   const isNavigator = NAVIGATOR_STUDY_IDS.has(study.study_id);
   const myName = currentUserName(request);
   const withdrawnSet = getWithdrawnParticipants(study.study_id);
 
   const navigatorName = isNavigator ? myName : isCaptain ? "가온" : "소율";
+  const otherGroupId = study.study_id + OTHER_GROUP_ID_OFFSET;
+  const viewingOther =
+    request != null &&
+    Number(new URL(request.url).searchParams.get("studyGroupId")) === otherGroupId;
 
   let participants: Array<{
     participantId: number;
@@ -161,7 +176,7 @@ function responseFor({
   }>;
   if (isCaptain) {
     participants = [
-      { participantId: 1, name: myName, discordNickname: null },
+      ...(offRoster ? [] : [{ participantId: 1, name: myName, discordNickname: null }]),
       { participantId: 2, name: "가온", discordNickname: null },
       ...crew.crew
         .filter((p) => p.name !== "가온")
@@ -208,18 +223,22 @@ function responseFor({
       driveUrl: study.driveUrl ?? null,
     },
     studyGroup: {
-      id: groupId,
-      name: "내 스터디 분반",
+      id: viewingOther ? otherGroupId : groupId,
+      name: viewingOther ? "다른 분반" : "내 스터디 분반",
       timezone: "Asia/Seoul",
       startTime: study.schedule?.ko.match(/(\d{1,2}:\d{2})/)?.[1] ?? "20:00",
-      navigatorName,
-      rules: rulesFor(study.study_id),
+      navigatorName: viewingOther ? "하람" : navigatorName,
+      rules: viewingOther ? null : rulesFor(study.study_id),
     },
     me: {
-      participantId: 1,
-      canEdit: isCaptain || isNavigator,
+      participantId: offRoster || viewingOther ? null : 1,
+      canEdit: isCaptain || (isNavigator && !viewingOther),
       captain: isCaptain,
     },
+    groups: [
+      { id: groupId, name: "내 스터디 분반" },
+      { id: otherGroupId, name: "다른 분반" },
+    ],
     participants,
     meetings: meetingsWithKickoff(study, crew.meetings).map((meeting) => ({
       id: numericId(meeting.id),
@@ -228,7 +247,7 @@ function responseFor({
       scheduledAt: scheduledAt(meeting.date, study),
       title: meeting.no === 0 ? "킥오프" : "",
       presenter1:
-        study.study_id === 11 && meeting.no === 4
+        study.study_id === 19 && meeting.no === 4
           ? { participantId: 2, name: "건우", active: true }
           : null,
       presenter2: null,

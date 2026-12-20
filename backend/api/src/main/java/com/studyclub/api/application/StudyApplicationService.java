@@ -10,6 +10,8 @@ import com.studyclub.domain.account.AccountRepository;
 import com.studyclub.domain.account.ActivationAction;
 import com.studyclub.domain.application.ApplicationDay;
 import com.studyclub.domain.application.ApplicationFormQuestion;
+import com.studyclub.domain.application.ApplicationQuestionSnapshot;
+import com.studyclub.domain.application.ApplicationQuestionVersion;
 import com.studyclub.domain.application.StudyApplication;
 import com.studyclub.domain.application.StudyApplicationAnswer;
 import com.studyclub.domain.application.StudyApplicationRepository;
@@ -19,6 +21,7 @@ import com.studyclub.domain.participant.ParticipantStatus;
 import com.studyclub.domain.participant.StudyParticipant;
 import com.studyclub.domain.participant.StudyParticipantJoined;
 import com.studyclub.domain.participant.StudyParticipantRepository;
+import com.studyclub.domain.study.GroupType;
 import com.studyclub.domain.study.Study;
 import com.studyclub.domain.study.StudyGroup;
 import com.studyclub.domain.study.StudyGroupRepository;
@@ -38,8 +41,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Service
@@ -55,6 +56,7 @@ public class StudyApplicationService {
     private final StudyParticipantRepository studyParticipantRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final StudyGroupRepository studyGroupRepository;
+    private final ApplicationFormQuestionReader formQuestionReader;
 
     public StudyApplicationService(
             StudyRepository studyRepository,
@@ -64,7 +66,8 @@ public class StudyApplicationService {
             AccountRepository accountRepository,
             ObjectMapper objectMapper,
             ApplicationEventPublisher eventPublisher,
-            StudyGroupRepository studyGroupRepository) {
+            StudyGroupRepository studyGroupRepository,
+            ApplicationFormQuestionReader formQuestionReader) {
         this.studyRepository = studyRepository;
         this.studyRecruitmentRepository = studyRecruitmentRepository;
         this.accountRepository = accountRepository;
@@ -73,6 +76,7 @@ public class StudyApplicationService {
         this.studyParticipantRepository = studyParticipantRepository;
         this.eventPublisher = eventPublisher;
         this.studyGroupRepository = studyGroupRepository;
+        this.formQuestionReader = formQuestionReader;
     }
 
     // REPEATABLE READ 면 잠금 전 첫 SELECT 에서 스냅샷이 고정돼 잠금 뒤 정원 COUNT 가 앞 신청의 커밋을 못 본다
@@ -88,7 +92,7 @@ public class StudyApplicationService {
 
         Study study =
                 studyRepository
-                        .findById(studyId)
+                        .findByIdForUpdate(studyId)
                         .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         if (isWithdrawn(accountId, studyId)) {
             throw new BusinessException(ErrorCode.STUDY_WITHDRAWN);
@@ -97,22 +101,32 @@ public class StudyApplicationService {
             throw new BusinessException(ErrorCode.CONFLICT, "이미 신청한 스터디입니다.");
         }
         if (studyParticipantRepository.existsByStudyIdAndAccountIdAndStatusIn(
-                studyId, accountId, List.of(ParticipantStatus.ACTIVE, ParticipantStatus.PAUSED))) {
+                studyId, accountId, List.of(ParticipantStatus.ACTIVE))) {
             throw new BusinessException(ErrorCode.CONFLICT, "이미 참여 중인 스터디입니다.");
         }
         // 신청은 OPEN 에서만 받는다. isPubliclyVisible() 은 「DRAFT 가 아니다」(조회 공개)라 진행 중·종료도 참이다
         if (study.getStatus() != StudyStatus.OPEN) {
             throw new BusinessException(ErrorCode.NOT_FOUND);
         }
+        // 끝난 스터디는 받지 않는다 — 종료일이 지나 스케줄러가 ENDED 로 저장하기 전 1분이다. 완료 전환으로 ACTIVE 가 줄면 정원이 다시 비고,
+        // 신청서 없는 완료 행이 아래 joinRoster 에서 되살아난다
+        if (study.isEnded(Instant.now())) {
+            throw new BusinessException(ErrorCode.CONFLICT, "모집이 마감되었습니다.");
+        }
         StudyRecruitment recruitment = openRecruitment(studyId);
         checkCapacity(recruitment, studyId);
+        List<ApplicationFormQuestion> questions = formQuestionReader.questionsOf(study);
+        List<ApplicationQuestionSnapshot> questionsSnapshot =
+                ApplicationQuestionSnapshot.snapshotOf(questions);
+        checkQuestionVersion(request.questionVersion(), questionsSnapshot);
         StudyApplicationAnswer answer =
-                normalizeAnswer(study, request, account.getDiscordNickname());
+                normalizeAnswer(study, request, account.getDiscordNickname(), questions);
         StudyApplication application =
                 StudyApplication.builder()
                         .accountId(accountId)
                         .recruitmentId(recruitment.getId())
                         .formAnswer(writeAnswer(answer, studyId))
+                        .questionsSnapshot(questionsSnapshot)
                         .build();
 
         StudyApplication saved = studyApplicationRepository.save(application);
@@ -180,6 +194,15 @@ public class StudyApplicationService {
                                         .findFirstByStudyIdOrderByStartAtDescIdDesc(studyId));
     }
 
+    // 질문 버전을 보내지 않은 요청은 이 필드를 모르는 옛 화면이다 — 배포 사이에 그 신청을 막지 않는다
+    private void checkQuestionVersion(
+            String requestedVersion, List<ApplicationQuestionSnapshot> questionsSnapshot) {
+        if (requestedVersion != null
+                && !requestedVersion.equals(ApplicationQuestionVersion.of(questionsSnapshot))) {
+            throw new BusinessException(ErrorCode.APPLICATION_FORM_CHANGED);
+        }
+    }
+
     private void checkCapacity(StudyRecruitment recruitment, Long studyId) {
         long activeCrewCount =
                 studyParticipantRepository.countByStudyIdAndStatusAndParticipantRoleIn(
@@ -190,7 +213,7 @@ public class StudyApplicationService {
     }
 
     // 신청이 명부를 늘리므로 회차 행을 잠근 뒤 정원을 센다 — 마지막 한 자리에 두 명이 동시에 들어오지 않게.
-    // 잠금 순서는 계정 → 모집 회차. 다른 경로도 이 순서를 따라야 교착하지 않는다
+    // 잠금 순서는 신청 계정 → 스터디 → 모집 회차. 스터디 잠금은 담당자 변경·탈퇴와 메일 예약도 직렬화한다.
     private StudyRecruitment openRecruitment(Long studyId) {
         Long recruitmentId =
                 studyRecruitmentRepository.findOpenByStudyIdOrderByStartAtDesc(studyId).stream()
@@ -204,7 +227,7 @@ public class StudyApplicationService {
     }
 
     // 신청 제출 = 명부 편입. 기본 반에 넣고, 반을 나누면 캡틴이 옮긴다.
-    // 이 스터디 명부에서 빠졌던 사람(ACTIVE·PAUSED·WITHDRAWN 은 앞에서 409)은 옛 행을 되살린다.
+    // 이 스터디 명부에서 빠졌던 사람(ACTIVE·WITHDRAWN 은 앞에서 409)은 옛 행을 되살린다.
     // 새 행이든 되살린 행이든 들어온 행을 돌려준다 — study_participant.joined 는 둘 다 낸다
     private StudyParticipant joinRoster(Long accountId, Long studyId) {
         Instant now = Instant.now();
@@ -222,11 +245,12 @@ public class StudyApplicationService {
                                                 accountId, studyId, defaultGroupId(studyId), now)));
     }
 
+    // 기본 반은 처음 만든 일반 반이다 — 킥오프 반에는 신청자를 넣지 않는다 (반 삭제 · 참여 명단과 같은 기준).
     // 기본 반이 없는 스터디(기본 반을 만들기 전에 등록된 것)는 첫 신청 때 만든다.
     // 모집 회차 행을 잠근 뒤라 같은 스터디의 첫 신청 둘이 기본 반을 두 개 만들지 않는다
     private Long defaultGroupId(Long studyId) {
         return studyGroupRepository
-                .findFirstByStudyIdOrderByIdAsc(studyId)
+                .findFirstByStudyIdAndGroupTypeOrderByIdAsc(studyId, GroupType.REGULAR)
                 .orElseGet(() -> studyGroupRepository.save(StudyGroup.defaultOf(studyId)))
                 .getId();
     }
@@ -236,7 +260,10 @@ public class StudyApplicationService {
      *     다르면 화면을 거치지 않은 값이다. 그 전에 연동해 아직 없는 계정만 요청 값을 받는다
      */
     private StudyApplicationAnswer normalizeAnswer(
-            Study study, SubmitStudyApplicationRequest request, String accountNickname) {
+            Study study,
+            SubmitStudyApplicationRequest request,
+            String accountNickname,
+            List<ApplicationFormQuestion> questions) {
         boolean hasSchedule = study.getSchedule() != null && !study.getSchedule().isBlank();
         String nickname =
                 accountNickname != null && !accountNickname.isBlank()
@@ -248,43 +275,7 @@ public class StudyApplicationService {
                 request.scheduleAgreed(),
                 request.answers(),
                 hasSchedule,
-                questionsOf(study));
-    }
-
-    private List<ApplicationFormQuestion> questionsOf(Study study) {
-        String raw = study.getApplicationForm();
-        // 폼을 저장한 적 없는 스터디(옛 데이터 · 상시 모집 클럽)는 추가 질문이 없는 것이다 — 신청 폼 조회도 빈 질문으로 보여 준다 (ZAPP 스터디클럽
-        // #113)
-        if (raw == null || raw.isBlank()) {
-            return List.of();
-        }
-        try {
-            JsonNode form = objectMapper.readTree(raw);
-            if (form.isTextual()) {
-                form = objectMapper.readTree(form.asText());
-            }
-            JsonNode questions = form.isArray() ? form : form.get("questions");
-            if (questions == null || !questions.isArray()) {
-                throw new BusinessException(ErrorCode.INTERNAL_ERROR);
-            }
-            List<ApplicationFormQuestion> parsed =
-                    objectMapper.convertValue(
-                            questions, new TypeReference<List<ApplicationFormQuestion>>() {});
-            if (parsed.stream()
-                    .anyMatch(
-                            question ->
-                                    question == null
-                                            || question.id() == null
-                                            || question.id().isBlank()
-                                            || question.type() == null
-                                            || question.required() == null)) {
-                throw new BusinessException(ErrorCode.INTERNAL_ERROR);
-            }
-            return parsed;
-        } catch (IllegalArgumentException | JacksonException e) {
-            log.error("저장된 신청 폼을 읽지 못했다 — studyId={}", study.getId());
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR);
-        }
+                questions);
     }
 
     private String writeAnswer(StudyApplicationAnswer answer, Long studyId) {

@@ -27,7 +27,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,7 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 미팅 회고 조회·작성·공감 (specs/meeting-retro/spec.md).
  *
  * <p>권한 판정: 반 참여자·네비게이터·캡틴 → {@link StudyCaptainGuard#assertCaptainNavigatorOrMemberOfGroup}. 쓰기는
- * 거기서 한 단계 더 좁혀 「쓸 사람」(회차 시작 때 반에 있던 비캡틴 참여자)만 허용한다.
+ * 거기서 한 단계 더 좁혀 「쓸 사람」(회차 시작 때 반 명부에 있던 참여자 — 캡틴 포함)만 허용한다.
  */
 @Service
 public class MeetingRetroService {
@@ -75,13 +74,13 @@ public class MeetingRetroService {
     @Transactional(readOnly = true)
     public MeetingRetroResponses.RetroStatus retroStatus(
             Long accountId, Long studyId, Long studyGroupId) {
-        // studyGroupId 없으면 내 반 감지
+        // studyGroupId 없으면 내 반 감지 — 마지막 회차의 회고 기간은 스터디가 끝난 뒤까지 이어져 완료한 반도 찾는다
         Long groupId = studyGroupId;
         if (groupId == null) {
             groupId =
                     participantRepository
                             .findFirstByStudyIdAndAccountIdAndStatusIn(
-                                    studyId, accountId, StudyCaptainGuard.ROSTER_STATUSES)
+                                    studyId, accountId, StudyCaptainGuard.VIEWER_STATUSES)
                             .map(StudyParticipant::getStudyGroupId)
                             .orElseThrow(
                                     () ->
@@ -101,8 +100,7 @@ public class MeetingRetroService {
                         .map(StudyParticipant::getId)
                         .orElse(null);
 
-        List<Long> nonKickoffIds =
-                allMeetings.stream().filter(m -> !m.isKickoff()).map(StudyMeeting::getId).toList();
+        List<Long> nonKickoffIds = allMeetings.stream().map(StudyMeeting::getId).toList();
 
         Set<Long> writtenMeetingIds =
                 (participantId != null && !nonKickoffIds.isEmpty())
@@ -114,19 +112,14 @@ public class MeetingRetroService {
         List<MeetingRetroResponses.MeetingRetroStatus> statuses =
                 new ArrayList<>(allMeetings.size());
         for (StudyMeeting meeting : allMeetings) {
-            if (meeting.isKickoff()) {
-                statuses.add(
-                        new MeetingRetroResponses.MeetingRetroStatus(
-                                meeting.getId(), null, null, null));
-            } else {
-                Instant dl = deadline(meeting, allMeetings);
-                boolean open = !now.isBefore(meetingEndAt(meeting)) && now.isBefore(dl);
-                Boolean retroMine =
-                        participantId != null ? writtenMeetingIds.contains(meeting.getId()) : null;
-                statuses.add(
-                        new MeetingRetroResponses.MeetingRetroStatus(
-                                meeting.getId(), dl, open, retroMine));
-            }
+            Instant dl = deadline(meeting, allMeetings);
+            Instant endAt = meetingEndAt(meeting);
+            boolean open = !now.isBefore(endAt) && now.isBefore(dl);
+            Boolean retroMine =
+                    participantId != null ? writtenMeetingIds.contains(meeting.getId()) : null;
+            statuses.add(
+                    new MeetingRetroResponses.MeetingRetroStatus(
+                            meeting.getId(), endAt, dl, open, retroMine));
         }
 
         return new MeetingRetroResponses.RetroStatus(statuses);
@@ -203,23 +196,15 @@ public class MeetingRetroService {
         List<StudyMeetingRetro> retros =
                 retroRepository.findByMeetingIdOrderByCreatedAtAsc(meetingId);
 
-        // 참여자 이름 맵
-        Map<Long, StudyParticipant> participantById =
-                roster.stream()
-                        .collect(Collectors.toMap(StudyParticipant::getId, Function.identity()));
         Map<Long, String> nameByAccountId = nicknames(roster);
 
         // 공감 수 집계
         List<Long> retroIds = retros.stream().map(StudyMeetingRetro::getId).toList();
         Map<Long, Map<RetroSection, Integer>> likeCounts = aggregateLikes(retroIds);
 
-        // 회고 항목 조립
+        // 회고 항목 조립 — 익명이라 작성자 · 작성 시각을 싣지 않는다
         List<MeetingRetroResponses.RetroItem> retroItems = new ArrayList<>(retros.size());
         for (StudyMeetingRetro retro : retros) {
-            StudyParticipant p = participantById.get(retro.getParticipantId());
-            String displayName = p != null ? nameByAccountId.get(p.getAccountId()) : null;
-            String role = p != null ? p.getParticipantRole().name() : null;
-
             Map<String, Integer> likes = new HashMap<>();
             Map<RetroSection, Integer> counts = likeCounts.getOrDefault(retro.getId(), Map.of());
             for (RetroSection section : RetroSection.values()) {
@@ -229,38 +214,43 @@ public class MeetingRetroService {
             retroItems.add(
                     new MeetingRetroResponses.RetroItem(
                             retro.getId(),
-                            new MeetingRetroResponses.Author(
-                                    retro.getParticipantId(), displayName, role),
                             retro.getGood(),
                             retro.getImprove(),
                             retro.getFeeling(),
-                            retro.getUpdatedAt(),
                             likes));
         }
 
-        // targets · missing — 네비게이터·캡틴에게만
+        // targets · written · missing — 네비게이터·캡틴에게만. 쓴 사람도 명부 순서로 — 쓴 순서를 드러내지 않는다
         boolean leaderOrCaptain = isNavigatorOrCaptain(callerAccount, accountId, resolvedGroupId);
 
         Integer targets = leaderOrCaptain ? writables.size() : null;
-        List<MeetingRetroResponses.MissingItem> missing = List.of();
+        List<MeetingRetroResponses.RosterMember> written = List.of();
+        List<MeetingRetroResponses.RosterMember> missing = List.of();
         if (leaderOrCaptain) {
             Set<Long> writtenParticipantIds =
                     retros.stream()
                             .map(StudyMeetingRetro::getParticipantId)
                             .collect(Collectors.toSet());
-            missing =
-                    writables.stream()
-                            .filter(p -> !writtenParticipantIds.contains(p.getId()))
-                            .map(
-                                    p ->
-                                            new MeetingRetroResponses.MissingItem(
-                                                    p.getId(),
-                                                    nameByAccountId.get(p.getAccountId())))
-                            .toList();
+            written = rosterMembers(writables, nameByAccountId, writtenParticipantIds, true);
+            missing = rosterMembers(writables, nameByAccountId, writtenParticipantIds, false);
         }
 
         return new MeetingRetroResponses.RetroList(
-                meetingId, deadline, open, targets, retroItems, missing);
+                meetingId, deadline, open, targets, retroItems, written, missing);
+    }
+
+    private static List<MeetingRetroResponses.RosterMember> rosterMembers(
+            List<StudyParticipant> writables,
+            Map<Long, String> nameByAccountId,
+            Set<Long> writtenParticipantIds,
+            boolean wrote) {
+        return writables.stream()
+                .filter(p -> writtenParticipantIds.contains(p.getId()) == wrote)
+                .map(
+                        p ->
+                                new MeetingRetroResponses.RosterMember(
+                                        p.getId(), nameByAccountId.get(p.getAccountId())))
+                .toList();
     }
 
     // ── PUT /api/me/studies/{studyId}/meetings/{meetingId}/retro ────────────
@@ -276,16 +266,17 @@ public class MeetingRetroService {
         StudyMeeting meeting = meeting(meetingId, studyId);
         Long groupId = meeting.getStudyGroupId();
 
-        // 캡틴 제외
-        Account account =
-                accountRepository
-                        .findById(accountId)
-                        .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
-        if (account.getSystemRole() == SystemRole.ADMIN) {
-            throw new BusinessException(ErrorCode.FORBIDDEN, "캡틴은 회고를 작성할 수 없습니다.");
+        // 킥오프 반 회차는 회고를 쓸 수 없다 — 반에 참여자가 없다
+        StudyGroup group =
+                groupRepository
+                        .findById(groupId)
+                        .orElseThrow(
+                                () -> new BusinessException(ErrorCode.NOT_FOUND, "분반을 찾을 수 없습니다."));
+        if (group.isKickoff()) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "이 회차의 회고를 작성할 수 없습니다.");
         }
 
-        // 시간 조건 — 참여자 여부보다 우선 (킥오프·미종료는 RETRO_NOT_OPEN, 기한 초과는 RETRO_CLOSED)
+        // 시간 조건 — 참여자 여부보다 우선 (미종료는 RETRO_NOT_OPEN, 기한 초과는 RETRO_CLOSED)
         assertMeetingEnded(meeting);
         List<StudyMeeting> allMeetings =
                 meetingRepository.findByStudyGroupIdOrderByScheduledAt(groupId);
@@ -293,7 +284,7 @@ public class MeetingRetroService {
             throw new BusinessException(ErrorCode.RETRO_CLOSED, "작성 기한이 지나 저장하지 못했어요.");
         }
 
-        // 쓸 사람 확인 — 그 회차 시작 때 반에 있던 참여자
+        // 쓸 사람 확인 — 그 회차 시작 때 반에 있던 참여자. 캡틴도 명부에 있으면 쓸 수 있다
         StudyParticipant participant =
                 participantRepository
                         .findByStudyGroupIdAndAccountId(groupId, accountId)
@@ -425,9 +416,6 @@ public class MeetingRetroService {
      * <p>미팅 종료 = {@code END_AT} 이 있으면 그 시각, 없으면 {@code SCHEDULED_AT + 120 분}.
      */
     private void assertMeetingEnded(StudyMeeting meeting) {
-        if (meeting.isKickoff()) {
-            throw new BusinessException(ErrorCode.RETRO_NOT_OPEN, "킥오프 회차에는 회고가 없습니다.");
-        }
         if (Instant.now().isBefore(meetingEndAt(meeting))) {
             throw new BusinessException(ErrorCode.RETRO_NOT_OPEN, "미팅이 끝나면 회고를 쓸 수 있어요.");
         }
@@ -449,7 +437,6 @@ public class MeetingRetroService {
      */
     private Instant deadline(StudyMeeting target, List<StudyMeeting> allMeetings) {
         return allMeetings.stream()
-                .filter(m -> !m.isKickoff())
                 .filter(m -> m.getScheduledAt().isAfter(target.getScheduledAt()))
                 .map(StudyMeeting::getScheduledAt)
                 .min(Instant::compareTo)
@@ -491,7 +478,7 @@ public class MeetingRetroService {
                         groupId,
                         accountId,
                         List.of(ParticipantRole.LEADER),
-                        StudyCaptainGuard.ROSTER_STATUSES);
+                        StudyCaptainGuard.NAVIGATOR_STATUSES);
     }
 
     /** retroIds 에 달린 공감 전체를 한 번에 조회해 retroId → section → 수 로 집계한다. */

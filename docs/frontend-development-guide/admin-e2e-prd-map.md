@@ -16,9 +16,11 @@
 
 ## PRD 연결 실행 카탈로그 (2026-10-31)
 
-신규 **45개 상태 · 48장**을 연결했다. 2026-11-18 에 문의·오류 신고(ST-036) **8개 상태 · 8장**을 더했고, 상세 머리 출석률 요약 API 의 고정 응답을 `stubPrd.ts` 기본값에 넣었다. 기존 8개 상태 · 10장과 합치면 **53개 상태 · 58장**이다. 신규 연결은 145개 명세 중 45개 시나리오에 표시 상태 근거를 제공하며, 나머지 100개에는 이번 신규 연결이 없다. 기존 부분 근거는 아래 표를 별도로 참고한다. 이 숫자는 완료 기준 통과율이 아니다.
+신규 **45개 상태 · 48장**을 연결했다. 2026-11-18 에 문의·오류 신고(ST-036) **8개 상태 · 8장**을 더했고, 상세 머리 출석률 요약 API 의 고정 응답을 `stubPrd.ts` 기본값에 넣었다. 기존 8개 상태 · 10장과 합치면 **53개 상태 · 58장**이다. 2026-11-27 에 회고(ST-040 백오피스 회고 탭 · ST-041 회고 모아보기) **10개 상태 · 13장**을 더해 **63개 상태 · 71장**이다. 사이드바 「회고」와 스터디 상세 「회고」 탭이 생겨 기존 기준 이미지도 다시 찍었다(사이드바 · 탭 줄이 보이는 화면만). 2026-12-01 에 회고 모아보기(ST-041)를 보류해 백오피스 앱에서 빼며 **6개 상태 · 8장**을 지워 **57개 상태 · 63장**이다. 사이드바 「회고」가 없어져 사이드바가 보이는 기준 이미지는 다시 찍어야 한다. 신규 연결은 145개 명세 중 45개 시나리오에 표시 상태 근거를 제공하며, 나머지 100개에는 이번 신규 연결이 없다. 기존 부분 근거는 아래 표를 별도로 참고한다. 이 숫자는 완료 기준 통과율이 아니다.
 
 고정 시각 `2026-10-31T03:00:00Z`, 로컬 가상 데이터, 상태별 API 응답으로 재현한다. API 주소를 테스트 설정에서 고정해 로컬 `.env`에 따라 MSW 응답이 달라지지 않게 한다. 정의하지 않은 브라우저 API 호출은 테스트 실패로 처리한다. 로딩·처리중은 응답을 보류하고, 오류는 HTTP 오류 응답으로 만든다.
+
+2026-12-05 에 클럽 출석부(ST-043) **5개 상태 · 6장**을 더했다(`club-attendance.meta.ts`). 이 상태들은 `recipe.now` 로 시각을 `2026-10-16T03:00:00Z` 에 고정한다(얼리버드 10월 기수 · 9월 기수, 「오늘」과 그 뒤 잠긴 칸이 함께 보인다). 이 로컬 환경에서는 Playwright 가 띄운 개발 서버(테스트 모드)가 페이지를 계속 새로고침해 백오피스 카탈로그 전체가 실패했다(beta 그대로도 같다). 그래서 직접 띄운 개발 서버에 붙여 찍었다.
 
 | 실행 상태 ID | 연결 명세 | 캡처 뷰포트 |
 |---|---|---|
@@ -29,6 +31,11 @@
 | `study-detail--unpublished` | BO-ST-003-V04 | [desktop](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--unpublished--desktop.png) |
 | `study-detail--closed` | BO-ST-003-V03 | [desktop](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--closed--desktop.png) |
 | `study-detail--next-cohort` | BO-ST-021-S01 | [desktop](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--next-cohort--desktop.png) |
+| `study-detail--club-attendance` | BO-ST-043-V01, BO-ST-043-S01, BO-ST-043-S05, BO-ST-043-S07 | [desktop](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--club-attendance--desktop.png), [mobile](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--club-attendance--mobile.png) |
+| `study-detail--club-attendance-editing` | BO-ST-043-S02, BO-ST-043-S03, BO-ST-043-S09 | [desktop](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--club-attendance-editing--desktop.png) |
+| `study-detail--club-attendance-help` | BO-ST-043-V02 | [desktop](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--club-attendance-help--desktop.png) |
+| `study-detail--club-attendance-withdraw` | BO-ST-043-S06 | [desktop](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--club-attendance-withdraw--desktop.png) |
+| `study-detail--club-attendance-past` | BO-ST-043-S09, BO-ST-043-S10 | [desktop](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--club-attendance-past--desktop.png) |
 | `study-detail--publish-confirm` | BO-ST-020-V04 | [desktop](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--publish-confirm--desktop.png) |
 | `study-detail--unpublish-confirm` | BO-ST-020-V05 | [desktop](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--unpublish-confirm--desktop.png) |
 | `study-detail--publish-blocked` | BO-ST-020-V03 | [desktop](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--publish-blocked--desktop.png) |
@@ -41,7 +48,6 @@
 | `study-detail--application-form-saved` | BO-ST-023-V11 | [desktop](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--application-form-saved--desktop.png) |
 | `study-detail--application-form-save-error` | BO-ST-023-V12 | [desktop](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--application-form-save-error--desktop.png) |
 | `study-detail--application-form-forbidden` | BO-ST-023-V04 | [desktop](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--application-form-forbidden--desktop.png) |
-| `study-detail--application-form-locked` | BO-ST-023-V13 | [desktop](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--application-form-locked--desktop.png) |
 | `study-detail--application-results-loading` | BO-ST-024-V01 | [desktop](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--application-results-loading--desktop.png) |
 | `study-detail--application-results-error` | BO-ST-024-V02 | [desktop](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--application-results-error--desktop.png) |
 | `study-detail--application-results-forbidden` | BO-ST-024-V04 | [desktop](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--application-results-forbidden--desktop.png) |
@@ -77,6 +83,10 @@
 | `feedback-detail--not-found` | BO-ST-036-V08 | [desktop](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/feedback-detail--not-found--desktop.png) |
 
 파일명 통일 후 검증: `pnpm run test:e2e:catalog` 일반 비교 **58 passed (46.6s)**. TypeScript·변경 파일 ESLint 통과. 신규 48개 이미지와 연결 명세 ID·문서 링크 확인.
+| `study-detail--retro` | BO-ST-040-S01 | [desktop](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--retro--desktop.png), [mobile](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--retro--mobile.png) |
+| `study-detail--retro-closed-meeting` | BO-ST-040-S01 | [desktop](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--retro-closed-meeting--desktop.png) |
+| `study-detail--retro-no-ended` | BO-ST-040-S01 | [desktop](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--retro-no-ended--desktop.png) |
+| `study-detail--retro-empty` | BO-ST-040-S01 | [desktop](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--retro-empty--desktop.png) |
 
 ### 현재 코드와 PRD 차이·남은 범위
 
@@ -108,7 +118,7 @@
 
 [PRD](../../01-planning/stories/study-create/PRD.md) · [시나리오](../../frontend/apps/back-office-front/screen-catalog/features/prd/study-create.feature)
 
-**자동화 상태: 표시 상태 일부 실행 연결. 행동 전체는 예정.** 추가 전 부분 근거: e2e/specs/study-form.spec.ts (등록 창·날짜 역전 차단만)
+**자동화 상태: 표시 상태 일부 실행 연결. 행동 전체는 예정.** 추가 전 부분 근거: e2e/specs/study-form.spec.ts (등록 창·종료일과 모집 마감일 순서 차단만)
 
 **현재 추가된 실행 근거:** [study-list--create](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-list--create--desktop.png), [study-list--create-invalid](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-list--create-invalid--desktop.png). PC·모바일 전체 목록은 위 실행 카탈로그 표를 참고한다.
 
@@ -118,7 +128,7 @@
 |---|---|---|
 | 1 | 스터디 목록에서 등록 창 열기 | `BO-ST-001-S01` |
 | 2 | 새 프로그램 등록 — 프로그램과 첫 기수 동시 생성, 종류(스터디·클럽) 지정 | `BO-ST-001-S01` |
-| 3 | 기존 클럽의 새 기수 등록 — 제목·소개·설명·카테고리·시간대·채널·드라이브 주소 최신 기수 값 자동 채움 | `BO-ST-001-S02` |
+| 3 | 기존 클럽에 기수를 붙이지 않는다 — 클럽의 다음 기수는 클럽 운영 › 기수가 만든다 | `BO-ST-001-S02` |
 | 4 | 필수 네 항목(제목·한 줄 소개·카테고리·모집 마감일) 검증, 칸별 오류 안내 | `BO-ST-001-S03` |
 | 5 | 권장 길이 초과 경고 — 등록은 가능 | `BO-ST-001-S03` |
 | 6 | 상세 설명 기본 템플릿 (목표 / 진행 방식 / 참가 대상 / 특이사항) | `BO-ST-001-S01` |
@@ -247,19 +257,21 @@
 
 | 완료 기준 | PRD 원문 | 연결 시나리오 |
 |---|---|---|
-| 1 | 클럽 운영 화면에서 다음 기수 생성 — 스터디 종류에는 없음 | `BO-ST-021-S01` |
-| 2 | 등록 창의 「기존 클럽의 새 기수」와 같은 결과 | `BO-ST-021-S01` |
-| 3 | 새 기수 창은 프로그램 고정, 제목·소개·설명·카테고리 자동 채움 | `BO-ST-021-S01` |
-| 4 | 모집 마감일·진행 일정·정원은 비움 — 기수마다 재지정 | `BO-ST-021-S01` |
-| 5 | 채운 값 수정이 지난 기수에 영향 없음 | `BO-ST-021-S02` |
-| 6 | 새 기수는 같은 프로그램 아래 미공개로 저장 | `BO-ST-021-S02` |
+| 1 | 진행 중인 클럽 기수 스터디 상세 머리의 「다음 달 기수 만들기」 | `BO-ST-021-S01` |
+| 2 | 창에 새 기수 요약 표시 — 제목 · 기간(다음 달 1일~말일, 연도 포함) · 모집 마감(이번 달 말일) · 기타 복사 항목. 날짜 고르기 없음 | `BO-ST-021-S01` |
+| 3 | 정원 기본값은 이번 기수 값, 수정 가능 — 이어서 참여 인원 미만 차단 | `BO-ST-021-S01` |
+| 4 | 이어서 참여 목록 — 참여 중인 멤버 닉네임 전원, 고르기 없음. 설명은 「?」 | `BO-ST-021-S01` |
+| 5 | 뺄 사람은 출석 탭에서 참여 중단 안내 · 「출석 탭으로」 이동 | `BO-ST-021-S01` |
+| 6 | 「미공개로 만들기」로 다음 달 기수 생성 · 참여 중인 멤버 전원 명단 등록 | `BO-ST-021-S02` |
+| 7 | 다음 달 기수가 이미 있으면 버튼 닫힘 | `BO-ST-021-S02` |
+| 8 | 공개(모집 시작)는 스터디와 같은 「사이트 공개」 | `BO-ST-021-S02` |
 
 | 상태 | PRD의 화면·카피 | 연결 시나리오 |
 |---|---|---|
-| 기본 | 최신 기수 값이 채워진 창 / — | `BO-ST-021-V01` |
-| 검증 실패 | 칸별 오류 / 신규 등록과 같은 문구 | `BO-ST-021-V02` |
-| 처리중 | 등록 잠김 / — | `BO-ST-021-V03` |
-| 완료 | 완료 화면 / — | `BO-ST-021-V04` |
+| 기본 | 이번 기수 정원과 이어서 참여 명단이 채워진 창 | `BO-ST-021-V01` |
+| 검증 실패 | 정원 칸 오류 / `이어서 참여하는 N명보다 작을 수 없습니다.` · 만들기 잠김 | `BO-ST-021-V02` |
+| 처리중 | 만들기 잠김 · 창이 닫히지 않음 | `BO-ST-021-V03` |
+| 완료 | 새 기수 상세로 이동 / `다음 달 기수를 미공개로 만들었습니다 · N명 이어서 참여` | `BO-ST-021-V04` |
 
 ### ST-022 captain-list-all-studies
 
@@ -292,7 +304,7 @@
 
 **자동화 상태: 표시 상태 일부 실행 연결. 행동 전체는 예정.** 추가 전 부분 근거: study-detail--application-form; e2e/specs/application-form.spec.ts (질문 추가·저장·재조회 일부)
 
-**현재 추가된 실행 근거:** [study-detail--application-form-loading](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--application-form-loading--desktop.png), [study-detail--application-form-read-error](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--application-form-read-error--desktop.png), [study-detail--application-form-empty](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--application-form-empty--desktop.png), [study-detail--application-form-editing](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--application-form-editing--desktop.png), [study-detail--application-form-invalid](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--application-form-invalid--desktop.png), [study-detail--application-form-saving](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--application-form-saving--desktop.png), [study-detail--application-form-saved](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--application-form-saved--desktop.png), [study-detail--application-form-save-error](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--application-form-save-error--desktop.png), [study-detail--application-form-forbidden](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--application-form-forbidden--desktop.png), [study-detail--application-form-locked](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--application-form-locked--desktop.png). PC·모바일 전체 목록은 위 실행 카탈로그 표를 참고한다.
+**현재 추가된 실행 근거:** [study-detail--application-form-loading](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--application-form-loading--desktop.png), [study-detail--application-form-read-error](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--application-form-read-error--desktop.png), [study-detail--application-form-empty](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--application-form-empty--desktop.png), [study-detail--application-form-editing](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--application-form-editing--desktop.png), [study-detail--application-form-invalid](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--application-form-invalid--desktop.png), [study-detail--application-form-saving](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--application-form-saving--desktop.png), [study-detail--application-form-saved](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--application-form-saved--desktop.png), [study-detail--application-form-save-error](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--application-form-save-error--desktop.png), [study-detail--application-form-forbidden](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--application-form-forbidden--desktop.png). PC·모바일 전체 목록은 위 실행 카탈로그 표를 참고한다.
 
 | 완료 기준 | PRD 원문 | 연결 시나리오 |
 |---|---|---|
@@ -302,12 +314,14 @@
 | 4 | 디스코드 서버 별명 문항 고정 — 삭제·타입 변경 불가 | `BO-ST-023-S01` |
 | 5 | 이름·이메일 문항 없음 | `BO-ST-023-S01` |
 | 6 | 저장 시 해당 기수 폼 반영 및 「저장되었습니다.」 | `BO-ST-023-S02` |
-| 7 | 신청이 들어왔거나 모집 시작 시각이 지나면 수정 차단 | `BO-ST-023-S03` |
+| 7 | 모집 시작·신청 접수 뒤에도 질문 수정 | `BO-ST-023-S03` |
 | 8 | 추가 질문 없이도 저장 — 지원자는 기본 문항만 | `BO-ST-023-S02` |
 | 9 | 저장된 폼이 없어도 탭 열림 — 기수 제목·소개와 기본 질문 표시 | `BO-ST-023-S02` |
 | 10 | 입력 길이 상한, 접힌 카드의 제목·설명은 줄바꿈으로 전부 표시 | `BO-ST-023-S04` |
 | 11 | 불러오기·저장 실패와 권한 없음 안내. 조회 완료 전 저장 차단 | `BO-ST-023-S05` |
 | 12 | 권한 — 담당 캡틴만 수정, 다른 캡틴은 조회. 네비게이터·크루는 백오피스 진입 불가 | `BO-ST-023-S03` |
+| 13 | 바꾼 질문은 이후 신청부터 적용 — 먼저 낸 신청은 신청 당시 질문과 답 유지 | `BO-ST-023-S03` (단위 테스트 `StudyApplicationFormIntegrationTest`) |
+| 14 | 답 모양이 바뀌는 유형 변경은 새 질문으로 저장 | `BO-ST-023-S03` (단위 테스트 `ApplicationFormEditor.test.tsx`) |
 
 | 상태 | PRD의 화면·카피 | 연결 시나리오 |
 |---|---|---|
@@ -323,7 +337,6 @@
 | 처리중 | 저장 버튼 / `저장`. 다시 누르지 못함. 닫기 불가 | `BO-ST-023-V10` |
 | 완료 | 같은 탭 / `저장되었습니다.` | `BO-ST-023-V11` |
 | 저장 실패 | 같은 탭 / `저장하지 못했습니다. 다시 시도해 주세요.` `다시 시도` | `BO-ST-023-V12` |
-| 잠금 | 같은 탭 / `모집이 시작되어 신청 폼을 수정할 수 없습니다.` 연필·추가·삭제·저장 불가 | `BO-ST-023-V13` |
 
 ### ST-024 captain-application-results
 
@@ -340,11 +353,14 @@
 | 3 | 질문별·응답자별 전환 — 기본은 질문별 | `BO-ST-024-S01` |
 | 4 | 질문별 보기에는 응답자를 붙이지 않음 — 인원과 답 내용만 | `BO-ST-024-S01` |
 | 5 | 응답자별 보기 — 디스코드 별명·이메일·질문별 답을 한 행으로 | `BO-ST-024-S01` |
-| 6 | 추가 질문 없을 때 안내. 모집 시작 전에는 신청 폼 탭에서 질문 추가 | `BO-ST-024-S02` |
+| 6 | 추가 질문 없을 때 안내. 신청 폼 탭에서 질문 추가 | `BO-ST-024-S02` |
 | 7 | 신청 없을 때 「아직 들어온 신청이 없습니다.」 | `BO-ST-024-S02` |
 | 8 | 조회 전용 — 신청 수정·삭제 없음. 담당 기수만 열람 | `BO-ST-024-S03` |
 | 9 | 불러오기 실패·미로그인 안내 | `BO-ST-024-S03` |
 | 10 | 긴 선택지·별명·이메일은 한 줄 말줄임, 답 본문은 줄바꿈으로 전부 | `BO-ST-024-S04` |
+| 11 | 신청마다 신청 당시 질문으로 답 표시 — 폼을 고친 뒤에도 먼저 낸 답 유지 | `BO-ST-024-S05` (단위 테스트 `ApplicationResultsTab.test.tsx`) |
+| 12 | 삭제된 질문 · 삭제된 선택지 구분 | `BO-ST-024-S05` (단위 테스트 `answers.test.ts`) |
+| 13 | 그 신청이 받지 않은 질문 칸은 「질문 추가 전」·「질문 삭제 후」로 구분 | `BO-ST-024-S05` (단위 테스트 `answers.test.ts`) |
 
 | 상태 | PRD의 화면·카피 | 연결 시나리오 |
 |---|---|---|
@@ -382,7 +398,7 @@
 | 10 | 반의 기간은 저장하지 않음 — 첫 회차 ~ 마지막 회차 | `BO-ST-025-S03` |
 | 11 | 캡틴 전용 명단 줄 없음. 참여하려는 캡틴은 신청 폼 제출 후 크루와 같은 줄로 표시 | `BO-ST-025-S02` |
 | 12 | 참여 가능 시간 확인 — 기준 시간대의 시각(줄) × 요일(열)마다 참여 가능 인원. 칸에 올리면 그 시각에 되는 크루 닉네임 | `BO-ST-025-S06` (닉네임 말풍선은 단위 테스트 `ParticipantsTab.test.tsx`) |
-| 13 | 기준 시간대는 백오피스 표시 시간대를 따름(칸판에서 고르지 않음) · 「크루 새벽 빼기」 켜고 끄기(처음 켜짐) · 기준 0~6시 줄은 처음 숨기고 「0~6시 줄 보기」로 펼침 | `BO-ST-025-S06` (단위 테스트 `ParticipantsTab.test.tsx`) |
+| 13 | 기준 시간대는 백오피스 표시 시간대를 따름(참여 가능 시간 표에서 고르지 않음) · 「크루 새벽 빼기」 켜고 끄기(처음 켜짐) · 기준 0~6시 줄은 처음 숨기고 「0~6시 줄 보기」로 펼침 | `BO-ST-025-S06` (단위 테스트 `ParticipantsTab.test.tsx`) |
 | 14 | 칸 고르기로 그 시각에 되는 크루만 명단에 남기기 · 풀기 | `BO-ST-025-S06` |
 | 15 | 명단 「참여 가능 요일」 열 — 크루가 고른 현지 요일. 없으면 「-」 | `BO-ST-025-S06` |
 | 16 | 프로필 시간대가 없는 크루는 KST 로 센다 | 단위 테스트 `ParticipantsTab.test.tsx` |
@@ -421,7 +437,7 @@
 | 상태 | PRD의 화면·카피 | 연결 시나리오 |
 |---|---|---|
 | 기본 | 머리 · 명단 · 인원 / `참여 크루 N/M` | `BO-ST-026-V01` |
-| 공개 전 | 머리 / `미공개` · 「사이트 공개」 스위치 꺼짐 | `BO-ST-026-V02` |
+| 공개 전 | 머리 / `작성 중` · 「사이트 공개」 버튼 | `BO-ST-026-V02` |
 
 ### ST-027 captain-view-attendance-roster
 
@@ -600,6 +616,46 @@
 | 회신 전송 | 초록 알림 / 실패 시 입력 유지 / `회신을 보냈습니다.` / `회신을 보내지 못했습니다. 다시 시도해 주세요.` | `BO-ST-036-V06` |
 | 메모 저장 | 초록 알림 / 실패 / `저장했습니다.` / `저장하지 못했습니다. 다시 시도해 주세요.` | `BO-ST-036-V07` |
 | 상세 없음 | 삭제되었거나 없는 건 / `삭제되었거나 없는 문의·오류 신고입니다.` | `BO-ST-036-V08` |
+
+### ST-040 navigator-view-meeting-retros (백오피스 회고 탭)
+
+[PRD](../../01-planning/stories/navigator-view-meeting-retros/PRD.md) · [시나리오](../../frontend/apps/back-office-front/screen-catalog/features/prd/navigator-view-meeting-retros.feature)
+
+**자동화 상태: 표시 상태 일부 실행 연결(2026-11-27). 행동 전체는 예정.** PRD §2 화면 3(백오피스 스터디 상세 회고 탭)만 다룬다 — 완료 기준 1~4 와 상태표는 사용자 사이트 화면이라 [core-front 대응표](./core-e2e-prd-map.md)에 있다. 반 둘(A · B) · 끝난 회차 둘 · 아직 안 한 회차 하나를 고정 응답으로 준다. 반 칩 전환과 서버의 쓸 사람 판정은 검증하지 않는다.
+
+| 범위 | PRD 원문 | 연결 시나리오 | 실행 화면 근거 |
+|---|---|---|---|
+| §2 화면 3 | 운영 콘솔 › 스터디 › 「회고」 탭에 이 화면이 캡틴으로 그대로 들어간다. 반이 여럿이면 반 칩으로 한 반씩 본다 | `BO-ST-040-S01` | `study-detail--retro`, `study-detail--retro-closed-meeting`, `study-detail--retro-no-ended`, `study-detail--retro-empty` |
+
+### ST-041 captain-collect-meeting-retros
+
+[PRD](../../01-planning/stories/captain-collect-meeting-retros/PRD.md)
+
+**보류 (2026-12-01).** 모아보기가 필요한지 정하기 전이라 playground 프로토에만 둔다. 백오피스 앱의 `/retros` 화면 · 시나리오(`captain-collect-meeting-retros.feature`) · 실행 상태(`retros--*`)를 뺐다. 다시 열면 git 기록(#560)에서 되살린다.
+
+### ST-043 captain-club-monthly-attendance
+
+[PRD](../../01-planning/stories/captain-club-monthly-attendance/PRD.md) · [시나리오](../../frontend/apps/back-office-front/screen-catalog/features/prd/captain-club-monthly-attendance.feature)
+
+**자동화 상태: 표시 상태 일부 실행 연결(2026-12-11).** 고정 응답으로 화면만 찍는다 — 저장 · 참여 중단 · 취소 · 오늘 뒤 휴가 요청은 단위 테스트(`ClubAttendanceTab.test.tsx`)가 본다. 회차 `date` · `rosterAnswers` · `undoWithdrawals[]` · 오늘 뒤 휴가는 백엔드 구현완료(#588 · #594 · #610). 신청 답 열 머리는 신청 폼의 「출석부 표시」 질문 제목이다. 사용자 사이트 캡틴 편집(기준 8)은 [사용자 대응표](./core-e2e-prd-map.md) ST-044 에 있다.
+
+| 완료 기준 | PRD 원문 | 연결 시나리오 | 실행 화면 근거 |
+|---|---|---|---|
+| 1 | 멤버 × 그 달 1일~말일 판 표시 — 닉네임 · 목표 시간 · 날짜 칸 · 사람별 출석률 · 날마다 출석 수 | `BO-ST-043-S01` | `study-detail--club-attendance` |
+| 2 | 칸 누르기로 값 전환. 저장 전 칸 테두리 표시 | `BO-ST-043-S02` | `study-detail--club-attendance-editing` |
+| 3 | 여러 사람 고르기 후 한 날짜 일괄 변경 | `BO-ST-043-S03` | `study-detail--club-attendance-editing` (고르기까지) |
+| 4 | 「저장」 일괄 반영 · 「변경 취소」 되돌리기 | `BO-ST-043-S02` | `study-detail--club-attendance-editing` |
+| 5 | 오늘 뒤 칸은 휴가만 입력 · 참여 중단 뒤 칸 입력 차단 | `BO-ST-043-S05` | `study-detail--club-attendance`, `study-detail--club-attendance-advance-vacation` |
+| 6 | 고른 사람 오늘 날짜로 참여 중단 · 진행 중인 기수 안에서 취소 | `BO-ST-043-S06` | `study-detail--club-attendance-withdraw` |
+| 7 | 스터디 상세 요약 칸(출석률 · 참석자)에 이 출석부 값 반영 | `BO-ST-043-S07` | `study-detail--club-attendance` |
+| 8 | 사용자 사이트 스터디 일정(클럽) 출석 탭에서도 캡틴 편집 | `CORE-ST-043-S08` | `my-joined-club--captain` (사용자 대응표) |
+| 9 | 달(기수) 넘기기 — 캡틴은 모든 달, 저장 안 한 칸이 있으면 닫힘 | `BO-ST-043-S09` | `study-detail--club-attendance-editing`, `study-detail--club-attendance-past` |
+| 10 | 지난 기수는 기록 수정만 — 참여 중단 · 취소는 진행 중인 기수만 | `BO-ST-043-S10` | `study-detail--club-attendance-past` |
+
+| 상태 | PRD 화면·카피 | 연결 시나리오 | 실행 화면 근거 |
+|---|---|---|---|
+| 기본 | 날짜 판 · 「‹ 2026년 10월 ›」 / 「출석 · 전체 N」 | `BO-ST-043-V01` | `study-detail--club-attendance` |
+| 도움말 | 「?」 / 입력 방법 · 칸 글자 뜻 | `BO-ST-043-V02` | `study-detail--club-attendance-help` |
 
 ## 다음 구현 단계
 

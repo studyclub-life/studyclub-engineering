@@ -9,6 +9,9 @@ import type { Participant, ParticipantsResponse } from '@/features/participants/
 import { fakeServer, type FakeMeeting } from '@/features/schedule/fake-server';
 import type { ApiStudyDetail } from '@/features/studies/types';
 
+/** 반별 스터디 시간을 정하지 않은 반 */
+const NO_SCHEDULE = { daysOfWeek: [], startTime: null, timezone: 'Asia/Seoul' };
+
 const detail = { id: 107, title: 'DDIA 2판', discordChannelUrl: null, driveUrl: null } as ApiStudyDetail;
 
 const participant = (
@@ -23,7 +26,6 @@ const participant = (
   availableDays: [],
   nickname,
   discordNickname,
-  email: `${id}@example.com`,
   timeZone: 'Asia/Seoul',
   groupId: 1,
   participantRole,
@@ -37,10 +39,10 @@ const participants: ParticipantsResponse = {
   participantCount: 2,
   recruitmentCapacity: null,
   ownerCaptain: null,
-  groups: [{ groupId: 1, name: '기본반', isDefault: true, canDelete: false }],
+  groups: [{ groupId: 1, name: '기본반', isDefault: true, canDelete: false, ...NO_SCHEDULE }],
   participants: [
     participant(1, '김크루', 'ACTIVE', 'kim_dev'),
-    participant(2, '이크루', 'PAUSED', null, 'LEADER'),
+    participant(2, '이크루', 'ACTIVE', null, 'LEADER'),
     participant(3, '박중단', 'WITHDRAWN'),
   ],
 };
@@ -72,7 +74,6 @@ function mount() {
         onDirtyChange={onDirtyChange}
         guard={(go) => go()}
         zone='Asia/Seoul'
-        onZone={onZone}
         onGoCrew={vi.fn()}
         onAddMeeting={onAddMeeting}
       />
@@ -143,17 +144,11 @@ describe('출석 탭', () => {
     expect(cellsOf(kim)[2]).toHaveAccessibleName('미체크 · 발표');
   });
 
-  it('회차 표시 시간대는 「국가 · 도시」 목록에서 고른다', async () => {
+  it('회차 표에는 헤더와 별도인 시간대 선택기가 없다', async () => {
     seedMeetings();
-    const { onZone } = mount();
+    mount();
     await rowOf('김크루');
-
-    const picker = screen.getByRole('button', { name: /회차 표시 시간대/ });
-    expect(picker).toHaveTextContent('한국 · 서울');
-    await userEvent.click(picker);
-    await userEvent.click(screen.getByRole('option', { name: /미국 · 뉴욕/ }));
-
-    expect(onZone).toHaveBeenCalledWith('America/New_York');
+    expect(screen.queryByRole('button', { name: /회차 표시 시간대/ })).not.toBeInTheDocument();
   });
 
   it('칸을 누르면 상태가 돌고, 출석률은 정규 회차만 센다 — 저장하면 남는다', async () => {

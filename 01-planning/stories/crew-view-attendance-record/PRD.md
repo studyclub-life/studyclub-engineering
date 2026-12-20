@@ -41,7 +41,7 @@ flowchart LR
 5. 닉네임 옆 칩으로 캡틴·네비게이터 구분. 옆 열에 디스코드 닉네임
 6. 참여 중단자는 흐린 이름과 「참여 중단」 칩으로 맨 아래
 7. 회차 없을 때 안내
-8. 다른 분반·스터디 출석부 접근 불가
+8. 같은 스터디의 다른 반 출석부는 반 칩으로 골라 **보기만** 한다 (캡틴처럼 모든 반, 2026-11-29). 다른 스터디 출석부는 접근 불가
 
 ## 2. 화면명세
 
@@ -137,7 +137,7 @@ erDiagram
   }
   STUDY_PARTICIPANT {
     varchar PARTICIPANT_ROLE "LEADER = 네비게이터"
-    varchar STATUS "ACTIVE · PAUSED · WITHDRAWN"
+    varchar STATUS "ACTIVE · WITHDRAWN"
     datetime LEFT_AT "참여 중단 일자"
   }
   STUDY_ATTENDANCE {
@@ -147,7 +147,7 @@ erDiagram
 
 ### 비고
 
-- 범위 밖: 출석 고치기([navigator-edit-attendance](../navigator-edit-attendance/PRD.md)), 휴가 신청·취소, 디스코드 출석 체크, 다른 반 출석부(백오피스 반 칩 — [captain-view-attendance-roster](../captain-view-attendance-roster/PRD.md))
+- 범위 밖: 출석 고치기([navigator-edit-attendance](../navigator-edit-attendance/PRD.md)), 휴가 신청·취소, 디스코드 출석 체크, 다른 반 출석부 고치기(백오피스 반 칩 — [captain-view-attendance-roster](../captain-view-attendance-roster/PRD.md))
 - 내 스터디 카드의 완주 점수판(참여 횟수 / 총 횟수)은 [crew-joined-studies](../crew-joined-studies/PRD.md) 4-4. 같은 출석 기록을 쓴다
 - 옛 출석 기록 주소 `/my/joined/{id}/attendance` 는 이 탭(`/my/joined/{id}/schedule/attendance`)으로 보낸다
 - 미구현: 프로토타입은 브라우저 저장 값을 읽는다
@@ -198,14 +198,14 @@ erDiagram
 
 | 메서드 | 경로 | 권한 |
 | --- | --- | --- |
-| GET | `/api/me/studies/{studyId}/attendances` 분반 출석부 | 그 분반 활성 참여자(조회) · 네비게이터 · 캡틴 |
-| GET | `/api/studies/{studyId}/meetings` 회차 · 발표자 | 그 분반 활성 참여자 · 네비게이터 · 캡틴 |
+| GET | `/api/me/studies/{studyId}/attendances` 분반 출석부 | 그 스터디 활성 참여자(어느 반이든 조회) · 그 분반 네비게이터 · 캡틴 |
+| GET | `/api/studies/{studyId}/meetings` 회차 · 발표자 · 반 목록(`groups`) | 그 스터디 활성 참여자(어느 반이든 조회) · 그 분반 네비게이터 · 담당 캡틴 |
 
 출석부 응답 `participants[]` 에 `participantRole` · `captain` · `participantStatus` · `leftAt` 이 있어야 칩·참여 중단 표시를 그린다. 계약은 [출석 스펙](../../../specs/attendance/spec.md) · [회차 스펙](../../../specs/study-meeting/spec.md).
 
 ### 권한
 
-- 보기: 그 분반의 활성 참여자(`ACTIVE` · `PAUSED`). 다른 분반·다른 스터디는 403
+- 보기: 그 스터디의 참여자(`ACTIVE` · `COMPLETED`)는 어느 반이든 본다. 그 분반 네비게이터 · 캡틴도 본다. 다른 스터디는 403
 - 쓰기: 없음. 크루가 `POST /attendances` 를 보내면 403
 - 서버에서 검증한다. 화면에서 칸을 막는 것은 편의일 뿐이다
 

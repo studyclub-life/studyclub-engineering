@@ -1,34 +1,29 @@
 # club-cohort API Spec
 
-> ERD: [STUDY_PROGRAM](../../docs/erd/STUDY_PROGRAM.md) · [STUDY](../../docs/erd/STUDY.md) · [STUDY_PARTICIPANT](../../docs/erd/STUDY_PARTICIPANT.md) · [STUDY_MEETING](../../docs/erd/STUDY_MEETING.md) — 바뀌는 컬럼 · 새 테이블은 아래 「데이터」
+> ERD: [STUDY_PROGRAM](../../docs/erd/STUDY_PROGRAM.md) · [STUDY](../../docs/erd/STUDY.md) · [STUDY_PARTICIPANT](../../docs/erd/STUDY_PARTICIPANT.md) · [STUDY_MEETING](../../docs/erd/STUDY_MEETING.md) — 바뀌는 컬럼은 아래 「데이터」
 > 정책: [POL-0012 클럽](../../01-planning/_registry/policies/POL-0012-club-cohort.md) · [POL-0001](../../01-planning/_registry/policies/POL-0001-roles.md)
-> 생성일: 2026-11-24
+> 생성일: 2026-11-24 · 갱신: 2026-11-29 — **구글 시트를 대신하는 만큼으로 줄였다** (R1 = 얼리버드). 클럽 API · 스케줄러(자동 초안 · 공개 · 이어서 참여) · 지난 기수 · 새 테이블을 뺐다
 > 상태: 스펙작성중
 >
 > Story PRD:
-> - [캡틴은 기존 스터디를 재등록할 수 있다(기수제). (ST-021)](../../01-planning/stories/captain-reregister-cohort/PRD.md)
-> - [캡틴은 지난 기수를 끝까지 마친 참여자를 다음 기수로 이어 받을 수 있다. (ST-045)](../../01-planning/stories/captain-carry-over-club-members/PRD.md)
+> - [캡틴은 기존 스터디를 재등록할 수 있다(기수제). (ST-021)](../../01-planning/stories/captain-reregister-cohort/PRD.md) — 다음 달 기수 만들기 · 이어서 참여
 > - [캡틴은 클럽 기수의 월간 출석부를 입력할 수 있다. (ST-043)](../../01-planning/stories/captain-club-monthly-attendance/PRD.md)
+> - [크루는 클럽 기수의 출석 판을 볼 수 있다. (ST-044)](../../01-planning/stories/crew-my-club/PRD.md)
 
-클럽(`STUDY_PROGRAM.STUDY_KIND = CLUB`)의 기수는 **달 하나**다. 다음 달 기수는 스케줄러가 초안 날(기본 15일)에 만들고 공개 날(기본 20일)에 공개한다. 캡틴은 기존 공개 API 로 먼저 열 수 있다.
-기수 상태는 날짜로 바뀐다. 기수 종료와 이어서 참여는 서로 다른 처리다. 출석은 기존 출석 API · 출석률 산식을 그대로 쓰되 클럽 기수는 날마다 회차 하나다.
-시각은 따로 적지 않으면 한국 시간(KST)이다. 신청에 승인 단계는 없다 — 신청하면 참여자다.
+클럽(`STUDY_PROGRAM.STUDY_KIND = CLUB`)의 기수는 **달 하나인 스터디**다. 새로 만드는 것은 「다음 달 기수 만들기」 API 하나다.
+출석은 **기존 출석 API 를 그대로** 쓴다 — 클럽 기수는 날마다 회차 하나라 출석부의 열이 곧 날짜다(구글 시트와 같은 모양). 새 테이블이 없다.
+시각은 따로 적지 않으면 한국 시간(KST)이다.
 
 ## 엔드포인트 목록
 
 | Method | Path | 설명 | 인증 | 상태 |
 |--------|------|------|------|------|
-| GET | /api/admin/clubs | 클럽 목록 — 프로그램 · 이번 기수 · 다음 기수 요약 | O (ADMIN) | 스펙작성중 |
-| GET | /api/admin/clubs/{programId} | 클럽 한 곳 — 이번 기수 · 다음 기수 · 자동 초안 설정 | O (ADMIN) | 스펙작성중 |
-| GET | /api/admin/clubs/{programId}/cohorts | 지난 기수 — 달마다 시작 · 완주 · 참여 중단 · 이어짐 · 평균 출석률 | O (ADMIN) | 스펙작성중 |
-| PATCH | /api/admin/clubs/{programId} | 자동 초안 설정 | O (ADMIN) | 스펙작성중 |
-| POST | /api/admin/clubs/{programId}/next-cohort | 다음 달 기수 초안 지금 만들기 — **클럽 기수를 만드는 유일한 API** | O (ADMIN) | 스펙작성중 |
-| POST | /api/admin/studies | 스터디 등록 — `studyProgramId`(기존 클럽의 새 기수)를 받지 않는다. 새 클럽의 첫 기수만 만든다 | O (ADMIN) | 구현완료 · 변경 예정 ([study](../study/spec.md) AC-7) |
-| GET | /api/admin/studies/{nextStudyId}/carry-over | 이어서 참여 명단 | O (ADMIN) | 스펙작성중 |
-| PUT | /api/admin/studies/{nextStudyId}/carry-over | 다음 기수에서 뺄 사람 저장 | O (ADMIN) | 스펙작성중 |
-| POST | /api/admin/studies/{studyId}/publish | 모집 시작 — 기존 공개 | O (ADMIN) | 구현완료 |
-| GET · POST | /api/admin/studies/{studyId}/attendances | 월간 출석부 — 기존 출석 (클럽 차이는 아래) | O (ADMIN) | 구현완료 · `reinstatements[]` 추가 |
-| GET · POST | /api/studies/{studyId}/applications/me · /applications | 크루 신청 — 넘어갈 사람은 `carriedOver` · `409` (아래 「크루 신청」) | O (로그인) | 구현완료 · `carriedOver` 추가 |
+| POST | /api/admin/studies/{studyId}/next-cohort | 다음 달 기수 만들기 — 복사 · 이어서 참여 · 미공개. **클럽 기수를 이어서 만드는 유일한 API** | O (ADMIN) | 스펙작성중 |
+| POST | /api/admin/studies | 스터디 등록 — `studyProgramId`(기존 클럽의 새 기수)를 받지 않는다. 새 클럽의 첫 기수만 만든다. 클럽이면 날마다 회차도 만든다(아래 「날마다 회차」, 구현완료) | O (ADMIN) | 구현완료 ([study](../study/spec.md) AC-7) |
+| POST | /api/admin/studies/{studyId}/publish | 모집 시작 — 기존 공개 그대로 | O (ADMIN) | 구현완료 |
+| GET · POST | /api/admin/studies/{studyId}/attendances | 캡틴 출석부 — 기존 출석 (클럽 차이는 아래) | O (ADMIN) | 구현완료 · `undoWithdrawals[]` 추가 |
+| GET | /api/me/studies/{studyId}/attendances | 크루 출석 판 — 기존 출석 명부 조회. 클럽 기수는 멤버 전원 · 보기만 | O (그 기수 참여자) | 구현완료 · 클럽 차이 |
+| POST | /api/me/studies/{studyId}/attendances | 사용자 사이트 출석 저장 — 기존 출석 (클럽 차이는 아래) | O (캡틴 · 그 반 네비게이터) | 구현완료 · `undoWithdrawals[]` 추가 |
 
 상태: `스펙작성중` → `스펙확정` → `구현중` → `구현완료`
 
@@ -38,244 +33,110 @@
 
 | 대상 | 변경 | 비고 |
 |---|---|---|
-| `STUDY_PROGRAM.AUTO_DRAFT_ENABLED` | BOOLEAN NOT NULL DEFAULT TRUE 추가 | `CLUB` 만 쓴다 |
-| `STUDY_PROGRAM.AUTO_DRAFT_DAY` | TINYINT NOT NULL DEFAULT 15 추가 | 1~28 |
-| `STUDY_PROGRAM.AUTO_PUBLISH_DAY` | TINYINT NOT NULL DEFAULT 20 추가 | `AUTO_DRAFT_DAY` 보다 크고 28 이하 |
-| 신청 폼 질문 `SHOW_IN_ROSTER` | BOOLEAN NOT NULL DEFAULT FALSE 추가 | 켠 질문의 답을 명단 · 출석부 · 이어서 참여 응답의 `rosterAnswer` 로 준다. 초안이 폼과 함께 복사한다 |
-| 이어서 참여의 신청 답 | 직전 기수 신청 답을 **스냅샷(질문 문구 · 답 · `SHOW_IN_ROSTER`)** 으로 다음 기수 참여에 복사 | 질문 ID 로 짝짓지 않는다 — 다음 기수 폼이 바뀌어도 답이 남는다 |
-| `STUDY.COHORT_MONTH` | DATE NULL 추가 · `UNIQUE(PROGRAM_ID, COHORT_MONTH)` | 클럽 기수의 달(1일). 스터디는 NULL |
-| `STUDY_PARTICIPANT.CARRIED_FROM_ID` | BIGINT NULL 추가 | 이어서 참여로 만든 행의 이전 기수 참여 ID |
-| `CLUB_CARRY_OVER_EXCLUSION` | 새 테이블 — `ID` · `NEXT_STUDY_ID` · `PARTICIPANT_ID` · `CREATED_AT` · `UNIQUE(NEXT_STUDY_ID, PARTICIPANT_ID)` | 캡틴이 뺀 사람 |
-| `STUDY_MEETING` | 클럽 기수는 날마다 1행 · `SCHEDULED_AT` = 그 날 0시(KST) | 회차는 「그 달의 몇째 날」을 가리키는 칸이다. 클럽 시간대는 두지 않는다 — 하루를 세는 기준(예: LeetCode UTC)은 스터디 규칙 글에 적는다 |
+| `STUDY.COHORT_MONTH` | DATE NULL 추가 · `UNIQUE(PROGRAM_ID, COHORT_MONTH)` | 클럽 기수의 달(1일). 스터디는 NULL. 같은 달 기수가 둘 생기지 않게 막는다. 클럽 등록 · 시작일 수정 때 시작일의 달로 채운다(같은 달 기수가 있으면 409). V80 이 이미 있는 기수를 채운다 — 시작일이 없거나 같은 클럽 · 같은 달 기수가 둘 이상이면 비워 둔다 |
+| `STUDY_PARTICIPANT.CARRIED_FROM_ID` | BIGINT NULL 추가 | 이어서 참여로 만든 행의 이전 기수 참여 ID. 재참여율을 이것으로 센다 |
+| 신청 폼 질문 `showInRoster` | `STUDY.APPLICATION_FORM` JSON 의 질문마다 boolean (새 칼럼 없음 · 없으면 false) | 폼에 **2개까지** — 3개 이상이면 저장 400. 고른 질문의 답을 클럽 기수 출석부 응답의 `rosterAnswers`(폼 질문 순서대로) 로 준다(얼리버드 목표 시간). 다음 달 기수가 폼과 함께 복사한다. 화면: 운영 콘솔 신청 폼 탭의 「출석부 표시」 체크박스(클럽 기수만) · 신청 창의 공개 안내 · 출석부 닉네임 옆 열(질문마다 한 열, 열 이름 = 질문 제목) |
+| 이어서 참여의 신청 답 | 이전 기수 신청 답을 **스냅샷(질문 문구 · 답 · `showInRoster`)** 으로 복사 | 질문 ID 로 짝짓지 않는다 — 다음 기수 폼이 바뀌어도 답이 남는다 |
+| `STUDY_MEETING` | 클럽 기수는 날마다 1행 · `SCHEDULED_AT` = 그 날 0시(KST) | 회차는 「그 달의 몇째 날」을 가리키는 칸이다. 하루를 세는 기준은 스터디 규칙 글에 적는다. 만드는 때는 아래 「날마다 회차」 |
 
-## 스케줄러
+## 날마다 회차 — 기수를 만들 때 함께 만든다
 
-### 다음 기수 초안 (매일 0시)
+2026-12-13 결정 ([#613 논의](https://github.com/StudyClub-PlusPlus/studyclub-engineering/pull/613#issuecomment-7667318919)). 출석 판의 칸은 회차마다 하나라, 회차가 없으면 판에 칸이 없다.
 
-- 대상: `STUDY_KIND = CLUB` · `AUTO_DRAFT_ENABLED` · 오늘 일자 = `AUTO_DRAFT_DAY`
-- 다음 달 `COHORT_MONTH` 기수가 이미 있으면 건너뛴다
-- 만드는 것: `STUDY`(`STATUS = DRAFT`, 제목은 프로그램 제목 그대로 — 운영 화면이 `COHORT_MONTH` 로 달을 붙인다, `START_AT` 다음 달 1일, `END_AT` 말일) · `STUDY_RECRUITMENT`(`RECRUIT_DEADLINE_AT` 이번 달 말일 23:59, `START_AT` NULL) · 기본 반 · 날마다 회차
-- 이번 기수(같은 프로그램에서 `COHORT_MONTH` 가 가장 늦은 기수)의 소개 · 상세 설명 · 카테고리 · 시간대 · 디스코드 채널 · 드라이브 · 정원 · 신청 폼을 복사한다
+- 클럽 기수는 **그 달 1일~말일, 날마다 회차 하나**를 갖는다. 별도 테이블(`CLUB_CHECKIN`)은 두지 않는다 — [POL-0012](../../01-planning/_registry/policies/POL-0012-club-cohort.md) 「R1 에서 하지 않는 것」
+- 만드는 곳은 두 군데이고 같은 처리를 부른다
+  - 클럽의 첫 기수 — `POST /api/admin/studies` 로 클럽 기수를 등록할 때 (기본 반에)
+  - 다음 기수 — `POST /api/admin/studies/{studyId}/next-cohort` (아래 「처리」 2)
+- **출석 행을 미리 넣지 않는다.** 스터디는 회차를 만들 때와 반을 옮길 때 명부 전원에게 `ABSENT` 를 미리 넣는데, 클럽 기수는 넣지 않는다. 캡틴이 디스코드 인증을 보고 나중에 몰아서 입력하므로, 아직 입력하지 않은 날은 「기록 없음」이다 — 미리 넣으면 입력 전의 날이 모두 결석으로 보이고 출석률이 떨어진다
+- 「그 달」은 `START_AT` 을 KST 로 본 달이다. `END_AT` 은 보지 않는다(비어 있어도 된다). `START_AT` 이 없으면 달을 알 수 없어 만들지 않는다 (2026-12-13, ZAPP #232). 구현: `StudyMeeting.clubDaily` — 다음 기수 만들기도 이것을 부른다
+- **시작 전 날** — `START_AT` 이 달 중간(예: 12/15)이어도 회차는 1일부터 만든다. 1일~시작 전날(12/1~14)은 「시작 전 날」이다 (`StudyMeeting.isBeforeCohortStart`)
+  - 출석률에서 뺀다 — 출석부 · 기수 출석률 요약 · 내 스터디 모두
+  - 출석 저장은 400 `INVALID_INPUT` — 지우기(`status: null`)는 받는다
+  - 출석부 응답의 회차마다 `beforeStart: true` — 화면은 그 칸의 입력을 막는다(색으로 구분하지는 않는다)
+- **시작일을 고칠 때** (2026-12-13) — 같은 달 안에서 날만 바꾸면 회차는 그대로다(시작 전 날 판정만 따라 바뀐다). 달이 바뀌거나 시작일을 처음 넣으면:
+  - 기수 시작 전(지금 < 기존 `START_AT`, 또는 `START_AT` 이 없었음)이면 기본 반의 회차를 지우고 새 달로 다시 만든다. 클럽의 시작일은 지울 수 없다 — 400 `INVALID_INPUT` (`startAt: 클럽은 진행 시작일을 비울 수 없습니다.`). 시작일이 필수가 아니던 때의 빈 기수만 `START_AT` 이 없을 수 있다
+  - 기수가 이미 시작했으면 400 `INVALID_INPUT` (`startAt: 시작한 클럽 기수는 다른 달로 옮길 수 없습니다.`) — 출석이 쌓인 회차를 옮길 수 없다
+  - 종료일만 고치면 회차는 그대로다
+- 클럽 기수에 회차를 추가할 때(회차 추가 API)와 반을 옮길 때도 출석 행을 넣지 않는다
+- 클럽 회차는 회차 상태 판정(`MISSED`) · 결석 알림 · 회차 시작 전 알림에서 뺀다. 2026-12-13 현재 셋 다 구현되지 않았다 — 만들 때 클럽 회차를 뺀다
+- 이미 만들어진 클럽 기수(stage 등)에는 `START_AT` 달의 1일~말일 중 회차가 없는 날만 채워 넣는다 — Flyway `V79__club_cohort_daily_meetings`. 여러 번 돌려도 중복이 생기지 않는다. stage 는 Flyway 가 꺼져 있어 손으로 한 번 돌린다
 
-### 다음 기수 자동 공개 (매일 0시)
+## 기수 상태 — 날짜로 바뀐다 (매일 0시)
 
-- 대상: `AUTO_DRAFT_ENABLED` · 오늘 일자 ≥ `AUTO_PUBLISH_DAY` · 다음 달 기수가 `DRAFT`
-- 기존 공개 처리와 같다 — `DRAFT → OPEN`, 오늘이 `STUDY_RECRUITMENT.START_AT`
-- 공개 조건(POL-0003)을 못 맞추면 그대로 두고 아래 「자동 공개 실패 알림」. 다음 날 다시 대상이 된다
-
-#### 자동 공개 실패 알림
-
-- 받는 곳: **담당 캡틴**(`STUDY.OWNER_CAPTAIN_ID` 의 디스코드 계정 — 알림이 울려야 한다) · **스터디클럽 DEV 서버**의 알림 채널
-- 내용: 클럽 이름 · 기수 달 · 못 맞춘 공개 조건 · 클럽 운영 화면 주소. 이름 · 메일은 넣지 않는다 (디스코드 ID 멘션만)
-- 실패한 날마다 한 번. 같은 날 같은 기수는 한 번만 보낸다 — `Idempotency-Key` = `club-publish-fail:{studyId}:{날짜}`
-- 알림이 실패해도 스케줄러는 멈추지 않는다 — 로그를 남기고 다음 클럽을 처리한다
-- [NEEDS CLARIFICATION] 봇 쪽 방법 (봇 담당에게 요청)
-  - 지금 [`send-alert-message`](../../docs/discord-development-guide/api/send-alert-message.md) 는 **운영 길드 하나**의 alert 채널에만 보내고, 멘션 알림을 모두 끈다(`AllowedMentions.none()`)
-  - DEV 서버는 다른 길드다 — 봇이 DEV 서버 채널에도 보낼 수 있게 할지, 웹후크로 보낼지
-  - 담당 캡틴에게 알림이 울리게 하려면 — 그 유저 멘션만 허용하는 옵션을 더할지, DM 을 보낼지
-
-### 기수 상태 (매일 0시)
-
-- 클럽 기수는 날짜로 바뀐다 — 네비게이터 첫 미팅 등록 · 종료 처리를 기다리지 않는다
-- `COHORT_MONTH` 1일 0시: `OPEN → ONGOING`
-- 클럽 기수에는 `CLOSED` 전이가 없다
-
-### 기수 종료 (말일이 끝날 때 — 다음 달 1일 0시)
-
-- 다음 기수가 있든 없든 한다
-- `ACTIVE → COMPLETED` · 기수 `ENDED`
-
-### 이어서 참여 (다음 기수 시작일 0시 — 기수 종료 뒤)
-
-1. 다음 달 기수가 없으면 하지 않는다. `DRAFT` 여도 한다
-2. 직전 기수 `COMPLETED` 참여자 중 `CLUB_CARRY_OVER_EXCLUSION` 에 없는 사람마다 다음 기수 `STUDY_PARTICIPANT`(`ACTIVE`, 기본 반, `CARRIED_FROM_ID`) — 신청 답 스냅샷 복사
-3. 다음 기수에 이미 참여 행이 있으면 만들지 않는다 — 넘어갈 사람의 신청은 아래 「크루 신청」이 막지만, 막기 전에 들어온 신청이나 뺐다가 다시 넣은 경우를 위해 남긴다
-4. 한 클럽씩 한 트랜잭션. 실패는 운영 알림으로 남기고 다음 클럽을 처리한다 — 기수 종료는 되돌리지 않는다
+- 클럽 기수는 네비게이터 첫 미팅 등록 · 종료 처리를 기다리지 않는다
+- `COHORT_MONTH` 1일 0시: 진행 중이 된다. 저장된 상태는 `OPEN` 그대로이고, 진행 중은 `START_AT` 경과로 읽는다 ([study-meeting](../study-meeting/spec.md) 결정 5)
+- 다음 달 1일 0시: 기수를 `ENDED` 로 저장하고 참여자 `ACTIVE` 를 `COMPLETED` 로 바꾼다
+  - 참여자 전환은 **스터디와 같은 공통 전환**이 맡는다 ([study-participant 「완료」](../study-participant/spec.md#완료-completed), 2026-12-05). `END_AT` 이 지나면 1분 안에 기수를 `ENDED` 로 저장하고, 같은 트랜잭션에서 명부의 `ACTIVE` 행을 `COMPLETED` 로 바꾸며 행마다 `study_participant.completed` 를 낸다. 클럽 전용 배치를 따로 두지 않는다
+  - 그래서 클럽 기수의 **`END_AT` 은 다음 달 1일 0시(KST)** 여야 한다. 말일 0시로 두면 마지막 날 하루 일찍 완료로 넘어간다
+  - 기수를 `ENDED` 로 저장하는 일도 이 공통 전환이 한다 (2026-12-05). 그래서 기수 상태를 바꾸는 클럽 전용 배치(ST-021)는 따로 두지 않아도 된다
+- 클럽 기수에는 `CLOSED` 전이가 없다 — 디스코드 채널을 다음 기수가 이어 쓴다
 
 ---
 
-## 클럽 한 곳
+## 다음 달 기수 만들기
 
-### 기본 정보
-
-- **Method**: GET
-- **Path**: `/api/admin/clubs/{programId}`
-- **인증**: 필요 (ADMIN)
-
-### Response — 200
-
-```json
-{
-  "programId": 3,
-  "title": "얼리버드",
-  "autoDraft": { "enabled": true, "day": 15, "publishDay": 20 },
-  "currentCohort": {
-    "studyId": 120,
-    "title": "얼리버드 2026년 12월",
-    "cohortMonth": "2026-12-01",
-    "activeCount": 11
-  },
-  "nextCohort": {
-    "studyId": 131,
-    "title": "얼리버드 2027년 1월",
-    "cohortMonth": "2027-01-01",
-    "status": "DRAFT",
-    "recruitStartAt": null,
-    "recruitDeadlineAt": "2026-12-31T23:59:00+09:00",
-    "capacity": 30,
-    "applicantCount": 0,
-    "carryOverCount": 10
-  }
-}
-```
-
-- `nextCohort` 가 없으면 `null`. 그때 화면은 `autoDraft` 로 예정일을 안내한다
-- 초안이면 화면은 `autoDraft.publishDay` 로 자동 공개 날을 안내한다
-- `status`: `DRAFT`(초안) · `OPEN`(모집중)
-
-### Response — 4xx
-
-| 상태 | code | 언제 |
-|---|---|---|
-| 404 | NOT_FOUND | 프로그램이 없거나 `CLUB` 이 아님 |
-
----
-
-## 자동 초안 설정
-
-- **Method**: PATCH · **Path**: `/api/admin/clubs/{programId}`
+- **Method**: POST · **Path**: `/api/admin/studies/{studyId}/next-cohort`
+- `studyId` 는 이번 기수. 클럽 기수(`STUDY_KIND = CLUB`)가 아니면 400
+- 버튼을 열지는 백오피스 상세(`GET /api/admin/studies/{studyId}`)의 `canCreateNextCohort` 다 — 진행 중인 클럽 기수이고 다음 달 기수가 없을 때 true ([study 스펙](../study/spec.md)). 사이트 상세는 늘 false
 
 ### Request Body
 
-| 필드 | 타입 | 필수 | 검증 | 매핑 |
-|---|---|---|---|---|
-| autoDraftEnabled | Boolean | N | | STUDY_PROGRAM.AUTO_DRAFT_ENABLED |
-| autoDraftDay | Integer | N | 1~27 | STUDY_PROGRAM.AUTO_DRAFT_DAY |
-| autoPublishDay | Integer | N | autoDraftDay 초과 · 28 이하 | STUDY_PROGRAM.AUTO_PUBLISH_DAY |
+```json
+{
+  "capacity": 20
+}
+```
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `capacity` | Integer | X | 다음 기수 정원. 없으면 제한 없음. 1 이상 · 이어서 참여할 사람 수(이번 기수 `ACTIVE` · `COMPLETED`) 이상 |
+
+이어서 참여할 사람은 고르지 않는다 — 이번 기수의 `ACTIVE` · `COMPLETED` 참여자 전원이다. 이번 기수가 끝나면(`END_AT` 경과) `ACTIVE` 가 1분 안에 `COMPLETED` 로 넘어간다. 버튼은 진행 중인 기수에만 열리지만([PRD](../../01-planning/stories/captain-reregister-cohort/PRD.md)), 대화상자를 연 채 `END_AT` 이 지나거나 API 를 바로 부르면 끝난 기수에서 만들어진다. 둘을 함께 세야 이때도 같은 사람이 넘어간다 (2026-12-05). 참여 중단(`WITHDRAWN`) · 탈퇴(`DELETED`)는 넘어가지 않는다. 넣지 않을 사람은 만들기 전에 출석 API 의 `withdrawals[]` 로 참여 중단한다. 끝난 기수에서는 참여 중단이 `409 STUDY_ENDED` 이므로, 끝난 뒤에 만들었으면 다음 기수에서 중단한다.
+
+### 처리 — 한 트랜잭션
+
+1. 같은 프로그램에 `COHORT_MONTH = 다음 달` 기수가 있으면 409
+2. `STUDY`(`STATUS = DRAFT`, 제목은 프로그램 제목 그대로, `COHORT_MONTH` 다음 달 1일, `START_AT` 다음 달 1일, `END_AT` 그다음 달 1일 0시(KST) — 기수의 말일이 끝나는 순간, 위 「기수 상태」) · `STUDY_RECRUITMENT`(`RECRUIT_DEADLINE_AT` 이번 달 말일 23:59, `START_AT` NULL, `CAPACITY`) · 기본 반 · 날마다 회차
+3. 이번 기수의 소개 · 상세 설명 · 카테고리 · 디스코드 채널 · 드라이브 · 신청 폼(`showInRoster` 포함)을 복사한다
+4. 이번 기수의 `ACTIVE` · `COMPLETED` 참여자마다 다음 기수 `STUDY_PARTICIPANT`(`ACTIVE`, 기본 반, `CARRIED_FROM_ID`) — 신청 답 스냅샷 복사
 
 ### Response
 
-- 200 — 「클럽 한 곳」과 같은 본문
-- 400 INVALID_INPUT — `autoDraftDay` · `autoPublishDay` 범위 밖, 또는 `autoPublishDay ≤ autoDraftDay`
-
----
-
-## 다음 기수 초안 지금 만들기
-
-- **Method**: POST · **Path**: `/api/admin/clubs/{programId}/next-cohort`
-- 스케줄러와 같은 처리를 즉시 한다
-
-### Response
-
-- 201 — `{ "studyId": 131 }`
+- 201 — `Location: /api/admin/studies/{newStudyId}` · `{ "studyId": 131, "carried": 11 }`
+- 400 — 클럽 기수가 아님 · 정원 오류
 - 409 CONFLICT — 다음 달 기수가 이미 있다
 
----
+### 만든 뒤
 
-## 지난 기수
-
-- **Method**: GET · **Path**: `/api/admin/clubs/{programId}/cohorts`
-- 끝난 기수만, `COHORT_MONTH` 최신 순
-
-### Response — 200
-
-```json
-{
-  "cohorts": [
-    {
-      "studyId": 120,
-      "title": "얼리버드 2026년 11월",
-      "cohortMonth": "2026-11-01",
-      "startedCount": 14,
-      "completedCount": 12,
-      "withdrawnCount": 2,
-      "carriedCount": 11,
-      "averageAttendanceRate": 81
-    }
-  ]
-}
-```
-
-- `startedCount`: 기수 첫날 참여자 · `carriedCount`: 다음 기수에서 `CARRIED_FROM_ID` 가 이 기수 참여인 수
-- `averageAttendanceRate`: 참여자 출석률 평균. 기록이 없으면 `null`
+- 공개는 기존 `publish` 다. 공개 조건은 [POL-0003](../../01-planning/_registry/policies/POL-0003-study-fields.md)
+- 디스코드 연결(`STUDY_DISCORD_LINK`)은 새로 만들지 않는다. 연결이 프로그램에 걸려 있어 새 기수도 같은 카테고리 · 역할을 쓴다.
+  새 기수에 들어온 사람은 그 역할을 받고, 역할은 프로그램의 어느 기수에도 참여 중이 아닐 때만 뗀다. 디스코드 출석은 그날이 속한 달의 기수에 찍힌다
+  ([discord-study-link](../discord-study-link/spec.md) 「프로그램 단위 연결」, 2026-12-15)
+- 만든 뒤 이번 기수에서 참여 중단한 사람은 다음 기수에 남는다 — 캡틴이 다음 기수 신청자 탭에서 뺀다 (기존 참여 중단)
+- 이어서 참여한 사람은 다음 기수의 참여자다 — 신청하려 하면 기존 「이미 참여 중」 검사(409)에 걸린다. `GET /api/studies/{studyId}/applications/me` 가 참여 중으로 답하므로 화면은 「신청 완료」로 보인다
 
 ---
 
-## 이어서 참여 명단
+## 출석 — 기존 출석 API 의 클럽 차이
 
-- **Method**: GET · **Path**: `/api/admin/studies/{nextStudyId}/carry-over`
+[attendance](../attendance/spec.md) 그대로이고 아래만 다르다.
 
-### Response — 200
-
-```json
-{
-  "fromStudyId": 120,
-  "toStudyId": 131,
-  "carryAt": "2027-01-01T00:00:00+09:00",
-  "locked": false,
-  "members": [
-    {
-      "participantId": 901,
-      "discordNickname": "새벽세시",
-      "rosterAnswer": "오전 5시",
-      "attendanceRate": 75,
-      "status": "ACTIVE",
-      "leftAt": null,
-      "excluded": false
-    }
-  ]
-}
-```
-
-- `rosterAnswer`: 신청 폼에서 `SHOW_IN_ROSTER` 를 켠 질문의 답. 그런 질문이 없으면 `null`
-- `attendanceRate`: 월간 출석부와 같은 식. 기록이 없으면 `null`
-- `locked`: `carryAt` 이 지났으면 `true`
-
-## 다음 기수에서 뺄 사람 저장
-
-- **Method**: PUT · **Path**: `/api/admin/studies/{nextStudyId}/carry-over`
-
-### Request Body
-
-```json
-{ "excludedParticipantIds": [905] }
-```
-
-- 뺀 사람 목록 전체를 바꾼다
-
-### Response
-
-- 200 — 명단과 같은 본문
-- 400 INVALID_INPUT — 직전 기수 `ACTIVE` 참여자가 아닌 ID
-- 409 CONFLICT — `carryAt` 이 지났다
-
----
-
-## 월간 출석부 — 기존 출석 API 의 클럽 차이
-
-- 클럽 기수의 회차는 날마다 하나라 출석부의 열이 곧 날짜다. 응답에 회차 `date` 를 함께 준다
-- 허용 값 · 출석률은 스터디와 같다 — `PRESENT` · `LATE` · `ABSENT` · `EXCUSED`, [출석률 산식](../attendance/spec.md) 그대로
-- 오늘(KST) 뒤의 회차 · 참여 중단 뒤의 회차면 400
-- 끝난 기수도 `updates[]` 를 받는다. `withdrawals[]` 는 진행 중 기수만 — 끝난 기수면 409
-- **`reinstatements[]` (새로)** — 참여 중단 취소할 명부 행 ID. `WITHDRAWN → ACTIVE` · `LEFT_AT` 비움. 진행 중 기수만(끝난 기수면 409) · 대상이 `WITHDRAWN` 이 아니면 400 · 권한은 `withdrawals[]` 와 같다(담당 캡틴). 클럽 기수 전용으로 시작한다
-- 끝난 기수의 출석을 고쳐도 이어서 참여 결과(`CARRIED_FROM_ID`)는 바꾸지 않는다
-- 킥오프 회차가 없다 — 출석률 분모에서 빼는 회차는 휴가뿐이다
-- 클럽 회차는 회차 상태 판정(`MISSED`)과 회차 시작 전 알림에서 뺀다
-
----
-
-## 크루 신청 — 넘어갈 사람은 막는다
-
-기존 [study-application](../study-application/spec.md) 신청 API 의 클럽 차이. 같은 사람이 이어서 참여와 신청으로 두 번 들어가지 않게 한다.
-
-- 「넘어갈 사람」: 신청하려는 기수가 클럽 기수이고, 그 직전 달 기수에서 내 `STUDY_PARTICIPANT.STATUS = ACTIVE` 이고, `CLUB_CARRY_OVER_EXCLUSION` 에 없다
-- `GET /api/studies/{studyId}/applications/me` — `carriedOver: Boolean` 을 더한다. 참이면 화면은 버튼을 `신청 완료`(비활성)로 보이고 폼을 열지 않는다
-- `POST /api/studies/{studyId}/applications` — 넘어갈 사람이면 `409 CONFLICT`, `errorMessage` 「다음 기수로 이어서 참여합니다. 따로 신청하지 않아도 돼요.」 — 이미 신청 검사 다음, 모집 기간 검사 전에 본다
-- 직전 기수에서 참여 중단했거나 캡틴이 뺐으면 `carriedOver=false` — 바로 신청할 수 있다
+- 클럽 기수의 회차는 날마다 하나라 출석부의 열이 곧 날짜다. 응답에 회차 `date`(KST 날짜 — 기본 반은 시간대가 비어 있다)와 `beforeStart`(시작 전 날, 위 「날마다 회차」)를 함께 준다. 일반 스터디는 `date: null` · `beforeStart: false`
+- 참여자 줄에 `rosterAnswers`(「출석부 표시」 질문 2개까지의 답 — 폼 질문 순서대로, 답이 없으면 그 자리는 null · 고른 질문이 없으면 빈 목록)를 더한다
+- 허용 값 · 출석률은 스터디와 같다 — `PRESENT` · `LATE` · `ABSENT` · `EXCUSED`, 출석률 산식 그대로. 킥오프 회차가 없다
+- 출석 행이 없는 날은 「기록 없음」이다 — 출석률의 센 날에 들지 않는다(POL-0012). `status: null` 은 행을 지워 「기록 없음」으로 되돌린다. 오늘 뒤에 미리 낸 휴가를 취소할 때도 같다 — `ABSENT` 로 바꾸지 않는다 (2026-12-13)
+- **기수가 시작하기 전에는 출석을 받지 않는다** — 지금이 `START_AT` 보다 앞이거나 `START_AT` 이 없으면 값을 보내면 400. 미리 내는 휴가도 기수가 시작한 뒤부터다. 시작 전에 달을 옮기면 회차를 다시 만드는데, 그때 지울 출석이 생기지 않게 한다 (2026-12-13). 지우기(`status: null`)는 받는다
+- 시작 전 날의 회차는 값을 받지 않는다 — 400. 지우기(`status: null`)는 받는다
+- 디스코드 출석도 같은 날을 막는다 — 기수 시작 전이거나 시작 전 날 회차면 찍지 않고 그 반을 `noMeeting[]` 으로 돌린다 ([discord-attendance](../discord-attendance/spec.md) 「클럽 기수」)
+- 오늘(KST) 뒤의 회차는 휴가(`EXCUSED`)만 받는다 — 다른 값이면 400 (2026-12-06, 미리 내는 휴가). 참여 중단 뒤의 회차면 값과 상관없이 400
+- 끝난 기수도 `updates[]` 를 받는다. `withdrawals[]` 는 진행 중 기수만 — 끝난 기수면 `409 STUDY_ENDED`
+- **`undoWithdrawals[]` (새로)** — 참여 중단 취소할 명부 행 ID. `WITHDRAWN → ACTIVE` · `LEFT_AT` 비움. 진행 중 기수만(끝난 기수면 `409 STUDY_ENDED` — `withdrawals[]` · 회차 변경과 같은 코드) · 대상이 `WITHDRAWN` 이 아니거나 다른 기수의 명부 행이면 400 · 클럽 기수가 아니면 400 · 권한은 담당 캡틴만이다. 사용자 사이트 · 백오피스 두 경로 모두 같고, 사이트의 `withdrawals[]` 와 달리 네비게이터 · 담당이 아닌 캡틴은 403
+- 클럽 회차는 회차 상태 판정(`MISSED`) · 결석 알림 · 회차 시작 전 알림에서 뺀다 (위 「날마다 회차」)
+- **크루 조회**(`GET /api/me/studies/{studyId}/attendances`) — 클럽 기수는 분반이 하나라 그 기수 참여자 전원이 멤버 전원의 줄을 본다. 쓰기 API 는 크루에게 열지 않는다(기존 그대로 — 네비게이터가 없다)
 
 ---
 
 ## 퍼널·계측
 
-- 퍼널 단계: 재방문 — 클럽 재참여율(`CARRIED_FROM_ID` 가 있는 참여 ÷ 직전 기수 참여)
+- 퍼널 단계: 재방문 — 클럽 재참여율(`CARRIED_FROM_ID` 가 있는 참여 ÷ 이전 기수 참여)
 - 추가 이벤트 없음

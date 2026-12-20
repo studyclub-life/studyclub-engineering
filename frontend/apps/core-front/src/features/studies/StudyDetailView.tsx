@@ -4,12 +4,14 @@ import Link from 'next/link';
 
 import type { Locale, Study } from '@studyclub/types';
 import { categoryArtUrl, categoryMeta, categoryTint, ButtonLink } from '@studyclub/ui';
-import { ArrowLeft, CalendarClock, Globe, Rocket, Users } from 'lucide-react';
+import { ArrowLeft, CalendarClock, Flag, Globe, Rocket, Users } from 'lucide-react';
 
 import { MarkdownLite } from '@/features/applications/ApplicationFormUi';
 import { ApplyButton } from '@/features/applications/ApplyButton';
+import { StudyFeedbackButton } from '@/features/feedback/StudyFeedbackButton';
 import { useStudyDetail } from '@/features/studies/queries';
 import { recruitBadge, studyStartValue, studyTimezoneLabel, toISODate } from '@/features/studies/recruit';
+import { useDeadlineClock } from '@/features/studies/use-deadline-clock';
 import { ApiError } from '@/lib/http';
 import { m, t } from '@/lib/i18n';
 import { JsonLd, breadcrumbJsonLd, courseJsonLd } from '@/lib/jsonld';
@@ -20,6 +22,7 @@ import { SITE_URL } from '@/lib/seo';
 export function StudyDetailView({ id, locale, initial }: { id: number; locale: Locale; initial?: Study | null }) {
   const { data: study, error, isPending } = useStudyDetail(id, initial);
 
+  const now = useDeadlineClock(study?.recruitDeadlineAt);
   if (isPending) {
     return (
       <div className={`${PAGE} py-20 text-center type-body-sm text-fg-muted`}>
@@ -43,26 +46,48 @@ export function StudyDetailView({ id, locale, initial }: { id: number; locale: L
                 locale,
               )}
         </p>
-        <ButtonLink linkAs={Link} href={`/${locale}/studies`} variant='secondary' size='sm' leadingIcon={<ArrowLeft />} className='mt-4'>
-          {m('common.back_studies', locale)}
-        </ButtonLink>
+        <div className='mt-4 flex items-center justify-center gap-3'>
+          <ButtonLink linkAs={Link} href={`/${locale}/studies`} variant='secondary' size='sm' leadingIcon={<ArrowLeft />}>
+            {m('common.back_studies', locale)}
+          </ButtonLink>
+          <StudyFeedbackButton locale={locale} />
+        </div>
       </div>
     );
   }
 
   const rec = study.recruitment;
   const { icon: CategoryIcon, label: categoryLabel } = categoryMeta(study.category);
-  const deadline = toISODate(rec?.deadline);
+  const deadline = study.deadlineLabel ?? toISODate(rec?.deadline);
   const { background, ink } = categoryTint(study.category);
   const artUrl = study.image ?? categoryArtUrl(study.category);
-  const badge = recruitBadge(study, locale);
+  const badge = recruitBadge(study, locale, now);
   // 목록 카드와 같은 정보를 칸으로 — 같은 개념은 같은 모양(ui 스킬 §3 일관성)
   const facts = [
-    ...(study.schedule ? [{ icon: CalendarClock, label: t({ ko: '일정', en: 'Schedule' }, locale), value: t(study.schedule, locale) }] : []),
-    { icon: Globe, label: t({ ko: '시간대', en: 'Time zone' }, locale), value: studyTimezoneLabel(study, locale) },
+    ...(study.schedule
+      ? [{ icon: CalendarClock, label: t({ ko: '일정', en: 'Schedule' }, locale), value: t(study.schedule, locale) }]
+      : []),
+    {
+      icon: Globe,
+      label: t({ ko: '모집 시간대', en: 'Recruitment time zones' }, locale),
+      value: studyTimezoneLabel(study, locale),
+    },
     { icon: Rocket, label: t({ ko: '시작 예정일', en: 'Starts' }, locale), value: studyStartValue(study, locale) },
-    ...(rec?.capacity ? [{ icon: Users, label: t({ ko: '정원', en: 'Capacity' }, locale), value: `${rec.capacity}${t({ ko: '명', en: '' }, locale)}` }] : []),
-    ...(deadline ? [{ icon: CalendarClock, label: t({ ko: '모집 마감', en: 'Apply by' }, locale), value: deadline }] : []),
+    ...(study.kickoffLabel
+      ? [{ icon: Flag, label: m('detail.kickoff', locale), value: study.kickoffLabel }]
+      : []),
+    ...(rec?.capacity
+      ? [
+          {
+            icon: Users,
+            label: t({ ko: '정원', en: 'Capacity' }, locale),
+            value: `${rec.capacity}${t({ ko: '명', en: '' }, locale)}`,
+          },
+        ]
+      : []),
+    ...(deadline
+      ? [{ icon: CalendarClock, label: t({ ko: '모집 마감', en: 'Apply by' }, locale), value: deadline }]
+      : []),
   ];
   const url = `${SITE_URL}/${locale}/studies/${id}`;
 
@@ -78,12 +103,15 @@ export function StudyDetailView({ id, locale, initial }: { id: number; locale: L
           ]),
         ]}
       />
-      <Link
-        href={`/${locale}/studies`}
-        className='inline-flex items-center gap-1.5 type-label-lg text-fg-secondary transition-colors hover:text-fg'
-      >
-        <ArrowLeft size={15} /> {m('common.back_studies', locale)}
-      </Link>
+      <div className='flex items-center justify-between gap-3'>
+        <Link
+          href={`/${locale}/studies`}
+          className='inline-flex items-center gap-1.5 type-label-lg text-fg-secondary transition-colors hover:text-fg'
+        >
+          <ArrowLeft size={15} /> {m('common.back_studies', locale)}
+        </Link>
+        <StudyFeedbackButton locale={locale} />
+      </div>
 
       {/* 넓은 화면: 왼쪽 본문 + 오른쪽 고정 신청 카드. 좁은 화면은 위아래로 */}
       <div className={`mt-4 ${DETAIL_GRID}`}>

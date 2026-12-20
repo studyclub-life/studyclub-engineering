@@ -39,9 +39,13 @@ import {
   DatePicker,
   TimePicker,
   TimeZonePicker,
+  TimeZoneField,
   HeatGrid,
+  MonthStepper,
+  DayAttendanceBoard,
+  TableCard,
 } from '@studyclub/ui';
-import type { HeatGridCell } from '@studyclub/ui';
+import type { DayAttendanceBook, DayBoardMember, HeatGridCell } from '@studyclub/ui';
 import type { BadgeTone, ButtonSize, ButtonVariant } from '@studyclub/ui';
 import { BookOpen, CalendarClock, CalendarDays, Globe, LayoutDashboard, Rocket, Search, Users } from 'lucide-react';
 
@@ -546,10 +550,10 @@ export default function ComponentsCatalog() {
         >
           <div className='flex flex-wrap items-start gap-8'>
             <Switch label='알림 받기' checked={alerts} onCheckedChange={setAlerts} />
-            <Switch label='사이트 공개' tone='success' checked={published} onCheckedChange={setPublished} />
+            <Switch label='알림 받기' tone='success' checked={published} onCheckedChange={setPublished} />
             <div className='flex flex-col items-start gap-1'>
               <Switch
-                label='사이트 공개'
+                label='알림 받기'
                 tone='success'
                 checked={false}
                 aria-disabled
@@ -607,7 +611,9 @@ export default function ComponentsCatalog() {
             <CapacityBar taken={4} total={20} showLabel />
             <CapacityBar taken={17} total={20} showLabel />
             <CapacityBar taken={20} total={20} showLabel />
-            <p className='type-label-sm text-fg-muted'>variant=&apos;goal&apos; — 목표 대비 진행. 경고색 없이, 채우면 success</p>
+            <p className='type-label-sm text-fg-muted'>
+              variant=&apos;goal&apos; — 목표 대비 진행. 경고색 없이, 채우면 success
+            </p>
             <CapacityBar variant='goal' taken={240} total={720} showLabel label='4시간 / 12시간' />
             <CapacityBar variant='goal' taken={760} total={720} showLabel label='12시간 40분 / 12시간 — 달성' />
           </div>
@@ -834,6 +840,18 @@ export default function ComponentsCatalog() {
           </div>
         </Case>
 
+        <Case title='TimeZoneField' note='회원이 있는 지역을 먼저 보고, 필요하면 전 세계에서 검색할 수 있다.'>
+          <div className='max-w-xs'>
+            <TimeZoneField
+              value={zone}
+              onChange={setZone}
+              locale='ko'
+              allowedZones={['Asia/Seoul', 'America/Toronto']}
+              allowWorldwide
+            />
+          </div>
+        </Case>
+
         <Case
           title='TimeZonePicker'
           note='시간대 고르기. 목록이 7개 이상이면 검색 칸이 붙고, 같은 국가는 머리글 아래 묶는다. 지역 이름 · UTC 차이는 앱이 options 로 넘긴다.'
@@ -862,6 +880,88 @@ export default function ComponentsCatalog() {
           note='행 × 열 칸(요일 × 시각)의 많고 적음을 히트 단계로 칠한다. 칸을 누르면 고르고, 다시 누르면 풀린다.'
         >
           <HeatGridDemo />
+        </Case>
+
+        <Case
+          title='MonthStepper'
+          note='출석 판 제목 옆 달 넘기기. 고를 수 있는 달만 오가고, 저장 안 한 고침이 있으면 두 화살표가 닫힌다.'
+        >
+          <MonthStepperDemo />
+        </Case>
+
+        <Case
+          title='DayAttendanceBoard'
+          note='클럽 기수의 날짜 출석 판(멤버 × 1일~말일). 위는 캡틴 편집, 아래는 크루 보기(내 줄 맨 위).'
+        >
+          <DayAttendanceBoardDemo />
+        </Case>
+
+        <Case
+          title='TableCard'
+          note='콘솔 표의 겉 상자. 가로로 넘치면 가려진 쪽 가장자리에 그늘, fitScreen 이면 높이를 화면에 맞추고 칸 제목 줄을 붙인다. stickyFirstColumn 이면 가로로 밀어도 첫 칸이 왼쪽에 남는다.'
+        >
+          <div className='grid gap-4'>
+            <div className='max-w-sm'>
+              <TableCard tableClassName='min-w-[36rem]'>
+                <thead>
+                  <tr>
+                    <th>닉네임</th>
+                    <th>반</th>
+                    <th>역할</th>
+                    <th>시간대</th>
+                    <th>디스코드 닉네임</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td className='font-semibold'>제이미</td>
+                    <td>A반</td>
+                    <td>네비게이터</td>
+                    <td>한국 · 서울</td>
+                    <td>제이미/BE/서울</td>
+                  </tr>
+                </tbody>
+              </TableCard>
+            </div>
+            <div className='max-w-sm'>
+              <TableCard stickyFirstColumn tableClassName='min-w-[36rem]'>
+                <thead>
+                  <tr>
+                    <th>디스코드 별명</th>
+                    <th>이메일</th>
+                    <th>시간대</th>
+                    <th>지원 사유</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td className='font-semibold'>제이미/BE/서울</td>
+                    <td>jamie@example.com</td>
+                    <td>한국 · 서울</td>
+                    <td>논문을 같이 읽고 싶습니다.</td>
+                  </tr>
+                </tbody>
+              </TableCard>
+            </div>
+            <div className='max-w-sm'>
+              <TableCard fitScreen>
+                <thead>
+                  <tr>
+                    <th>닉네임</th>
+                    <th>반</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {Array.from({ length: 12 }, (_, i) => (
+                    <tr key={i}>
+                      <td>크루{i + 1}</td>
+                      <td>{i % 2 ? 'B반' : 'A반'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </TableCard>
+            </div>
+          </div>
         </Case>
 
         {/* new-component: pnpm --filter @studyclub/ui new-component 이 새 부품 칸을 이 줄 위에 넣는다 */}
@@ -915,6 +1015,56 @@ function HeatGridDemo() {
         unit='명'
         describe={(r, c) => `${HEAT_DAYS[r]} ${c}시 · 0명`}
         hint='값이 없으면 모든 칸이 빈 칸 색이다'
+      />
+    </div>
+  );
+}
+
+const DAY_MONTH = '2026-12';
+const DAY_TODAY = '2026-12-09';
+const DAY_MEMBERS: DayBoardMember[] = [
+  { id: 'a', name: '새벽세시', extras: ['오전 5시'] },
+  { id: 'b', name: '모닝커피', extras: ['오전 6시'] },
+  { id: 'c', name: '꾸준함', extras: ['오전 5시'], leftOn: '2026-12-05' },
+];
+const DAY_BOOK: DayAttendanceBook = {
+  a: { '2026-12-01': 'present', '2026-12-02': 'late', '2026-12-03': 'present', '2026-12-04': 'excused' },
+  b: { '2026-12-01': 'absent', '2026-12-02': 'present', '2026-12-03': 'present' },
+  c: { '2026-12-01': 'present', '2026-12-02': 'present' },
+};
+
+function MonthStepperDemo() {
+  const [month, setMonth] = useState('2026-12');
+  return (
+    <div className='flex flex-wrap items-center gap-6'>
+      <MonthStepper months={['2026-10', '2026-11', '2026-12']} value={month} onChange={setMonth} />
+      <MonthStepper months={['2026-10', '2026-11', '2026-12']} value='2026-11' onChange={() => {}} locked />
+    </div>
+  );
+}
+
+function DayAttendanceBoardDemo() {
+  const [book, setBook] = useState(DAY_BOOK);
+  return (
+    <div className='flex w-full flex-col gap-8'>
+      <DayAttendanceBoard
+        month={DAY_MONTH}
+        today={DAY_TODAY}
+        members={DAY_MEMBERS}
+        book={book}
+        extraLabels={['목표 시간']}
+        note='칸을 누를 때마다 출석 → 지각 → 결석 → 휴가 → 기록 없음 순서로 바뀝니다. 오늘 뒤 날짜는 휴가만 미리 넣을 수 있습니다.'
+        current
+        onSubmit={(s) => setBook(s.book)}
+      />
+      <DayAttendanceBoard
+        month={DAY_MONTH}
+        today={DAY_TODAY}
+        members={DAY_MEMBERS}
+        book={book}
+        extraLabels={['목표 시간']}
+        meId='b'
+        note='출석은 캡틴이 디스코드 인증을 보고 입력합니다.'
       />
     </div>
   );

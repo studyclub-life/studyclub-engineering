@@ -4,8 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ScheduleTab } from './ScheduleTab';
 import { setUser } from '@/features/auth/auth';
-import { createStudyMeetings, updateStudyMeeting } from '@/features/schedule/repository';
+import {
+  createStudyMeetings,
+  registerPresenter,
+  unregisterPresenter,
+  updateStudyMeeting,
+} from '@/features/schedule/repository';
 import { type ApiMeetingList } from '@/features/schedule/types';
+import { ApiError } from '@/lib/http';
 
 vi.mock('@/features/schedule/repository', () => ({
   createStudyMeetings: vi.fn().mockResolvedValue(undefined),
@@ -76,8 +82,8 @@ beforeEach(() => {
 });
 /** 표 위 시간대 고르기 — 열고 그 지역 줄을 누른다. */
 function pickZone(zone: string) {
-  const place: Record<string, string> = { 'Asia/Seoul': '한국 · 서울', 'America/Los_Angeles': '미국 · 로스앤젤레스' };
-  fireEvent.click(screen.getByLabelText('시간대'));
+  const place: Record<string, string> = { 'Asia/Seoul': '서울', 'America/Los_Angeles': '로스앤젤레스' };
+  fireEvent.click(screen.getByLabelText('일정 표시 시간대'));
   fireEvent.click(screen.getByRole('option', { name: new RegExp(place[zone]!) }));
 }
 
@@ -88,6 +94,22 @@ afterEach(() => {
 });
 
 describe('schedule timezone interaction', () => {
+  it('추가 입력 아래에 내 시각과 서머타임 변경 회차를 구체적으로 안내한다', () => {
+    vi.setSystemTime(new Date('2027-03-10T12:00:00Z'));
+    setUser({ id: 1, nickname: '테스트', email: 'test@example.com', picture: null, role: 'MEMBER', timeZone: 'America/Toronto' });
+    setup(true, { ...data, meetings: [] }, { ...group, startAt: '20:00' });
+    fireEvent.click(screen.getByRole('button', { name: '회차 추가' }));
+    const modal = within(screen.getByRole('dialog'));
+    fireEvent.change(modal.getByRole('textbox', { name: /일자/ }), { target: { value: '2027-03-11' } });
+    const hint = modal.getByText('토론토(ET) 기준 · 2027-03-11 (목) 06:00');
+    expect(hint.compareDocumentPosition(modal.getByRole('group', { name: '반복' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(modal.getByRole('button', { name: '매일' }));
+    fireEvent.change(modal.getByRole('textbox', { name: /종료일/ }), { target: { value: '2027-03-18' } });
+    expect(modal.getByRole('status')).toHaveTextContent('2027-03-14 (일) 회차부터 토론토(ET) 기준 06:00 → 07:00 · 서머타임');
+    fireEvent.change(modal.getByRole('textbox', { name: /종료일/ }), { target: { value: '' } });
+    expect(hint).toBeVisible();
+  });
+
   it('starts from the profile, lets editors switch regions without saving, and preserves UTC on title-only edits', async () => {
     setup();
     expect(timeValue('1회차 시작 시각 (EST)', screen)).toBe('06:30');
@@ -105,14 +127,13 @@ describe('schedule timezone interaction', () => {
     );
   });
 
-  it('opens additions in the profile zone independently of the table selection and sends UTC', async () => {
+  it('opens additions in the group zone independently of the table selection and sends UTC', async () => {
     setup();
     pickZone('America/Los_Angeles');
     fireEvent.click(screen.getByRole('button', { name: '회차 추가' }));
     const modal = within(screen.getByRole('dialog'));
-    expect(timeValue(/시작 시각/, modal)).toBe('06:30');
-    expect(modal.getByText(/밴쿠버\(PCT\).*04:30/)).toBeInTheDocument();
-    expect(modal.getByText(/LA\(PST\).*03:30/)).toBeInTheDocument();
+    expect(timeValue(/시작 시각/, modal)).toBe('20:30');
+    expect(modal.getByText(/뉴욕\(ET\) 기준 · .*06:30/)).toBeInTheDocument();
     fireEvent.click(modal.getByRole('button', { name: '추가' }));
     fireEvent.click(await screen.findByRole('button', { name: '저장' }));
     await waitFor(() =>
@@ -158,13 +179,13 @@ describe('schedule timezone interaction', () => {
     setTime('1회차 시작 시각 (EST)', '', screen);
     expect(timeValue('1회차 시작 시각 (EST)', screen)).toBe('');
     expect(screen.getByRole('button', { name: '저장' })).toBeDisabled();
-    expect(screen.getByLabelText('시간대')).toBeDisabled();
+    expect(screen.getByLabelText('일정 표시 시간대')).toBeDisabled();
   });
 
   it('shows participant schedules in the profile timezone without a selector', () => {
     setup(false);
-    expect(screen.queryByLabelText('시간대')).not.toBeInTheDocument();
-    expect(screen.getByText('내 시간대: 뉴욕·토론토(ET)')).toBeInTheDocument();
+    expect(screen.queryByLabelText('일정 표시 시간대')).not.toBeInTheDocument();
+    expect(screen.getByText('내 시간대: 뉴욕(ET)')).toBeInTheDocument();
     expect(screen.getAllByText('06:30')).toHaveLength(3);
   });
 });
@@ -183,6 +204,101 @@ describe('google calendar link', () => {
     vi.setSystemTime(new Date('2026-12-01T00:00:00Z'));
     setup(false);
     expect(screen.queryByRole('link', { name: '다음 회차 구글 캘린더에 추가' })).not.toBeInTheDocument();
+  });
+});
+
+describe('서버만 아는 회차 거절', () => {
+  const afterEnd = '스터디 종료(11/15(일) 00:00 KST) 전으로만 회차를 잡을 수 있습니다.';
+  const ended = '끝난 스터디의 회차는 바꿀 수 없습니다.';
+
+  it('저장이 종료일 뒤라서 거절되면 서버 문구를 보인다', async () => {
+    vi.mocked(updateStudyMeeting).mockRejectedValueOnce(
+      new ApiError(400, afterEnd, { errorCode: 'MEETING_AFTER_STUDY_END', errorMessage: afterEnd }),
+    );
+    setup();
+    fireEvent.change(screen.getByLabelText('3회차 제목'), { target: { value: '보충' } });
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    expect(await screen.findByRole('status')).toHaveTextContent(afterEnd);
+  });
+
+  it('끝난 스터디라서 발표 신청이 거절되면 서버 문구를 보인다', async () => {
+    vi.mocked(registerPresenter).mockRejectedValueOnce(
+      new ApiError(409, ended, { errorCode: 'STUDY_ENDED', errorMessage: ended }),
+    );
+    setup(false);
+    fireEvent.click(screen.getByRole('button', { name: '1회차 발표자1 신청' }));
+    expect(await screen.findByRole('status')).toHaveTextContent(ended);
+  });
+
+  it('다른 저장 실패는 다시 저장하라는 문구 그대로다', async () => {
+    vi.mocked(updateStudyMeeting).mockRejectedValueOnce(
+      new ApiError(500, '서버 오류가 발생했습니다.', { errorCode: 'INTERNAL_ERROR' }),
+    );
+    setup();
+    fireEvent.change(screen.getByLabelText('1회차 제목'), { target: { value: '보충' } });
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('일정을 저장하지 못했습니다. 잠시 뒤 다시 저장해 주세요.');
+  });
+});
+
+describe('저장이 일부만 거절될 때', () => {
+  const afterEnd = '스터디 종료(11/30(월) 00:00 KST) 전으로만 회차를 잡을 수 있습니다.';
+
+  async function addPending(date: string, title: string) {
+    fireEvent.click(screen.getByRole('button', { name: '회차 추가' }));
+    const modal = within(screen.getByRole('dialog'));
+    fireEvent.change(modal.getByRole('textbox', { name: /일자/ }), { target: { value: date } });
+    fireEvent.change(modal.getByRole('textbox', { name: /^제목/ }), { target: { value: title } });
+    fireEvent.click(modal.getByRole('button', { name: '추가' }));
+    // 폼 제출은 비동기다 — 모달이 닫혀야 저장 전 줄이 생긴다
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  }
+
+  it('제목이 다른 추가 중 하나만 거절되면 만든 회차는 다시 보내지 않는다', async () => {
+    vi.mocked(createStudyMeetings).mockImplementation(async (_studyId, body) => {
+      if (body.title === '뒤 회차') {
+        throw new ApiError(400, afterEnd, { errorCode: 'MEETING_AFTER_STUDY_END', errorMessage: afterEnd });
+      }
+      return null;
+    });
+    // 실제 반에는 킥오프가 늘 있다 — 킥오프가 없으면 저장 전 줄이 킥오프로 그려진다
+    const kickoff = { ...data.meetings[0]!, id: 9, type: 'KICKOFF', number: 0, scheduledAt: '2026-11-01T11:30:00Z', title: '킥오프' };
+    setup(true, { ...data, meetings: [kickoff, ...data.meetings] });
+    await addPending('2026-11-25', '앞 회차');
+    // 저장 전 줄 ID 는 추가한 시각으로 만든다 — 멈춘 시계에서 두 번 추가하면 ID 가 겹친다
+    vi.setSystemTime(new Date('2026-10-30T12:00:01Z'));
+    await addPending('2026-12-02', '뒤 회차');
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    // 추가 안내도 status 라 문구로 찾는다
+    expect(await screen.findByText(afterEnd)).toBeInTheDocument();
+    expect(createStudyMeetings).toHaveBeenCalledTimes(2);
+
+    vi.mocked(createStudyMeetings).mockResolvedValue(null);
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(createStudyMeetings).toHaveBeenCalledTimes(3));
+    expect(createStudyMeetings).toHaveBeenLastCalledWith(20, expect.objectContaining({ title: '뒤 회차' }));
+    expect(
+      vi.mocked(createStudyMeetings).mock.calls.filter(([, body]) => body.title === '앞 회차'),
+    ).toHaveLength(1);
+  });
+});
+
+describe('발표 취소 실패', () => {
+  it('취소가 거절되면 다른 크루가 신청했다는 문구 대신 취소하지 못했다고 알린다', async () => {
+    vi.mocked(unregisterPresenter).mockRejectedValueOnce(
+      new ApiError(409, '내가 신청한 칸이 아닙니다.', { errorCode: 'PRESENTER_NOT_ME' }),
+    );
+    const mine = {
+      ...data,
+      meetings: data.meetings.map((m, i) =>
+        i === 0 ? { ...m, presenter1: { participantId: 1, name: '테스트', active: true } } : m,
+      ),
+    };
+    setup(false, mine);
+    fireEvent.click(screen.getByRole('button', { name: '1회차 발표자1 신청 취소' }));
+    const status = await screen.findByRole('status');
+    expect(status).toHaveTextContent('1회차 발표자1 신청을 취소하지 못했습니다.');
+    expect(status).not.toHaveTextContent('다른 크루가');
   });
 });
 
@@ -211,7 +327,7 @@ describe('DST review regressions', () => {
     setup(true, { ...data, meetings: [{ ...data.meetings[0], scheduledAt: '2026-11-01T07:30:00Z' }] });
     setTime('1회차 시작 시각 (EST)', '01:30', screen);
     expect(screen.getByRole('button', { name: '저장' })).toBeDisabled();
-    expect(screen.getByLabelText('시간대')).toBeDisabled();
+    expect(screen.getByLabelText('일정 표시 시간대')).toBeDisabled();
     expect(screen.getByLabelText('1회차 시각 구분')).toHaveValue('');
     fireEvent.change(screen.getByLabelText('1회차 시각 구분'), { target: { value: '2026-11-01T06:30:00.000Z' } });
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
@@ -231,18 +347,18 @@ describe('DST review regressions', () => {
     fireEvent.change(modal.getByRole('textbox', { name: /일자/ }), { target: { value: '2027-11-05' } });
     setTime(/시작 시각/, '10:30', modal);
     fireEvent.click(modal.getByRole('button', { name: '매일' }));
-    // 뉴욕 10:30 은 EDT 면 서울 같은 날, EST 면 서울 다음 날 — 입력 1년이 반 달력에서는 1년 하루가 된다
-    fireEvent.change(modal.getByRole('textbox', { name: /종료일/ }), { target: { value: '2028-11-05' } });
-    expect(modal.getByText(/서울\(KST\) 기준으로 1년 범위를 넘어요/)).toBeInTheDocument();
+    // 서울 반의 달력에서 1년 뒤를 넘는 날은 거부한다.
+    fireEvent.change(modal.getByRole('textbox', { name: /종료일/ }), { target: { value: '2028-11-06' } });
+    expect(modal.getByText(/반복은 시작 일자부터/)).toBeInTheDocument();
     expect(modal.getByRole('button', { name: '추가' })).toBeDisabled();
     expect(createStudyMeetings).not.toHaveBeenCalled();
-    fireEvent.change(modal.getByRole('textbox', { name: /종료일/ }), { target: { value: '2028-11-04' } });
-    // 봄 서머타임 시작 때 뉴욕 두 날이 서울 같은 날이 되어 하루를 건너뛴다 — 366일 중 365개
-    expect(modal.getByRole('button', { name: '회차 365개 추가' })).toBeEnabled();
+    fireEvent.change(modal.getByRole('textbox', { name: /종료일/ }), { target: { value: '2028-11-05' } });
+    // 서울 반은 윤년을 포함한 1년의 양 끝 날짜까지 하루 한 회차다.
+    expect(modal.getByRole('button', { name: '회차 367개 추가' })).toBeEnabled();
   });
 
   it('carries an explicitly selected recurring occurrence through preview, pending rows, and the API', async () => {
-    setup(true, { ...data, meetings: [] });
+    setup(true, { ...data, meetings: [] }, { ...group, timeZone: 'America/New_York' });
     fireEvent.click(screen.getByRole('button', { name: '회차 추가' }));
     const modal = within(screen.getByRole('dialog'));
     fireEvent.change(modal.getByRole('textbox', { name: /일자/ }), { target: { value: '2026-11-01' } });
@@ -251,7 +367,7 @@ describe('DST review regressions', () => {
     fireEvent.change(modal.getByRole('textbox', { name: /종료일/ }), { target: { value: '2026-11-02' } });
     expect(modal.getByRole('button', { name: '추가' })).toBeDisabled();
     fireEvent.change(modal.getByLabelText('2026-11-01 시각 구분'), { target: { value: '2026-11-01T06:30:00.000Z' } });
-    expect(modal.getByText(/서울\(KST\) 15:30/)).toBeInTheDocument();
+    expect(modal.queryByText(/내 시간 /)).not.toBeInTheDocument();
     fireEvent.click(modal.getByRole('button', { name: '회차 2개 추가' }));
     fireEvent.click(await screen.findByRole('button', { name: '저장' }));
     await waitFor(() =>

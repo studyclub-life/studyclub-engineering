@@ -48,8 +48,25 @@ function newQuestion(): ApplicationQuestion {
   return { id: `q${Date.now()}`, label: '', type: 'text', required: true };
 }
 
-function extrasOf(study: Study): ApplicationQuestion[] {
-  return (study.applicationForm ?? []).filter((q) => q.id !== DISCORD_QUESTION.id);
+const CHOICE_TYPES: ApplicationQuestionType[] = ['radio', 'checkbox', 'select'];
+
+/** 글 답과 선택 답이 결과 탭의 한 집계에 섞이지 않게, 답 모양이 바뀐 저장된 질문은 새 질문으로 저장한다. */
+function reassignIdsOnAnswerShapeChange(saved: ApplicationQuestion[], next: ApplicationQuestion[]) {
+  const savedChoice = new Map(saved.map((q) => [q.id, CHOICE_TYPES.includes(q.type)]));
+  return next.map((q, i) => {
+    const wasChoice = savedChoice.get(q.id);
+    return wasChoice === undefined || wasChoice === CHOICE_TYPES.includes(q.type) ? q : { ...q, id: `q${Date.now()}-${i}` };
+  });
+}
+
+/** 「출석부 표시」를 고를 수 있는 질문 수 — 서버와 같다 (specs/club-cohort) */
+const MAX_ROSTER_QUESTIONS = 2;
+
+/** 프로토의 클럽 mock 폼에는 출석부 표시 값이 없다 — 클럽 설정의 「명단 질문」과 제목이 같은 질문을 골라 둔 채로 연다 */
+function extrasOf(study: Study, rosterLabel?: string): ApplicationQuestion[] {
+  return (study.applicationForm ?? [])
+    .filter((q) => q.id !== DISCORD_QUESTION.id)
+    .map((q) => (rosterLabel && q.showInRoster === undefined ? { ...q, showInRoster: q.label.startsWith(rosterLabel) } : q));
 }
 
 function readApplicantAccount() {
@@ -61,8 +78,20 @@ function readApplicantAccount() {
   };
 }
 
-export function ApplicationFormTab({ study, onSave }: { study: Study; onSave?: (patch: Partial<Study>) => void }) {
-  const [questions, setQuestions] = useState<ApplicationQuestion[]>(() => extrasOf(study));
+export function ApplicationFormTab({
+  study,
+  club,
+  onSave,
+  onRegistered,
+}: {
+  study: Study;
+  /** 클럽 기수면 질문마다 「출석부 표시」 체크박스. 값은 클럽 설정의 명단 질문 제목 */
+  club?: { rosterLabel?: string };
+  onSave?: (patch: Partial<Study>) => void;
+  /** 질문이 없던 폼에 처음으로 질문이 저장됐다. */
+  onRegistered?: () => void;
+}) {
+  const [questions, setQuestions] = useState<ApplicationQuestion[]>(() => extrasOf(study, club?.rosterLabel));
   const [formTitle, setFormTitle] = useState(() => study.applicationFormTitle ?? tx(study.title));
   const [formDescription, setFormDescription] = useState(
     () => study.applicationFormDescription ?? tx(study.summary) ?? '',
@@ -79,6 +108,7 @@ export function ApplicationFormTab({ study, onSave }: { study: Study; onSave?: (
     discordNickname: undefined as string | undefined,
   }));
   const cardRefs = useRef<Record<string, HTMLElement | null>>({});
+  const savedQuestions = useRef(extrasOf(study, club?.rosterLabel));
 
   useEffect(() => {
     const live = readApplicantAccount();
@@ -104,6 +134,9 @@ export function ApplicationFormTab({ study, onSave }: { study: Study; onSave?: (
     setQuestions((qs) => qs.map((q) => (q.id === id ? { ...q, ...patch } : q)));
     setSaved(false);
   }
+
+  /** 「출석부 표시」는 질문 2개까지 — 다 골랐으면 나머지 질문의 체크박스를 막는다 (서버 규칙과 같다) */
+  const rosterFull = questions.filter((q) => q.showInRoster).length >= MAX_ROSTER_QUESTIONS;
 
   function remove(id: string) {
     setQuestions((qs) => qs.filter((q) => q.id !== id));
@@ -179,9 +212,14 @@ export function ApplicationFormTab({ study, onSave }: { study: Study; onSave?: (
     setSaving(true);
     // TODO(api): PUT /api/admin/studies/{studyId}/application-form
     await new Promise((r) => setTimeout(r, 400));
-    onSave?.({ applicationForm: [DISCORD_QUESTION, ...questions], applicationFormTitle: formTitle, applicationFormDescription: formDescription });
+    const next = reassignIdsOnAnswerShapeChange(savedQuestions.current, questions);
+    const first = savedQuestions.current.length === 0;
+    savedQuestions.current = next;
+    setQuestions(next);
+    onSave?.({ applicationForm: [DISCORD_QUESTION, ...next], applicationFormTitle: formTitle, applicationFormDescription: formDescription });
     setSaving(false);
     setSaved(true);
+    if (first && next.length > 0) onRegistered?.();
   }
 
   return (
@@ -212,13 +250,14 @@ export function ApplicationFormTab({ study, onSave }: { study: Study; onSave?: (
         <DiscordNicknameField value={account.discordNickname} disabled />
       </section>
 
-      <div data-anno='form:3' className='flex justify-end'>
+      <div data-anno='form:3' className='flex items-center justify-between gap-3'>
+        <p className='type-body-sm text-fg-muted'>변경한 질문은 이후 신청부터 적용됩니다.</p>
         <Button data-anno='form:3-1' size='sm' variant='secondary' leadingIcon={<Plus size={15} />} onClick={add}>
           질문 추가
         </Button>
       </div>
 
-      {questions.map((q) => {
+      {questions.map((q, qi) => {
         const selected = selectedId === q.id;
         const dragging = dragId === q.id;
         const dragOver = !selected && dragOverId === q.id && dragId !== q.id;
@@ -290,11 +329,27 @@ export function ApplicationFormTab({ study, onSave }: { study: Study; onSave?: (
                 )}
 
                 <div className='flex items-center justify-between border-t border-border pt-3'>
-                  <Checkbox
-                    label='필수 응답'
-                    checked={q.required}
-                    onChange={(ev) => update(q.id, { required: ev.target.checked })}
-                  />
+                  <div className='flex flex-wrap items-center gap-4'>
+                    <Checkbox
+                      label='필수 응답'
+                      checked={q.required}
+                      onChange={(ev) => update(q.id, { required: ev.target.checked })}
+                    />
+                    {club && (
+                      <Checkbox
+                        data-anno='form:3-3'
+                        label='출석부 표시'
+                        checked={Boolean(q.showInRoster)}
+                        disabled={rosterFull && !q.showInRoster}
+                        title={
+                          rosterFull && !q.showInRoster
+                            ? `출석부에는 질문 ${MAX_ROSTER_QUESTIONS}개까지 표시할 수 있습니다`
+                            : undefined
+                        }
+                        onChange={(ev) => update(q.id, { showInRoster: ev.target.checked })}
+                      />
+                    )}
+                  </div>
                   <Button
                     type='button'
                     variant='danger'
@@ -316,11 +371,16 @@ export function ApplicationFormTab({ study, onSave }: { study: Study; onSave?: (
                 </span>
                 <div className='pointer-events-none min-w-0 flex-1'>
                   <QuestionFillView q={q} disabled />
+                  {club && q.showInRoster && (
+                    <p data-anno='form:3-4' className='mt-2 type-label-sm text-fg-muted'>
+                      출석부에 표시
+                    </p>
+                  )}
                 </div>
                 <IconButton
                   variant='tertiary'
                   size='xs'
-                  aria-label='질문 수정'
+                  aria-label={`질문 ${qi + 1} 수정`}
                   onClick={(ev) => {
                     ev.stopPropagation();
                     setSelectedId(q.id);

@@ -12,12 +12,13 @@ import {
   TableActionBar,
   TimeZonePicker,
   cx,
+  TableCard,
 } from '@studyclub/ui';
+import { memberTimeZones, isNamedTimeZone, zoneLabel as regionLabel } from '@studyclub/utils';
 import { availableDaysText } from '@studyclub/utils';
 import { useIsMutating } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 
-import { TableCard } from '@/components/ui';
 import { AvailabilitySection, pickLabel, type AvailabilityPick } from '@/features/participants/AvailabilitySection';
 import { DiscardGroupChangesDialog } from '@/features/participants/DiscardGroupChangesDialog';
 import { GroupsSection } from '@/features/participants/GroupsSection';
@@ -25,12 +26,11 @@ import { OwnerCaptainSection } from '@/features/participants/OwnerCaptainSection
 import { participantKeys, useParticipants } from '@/features/participants/queries';
 import type { Participant, ParticipantsResponse } from '@/features/participants/types';
 import { useGroupAssignment } from '@/features/participants/use-group-assignment';
-import { DISPLAY_ZONES, utcOffset, ZONE_PLACE, zoneLabel } from '@/features/schedule/time';
 import { ApiError } from '@/lib/http';
 import { useUrlState } from '@/lib/use-url-state';
 
 const FILTER_DEFAULTS = { tz: 'all', group: 'all' };
-const FILTER_ALLOWED = { tz: ['all', ...DISPLAY_ZONES.map((z) => z.iana)] };
+
 const ROLE_LABELS = { MEMBER: '크루', LEADER: '네비게이터' };
 
 export function ParticipantsTab({
@@ -74,7 +74,8 @@ function ParticipantAssignment({
   data: ParticipantsResponse;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
-  const [filters, setUrlFilters] = useUrlState(FILTER_DEFAULTS, FILTER_ALLOWED);
+  const zones = memberTimeZones('', 'ko', data.participants.map((p) => p.timeZone).filter(isNamedTimeZone));
+  const [filters, setUrlFilters] = useUrlState(FILTER_DEFAULTS, { tz: ['all', ...zones] });
   const [timePick, setTimePick] = useState<AvailabilityPick | null>(null);
   // 반 · 시간대 필터를 바꾸면 센 사람이 달라진다 — 고른 시각은 푼다
   const setFilters = (next: Partial<typeof FILTER_DEFAULTS>) => {
@@ -106,12 +107,12 @@ function ParticipantAssignment({
   const people = useMemo(
     () =>
       filtered
-        .filter((p) => p.status === 'ACTIVE' || p.status === 'PAUSED')
+        .filter((p) => p.status === 'ACTIVE')
         .map((p) => ({ id: p.participantId, name: p.nickname, days: p.availableDays, timeZone: p.timeZone })),
     [filtered],
   );
   const rows = timePick ? filtered.filter((p) => timePick.ids.includes(p.participantId)) : filtered;
-  const editable = rows.filter((p) => p.status === 'ACTIVE' || p.status === 'PAUSED');
+  const editable = rows.filter((p) => p.status === 'ACTIVE');
   const picked = editable.filter((p) => selected.includes(p.participantId));
   // 스펙: 배정 실패 응답의 errorMessage 에 걸린 participantId 를 적는다.
   const failedIds = new Set(
@@ -128,7 +129,7 @@ function ParticipantAssignment({
         onConfirm={confirmNavigation}
       />
       <OwnerCaptainSection studyId={studyId} owner={data.ownerCaptain} />
-      <GroupsSection studyId={studyId} data={data} disabled={busy || dirty} />
+      <GroupsSection studyId={studyId} data={data} disabled={busy || dirty} dirty={dirty} />
       {data.participants.length > 0 && (
         <AvailabilitySection people={people} pick={timePick} onPick={setTimePick} rosterId='crew-roster' />
       )}
@@ -161,7 +162,7 @@ function ParticipantAssignment({
               onChange={(next) => setFilters({ tz: next })}
               options={[
                 { value: 'all', label: '전체 시간대' },
-                ...DISPLAY_ZONES.map((z) => ({ value: z.iana, label: ZONE_PLACE[z.iana], detail: utcOffset(z.iana) })),
+                ...zones.map((value) => ({ value, label: regionLabel(value, 'ko') })),
               ]}
             />
             {timePick && (
@@ -186,8 +187,8 @@ function ParticipantAssignment({
           </p>
         )}
         <TableCard
-          // 칸이 많아 좁은 화면에서 줄이지 않고 가로로 민다
-          tableClassName='min-w-[64rem]'
+          // 명단이 길어도 작업 바와 가로 스크롤 막대가 화면 안에 있게 — 여러 줄을 한 번에 고르는 표라 페이지로 나누지 않는다
+          fitScreen
           top={
             <TableActionBar
               position='top'
@@ -284,18 +285,18 @@ function ParticipantAssignment({
                   }}
                 />
               </th>
-              <th>닉네임</th>
-              <th>디스코드 닉네임</th>
-              <th>이메일</th>
-              <th>시간대</th>
-              <th>참여 가능 요일</th>
-              <th>반</th>
-              <th>역할</th>
+              {/* 고치는 칸(반 · 역할)을 왼쪽에 — 좁은 화면에서 넘쳐 가려지는 것이 디스코드 닉네임이 되게 한다 */}
+              <th className='whitespace-nowrap'>닉네임</th>
+              <th className='whitespace-nowrap'>반</th>
+              <th className='whitespace-nowrap'>역할</th>
+              <th className='whitespace-nowrap'>참여 가능 요일</th>
+              <th className='whitespace-nowrap'>시간대</th>
+              <th className='whitespace-nowrap'>디스코드 닉네임</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((p) => {
-              const active = p.status === 'ACTIVE' || p.status === 'PAUSED';
+              const active = p.status === 'ACTIVE';
               const failed = failedIds.has(p.participantId);
               const role = drafts[p.participantId]?.participantRole ?? p.participantRole;
               return (
@@ -318,16 +319,10 @@ function ParticipantAssignment({
                       }
                     />
                   </td>
-                  <td className='font-semibold'>
+                  <td className='whitespace-nowrap font-semibold'>
                     {p.nickname} {failed && <span className='text-error-600'>저장 실패</span>}{' '}
                     {p.captain && <Badge>캡틴</Badge>}
                   </td>
-                  <td>{p.discordNickname ?? '-'}</td>
-                  <td>{p.email}</td>
-                  {/* 시간대 없는 크루 — 칸판은 KST 로 세지만 명단은 「미설정」 그대로 보인다 (#527 과 맞춤) */}
-                  <td title={p.timeZone ?? undefined}>{p.timeZone ? zoneLabel(p.timeZone) : '미설정'}</td>
-                  {/* 크루가 고른 현지 요일 그대로 — 기준 시간대로 옮기면 하루가 이틀에 걸친다 */}
-                  <td className='whitespace-nowrap'>{availableDaysText(p.availableDays) || '-'}</td>
                   <td>
                     {data.groups.length > 1 ? (
                       // 칸 너비가 아니라 글자 너비로 — 화살표가 상자 안에 붙게 감싼다
@@ -375,12 +370,22 @@ function ParticipantAssignment({
                       </Select>
                     </div>
                   </td>
+                  {/* 크루가 고른 현지 요일 그대로 — 기준 시간대로 옮기면 하루가 이틀에 걸친다 */}
+                  <td className='whitespace-nowrap'>{availableDaysText(p.availableDays) || '-'}</td>
+                  {/* 시간대 없는 크루 — 참여 가능 시간 표는 KST 로 세지만 명단은 「미설정」 그대로 보인다 (#527 과 맞춤) */}
+                  <td className='whitespace-nowrap' title={p.timeZone ?? undefined}>
+                    {p.timeZone ? regionLabel(p.timeZone, 'ko') : '미설정'}
+                  </td>
+                  {/* 서버는 100자까지 받는다 — 길면 말줄임, 가리키면 전체 (출석 표와 같은 규칙) */}
+                  <td className='max-w-64 truncate text-fg-secondary' title={p.discordNickname ?? undefined}>
+                    {p.discordNickname ?? '-'}
+                  </td>
                 </tr>
               );
             })}
             {rows.length === 0 && (
               <tr>
-                <td colSpan={8} className='text-center text-fg-muted'>
+                <td colSpan={7} className='text-center text-fg-muted'>
                   {data.participants.length === 0 ? '아직 크루가 없습니다.' : '조건에 맞는 크루가 없습니다.'}
                 </td>
               </tr>

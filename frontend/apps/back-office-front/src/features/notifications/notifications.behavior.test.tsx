@@ -372,6 +372,30 @@ describe('비었을 때와 못 읽었을 때', () => {
 });
 
 describe('한 건 재발송', () => {
+
+  it('행사 신청 상태가 바뀌어 재발송이 제외되면 실패로 오인하지 않고 최신 상태를 표시한다', async () => {
+    let requested = false;
+    httpMock.mockImplementation(async (path, schema, init) => {
+      const url = new URL(path, 'http://test');
+      if (url.pathname === '/api/admin/notification-templates') return TEMPLATES;
+      if (init?.method === 'POST') {
+        requested = true;
+        return schema!.parse({ accepted: [], skipped: [{ id: 7, reason: 'STATE_CHANGED' }] });
+      }
+      return schema!.parse({
+        items: [row({ id: 7, eventType: 'EVENT_REGISTRATION_CONFIRMED', status: 'FAILED', sentAt: null, canResend: !requested })],
+        total: 1, offset: 0, limit: 20,
+      });
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: '재발송' }));
+    await waitFor(() => expect(toastMock).toHaveBeenCalledWith('다시 보낼 수 있는 건이 없어 아무것도 보내지 않았습니다.'));
+    expect(screen.queryByRole('button', { name: '재발송' })).not.toBeInTheDocument();
+    expect(toastErrorMock).not.toHaveBeenCalled();
+    expect(listCalls().some((path) => path.includes('ids=7'))).toBe(true);
+  });
+
+
   it('서버가 canResend 라고 한 줄에만 아이콘이 선다 — 상태 문구로 화면이 다시 판정하지 않는다', async () => {
     fakeServer([
       row({ id: 3, status: 'FAILED', sentAt: null, canResend: true }),
@@ -832,16 +856,16 @@ describe('로그인 만료(401)는 공통 처리로 간다', () => {
   });
 });
 
-describe('시각은 줄마다 약칭 없이 시각만, 기준은 표 위에 한 번', () => {
-  it('각 줄은 24시간제 시각만 적고 시간대 약칭을 붙이지 않는다', async () => {
+describe('시각마다 헤더 시간대의 약칭을 표시한다', () => {
+  it('각 줄에 24시간제 시각과 시간대 약칭을 붙인다', async () => {
     fakeServer([row({ id: 1, createdAt: '2026-10-15T09:00:00Z', sentAt: '2026-10-15T09:00:05Z' })]);
     renderPage();
     await screen.findByText('h***@example.com');
 
     const cells = within(table().getAllByRole('row')[1]!).getAllByRole('cell');
-    expect(cells[0]!.textContent).toMatch(/^\d{2}\. \d{2}\. \d{2}\. \d{2}:\d{2}$/);
-    expect(cells[5]!.textContent).toMatch(/^\d{2}\. \d{2}\. \d{2}\. \d{2}:\d{2}$/);
-    expect(screen.getByRole('table').textContent).not.toMatch(/GMT|KST|UTC|PST|PDT/);
+    expect(cells[0]!.textContent).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2} KST$/);
+    expect(cells[5]!.textContent).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2} KST$/);
+    expect(screen.getByRole('table').textContent).toMatch(/KST/);
   });
 
   it('기준 시간대는 표 위에 딱 한 번만 밝힌다', async () => {
@@ -849,8 +873,8 @@ describe('시각은 줄마다 약칭 없이 시각만, 기준은 표 위에 한 
     renderPage();
     await screen.findAllByText('h***@example.com');
 
-    expect(screen.getByTestId('timezone-note')).toHaveTextContent('한국 · 서울 · KST');
-    expect(screen.getAllByText(/내 프로필 시간대 기준/)).toHaveLength(1);
+    expect(screen.getByTestId('timezone-note')).toHaveTextContent('한국 · 서울');
+    expect(screen.getAllByText(/헤더 시간대 기준/)).toHaveLength(1);
   });
 
   it('프로필 시간대가 밴쿠버면 표의 시각과 기준 안내가 밴쿠버 기준이다', async () => {
@@ -858,13 +882,13 @@ describe('시각은 줄마다 약칭 없이 시각만, 기준은 표 위에 한 
     fakeServer([row({ id: 1, createdAt: '2026-07-15T09:00:00Z', sentAt: null })]);
     renderPage();
     await screen.findByText('h***@example.com');
-    expect(screen.getByTestId('timezone-note')).toHaveTextContent('북미 서부 · 밴쿠버 · PCT');
+    expect(screen.getByTestId('timezone-note')).toHaveTextContent('캐나다 · 밴쿠버');
     const cells = within(table().getAllByRole('row')[1]!).getAllByRole('cell');
-    expect(cells[0]!.textContent).toBe('26. 07. 15. 02:00');
+    expect(cells[0]!.textContent).toBe('2026-07-15 02:00 PCT');
   });
 
   it('읽을 수 없는 값은 원문 그대로 둔다', () => {
     expect(formatStamp('not-a-date', 'Asia/Seoul')).toBe('not-a-date');
-    expect(formatStamp('2026-10-15T09:00:00Z', 'Asia/Seoul')).toBe('26. 10. 15. 18:00');
+    expect(formatStamp('2026-10-15T09:00:00Z', 'Asia/Seoul')).toBe('2026-10-15 18:00 KST');
   });
 });

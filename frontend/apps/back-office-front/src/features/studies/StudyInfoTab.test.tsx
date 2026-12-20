@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { USER_KEY } from '@/features/auth/auth';
+import { END_NOT_AFTER_DEADLINE } from '@/features/studies/form-schema';
 import { useStudyDetail } from '@/features/studies/queries';
 import { StudyInfoTab } from '@/features/studies/StudyInfoTab';
 import type { ApiStudyDetail } from '@/features/studies/types';
@@ -26,13 +27,21 @@ const original: ApiStudyDetail = {
   curriculum: null,
   capacity: null,
   schedule: null,
-  timezone: null,
+  recruitmentTimeZones: { mode: 'unset', zones: [] },
+  recruitmentTimeZoneLabel: '미정',
+  recruitDeadlineFormatted: null,
+  startAtFormatted: null,
   recruitDeadlineAt: '2020-01-01T14:59:59Z',
   startAt: null,
   endAt: null,
+  endDate: null,
+  canChangeEndAt: true,
+  canClose: false,
+  closeBlockedReason: 'NOT_ENDED',
   discordLinked: false,
   discordChannelUrl: null,
   driveUrl: null,
+  kickoffAt: null,
 };
 
 function Detail() {
@@ -57,6 +66,7 @@ beforeEach(() => {
       }
       return response;
     }
+    if (String(_url).includes('member-time-zones')) return Response.json({ items: [] });
     return Response.json(detail);
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -133,10 +143,11 @@ describe('스터디 수정·삭제 API 연결', () => {
     await screen.findByText('저장되었습니다.');
     expect(mutations()).toHaveLength(1);
     const [url, init] = mutations()[0];
-    expect(url).toMatch(/\/api\/admin\/studies\/7$/);
+    expect(new URL(url).pathname).toBe('/api/admin/studies/7');
+    expect(new URL(url).searchParams.get('displayTimeZone')).toBe('Asia/Seoul');
     expect(init).toMatchObject({ method: 'PATCH', credentials: 'include' });
     expect(JSON.parse(init.body)).toEqual({ title: '새 제목' });
-    expect(client.getQueryData(['studies', 'detail', 7])).toMatchObject({ title: '새 제목' });
+    expect(client.getQueryData(['studies', 'detail', 7, 'Asia/Seoul'])).toMatchObject({ title: '새 제목' });
     expect(router.refresh).toHaveBeenCalledOnce();
     expect(screen.getByRole('button', { name: '저장' })).toBeDisabled();
   });
@@ -159,17 +170,93 @@ describe('스터디 수정·삭제 API 연결', () => {
     fireEvent.change(deadline, { target: { value: '2027-07-10' } });
     await user.click(screen.getByRole('button', { name: '저장' }));
     await waitFor(() => expect(mutations()).toHaveLength(1));
-    expect(JSON.parse(mutations()[0][1].body)).toEqual({ recruitDeadline: '2027-07-11T06:59:59.000Z' });
+    expect(JSON.parse(mutations()[0][1].body)).toEqual({ recruitDeadline: '2027-07-10' });
+  });
+
+  it('저장된 종료일을 마지막 날로 보여 주고, 고친 종료일만 달력 날짜로 PATCH 한다', async () => {
+    // KST 2027-08-01 00:00 — 7월 31일까지 진행
+    detail = { ...original, endAt: '2027-07-31T15:00:00Z' };
+    const user = await open();
+    const endAt = screen.getByLabelText('진행 종료일');
+    expect(endAt).toHaveValue('2027-07-31');
+    expect(endAt).toBeEnabled();
+    fireEvent.change(endAt, { target: { value: '2027-08-31' } });
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(mutations()).toHaveLength(1));
+    expect(JSON.parse(mutations()[0][1].body)).toEqual({ endAt: '2027-08-31' });
+  });
+
+  it('끝난 스터디는 종료일 칸을 잠그고 이유를 보인다', async () => {
+    detail = { ...original, status: 'ENDED', endAt: '2026-01-31T15:00:00Z', canChangeEndAt: false };
+    await open();
+    expect(screen.getByLabelText('진행 종료일')).toBeDisabled();
+    expect(screen.getByText('끝난 스터디는 종료일을 바꿀 수 없습니다')).toBeInTheDocument();
+  });
+
+  it('끝난 스터디에서 시작일을 마지막 날 뒤로 옮기면 순서 오류를 잠긴 종료일이 아니라 시작일 칸에 보인다', async () => {
+    detail = { ...original, status: 'ENDED', endAt: '2026-01-31T15:00:00Z', canChangeEndAt: false };
+    const user = await open();
+    fireEvent.change(screen.getByLabelText('진행 시작일'), { target: { value: '2026-02-10' } });
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    expect(await screen.findByText('진행 종료일은 진행 시작일보다 빠를 수 없어요.')).toBeInTheDocument();
+    expect(screen.getByLabelText('진행 시작일')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('진행 종료일')).not.toHaveAttribute('aria-invalid');
+    expect(mutations()).toHaveLength(0);
+  });
+
+  it('끝난 스터디에서 마감일을 마지막 날 뒤로 옮기면 순서 오류를 잠긴 종료일이 아니라 마감일 칸에 보인다', async () => {
+    detail = { ...original, status: 'ENDED', endAt: '2026-01-31T15:00:00Z', canChangeEndAt: false };
+    const user = await open();
+    fireEvent.change(screen.getByRole('textbox', { name: /모집 마감일/ }), { target: { value: '2026-02-05' } });
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    expect(await screen.findByText(END_NOT_AFTER_DEADLINE)).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: /모집 마감일/ })).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('진행 시작일')).not.toHaveAttribute('aria-invalid');
+    expect(mutations()).toHaveLength(0);
+  });
+
+  it('규칙 전에 저장된 순서(종료일이 마감일 전)는 다른 칸만 고친 저장을 막지 않는다', async () => {
+    detail = {
+      ...original,
+      status: 'ENDED',
+      recruitDeadlineAt: '2026-12-31T14:59:59Z',
+      endAt: '2026-12-10T15:00:00Z',
+      canChangeEndAt: false,
+    };
+    const user = await open();
+    await user.clear(screen.getByDisplayValue('기존 제목'));
+    await user.type(screen.getByLabelText(/제목/), '새 제목');
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(mutations()).toHaveLength(1));
+    expect(JSON.parse(mutations()[0][1].body as string)).toEqual({ title: '새 제목' });
+    expect(screen.queryByText(END_NOT_AFTER_DEADLINE)).not.toBeInTheDocument();
+  });
+
+  it('서버가 종료일을 거절하면 종료일 칸 아래에 사유를 보인다', async () => {
+    mutationResponse = async () =>
+      Response.json(
+        { errorCode: 'STUDY_ENDED', errorMessage: 'endAt: 끝난 스터디의 종료일은 바꿀 수 없습니다.' },
+        { status: 409 },
+      );
+    const user = await open();
+    fireEvent.change(screen.getByLabelText('진행 종료일'), { target: { value: '2027-08-31' } });
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    expect(await screen.findByText('끝난 스터디의 종료일은 바꿀 수 없습니다.')).toBeInTheDocument();
+    expect(screen.queryByText('저장되었습니다.')).not.toBeInTheDocument();
   });
 
   it('저장된 시간대를 골라 둔 채 열고, 바꾼 시간대만 PATCH 한다', async () => {
-    detail = { ...original, timezone: 'PST' };
+    detail = {
+      ...original,
+      recruitmentTimeZones: { mode: 'selected', zones: ['America/Los_Angeles'] },
+      recruitmentTimeZoneLabel: '미국 · LA',
+    };
     const user = await open();
-    expect(screen.getByRole('radio', { name: 'PST' })).toHaveAttribute('aria-checked', 'true');
-    await user.click(screen.getByRole('radio', { name: '동시 진행(KST·PST)' }));
+    expect(screen.getByRole('radio', { name: '특정 시간대' })).toHaveAttribute('aria-checked', 'true');
+    await user.click(screen.getByRole('radio', { name: '동시' }));
     await user.click(screen.getByRole('button', { name: '저장' }));
     await screen.findByText('저장되었습니다.');
-    expect(JSON.parse(mutations()[0][1].body)).toEqual({ timezone: 'BOTH' });
+    expect(JSON.parse(mutations()[0][1].body)).toEqual({ recruitmentTimeZones: { mode: 'all', zones: [] } });
   });
 
   it('수정 실패 시 입력을 유지하고 성공 안내나 목록 갱신을 하지 않는다', async () => {
@@ -337,7 +424,7 @@ describe('디스코드 연결 재시도', () => {
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
     // 연결 상태 변경으로 숨긴 뒤에도 열림 상태가 남아 창이 다시 나타나면 안 된다.
     await act(async () => {
-      client.setQueryData(['studies', 'detail', 7], { ...detail, discordLinked: false });
+      client.setQueryData(['studies', 'detail', 7, 'Asia/Seoul'], { ...detail, discordLinked: false });
     });
     await screen.findByRole('button', { name: '다시 연결' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

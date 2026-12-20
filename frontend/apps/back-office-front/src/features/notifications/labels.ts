@@ -1,6 +1,6 @@
-// 발송 이력 화면 문구. 서버 코드를 사람이 읽는 말로 바꾸는 일은 여기서만 한다.
 import type { BadgeTone } from '@studyclub/ui';
 
+import { formatInstant } from '@/features/events/format';
 import type { ApiNotificationStatus } from '@/features/notifications/types';
 
 /**
@@ -41,6 +41,13 @@ export const STATUS_OPTIONS = (['PENDING', 'PROCESSING', 'SENT', 'FAILED'] as co
 const EVENT_LABEL: Record<string, string> = {
   USER_REGISTERED: '회원가입',
   FEEDBACK_REPLIED: '문의 회신',
+  STUDY_APPLICATION_RECEIVED: '스터디 신청 알림',
+  EVENT_ANNOUNCEMENT: '행사 안내',
+  EVENT_CANCELLATION: '행사 취소 안내',
+  EVENT_REGISTRATION_CONFIRMED: '행사 참가 확정',
+  EVENT_REGISTRATION_PENDING: '행사 확인 대기',
+  EVENT_REGISTRATION_DECLINED: '행사 참가 불가',
+  EVENT_REGISTRATION_CANCELLED: '행사 신청 취소',
   // 네비게이터가 반 팀원에게 보낸 공지 메일 (specs/study-notice). 템플릿은 시드로 두되, 지웠을 때 다시 만들 수 있도록 추가 팝업의 선택지에도 둔다
   STUDY_NOTICE: '스터디 공지',
 };
@@ -57,21 +64,13 @@ export function channelLabel(recipientType: string): string {
 
 /**
  * `tz`(`useDisplayTimeZone()`)로 24시간제로 적는다. 서버는 UTC 로 준다.
- * **약칭은 줄마다 달지 않는다** — 어느 시간대 기준인지는 표 위에서 한 번 밝힌다(`TimezoneNote`, POL-0006).
+ * 행의 약칭은 해당 순간의 시간대로 계산한다.
  * 읽을 수 없는 값이면 **원문을 그대로** 둔다 — 비우면 값이 없는 것으로 읽힌다.
  */
 export function formatStamp(iso: string, tz: string): string {
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return iso;
-  return at.toLocaleString('ko-KR', {
-    timeZone: tz,
-    year: '2-digit',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  });
+  return formatInstant(iso, tz);
 }
 
 // ── 재발송 안내 문구 (기획 PRD 「끝난 뒤 알리는 말」)

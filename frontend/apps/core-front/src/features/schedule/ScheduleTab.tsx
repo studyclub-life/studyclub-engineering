@@ -17,13 +17,13 @@ import {
   cx,
   FilterChip,
   DatePicker,
-  TimeZonePicker,
+  TimeZoneField,
 } from '@studyclub/ui';
+import { localDateTime, relativeTimeChanges, scheduleZoneTitle } from '@studyclub/utils';
 import { CalendarPlus, Mic, Plus, X } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 
 import { type ApiAttendance } from '@/features/attendance/types';
-import { zoneOffset } from '@/features/onboarding/model';
 import { useDisplayTimeZone } from '@/features/profile/use-display-timezone';
 import { meetingFormSchema, type MeetingFormValues } from '@/features/schedule/form-schema';
 import { googleCalendarUrl } from '@/features/schedule/google-calendar';
@@ -63,11 +63,18 @@ import {
   unregisterPresenter,
   updateStudyMeeting,
 } from '@/features/schedule/repository';
-import { SCHEDULE_ZONES, scheduleZoneTitle, zonePlace } from '@/features/schedule/timezone';
 import { type ApiMeetingList } from '@/features/schedule/types';
 import { track } from '@/lib/analytics';
 import { ApiError } from '@/lib/http';
 
+/** 끝난 스터디 · 종료일 뒤 회차는 응답에 재료가 없어 화면이 미리 막지 못한다 — 이 거절은 서버 문구를 그대로 보인다. */
+const SERVER_ONLY_REJECTIONS = new Set(['STUDY_ENDED', 'MEETING_AFTER_STUDY_END']);
+
+function serverOnlyRejection(e: unknown): string | null {
+  if (!(e instanceof ApiError)) return null;
+  const code = (e.body as { errorCode?: string } | undefined)?.errorCode;
+  return code && SERVER_ONLY_REJECTIONS.has(code) ? e.message : null;
+}
 
 function PresenterCell({
   label,
@@ -149,6 +156,7 @@ function AddMeetingForm({
     defaultValues: initialMeetingDraft(group, existing, inputZone),
     resolver: zodResolver(meetingFormSchema(existing, inputZone, group.timeZone)),
   });
+  const viewerZone = useDisplayTimeZone();
   const draft = watch();
   const errors = Object.fromEntries(
     Object.entries(formState.errors).map(([key, error]) => [key, error?.message]),
@@ -182,6 +190,8 @@ function AddMeetingForm({
   if (preview?.extendsTo && plan) preview.extendsTo = plan.dates[plan.dates.length - 1];
   const first = plan?.dates[0];
   const firstInstant = plan ? new Date(plan.scheduledAts[0]) : undefined;
+  const inputInstant = resolveWallInput(draft.date, draft.time, inputZone, [draft.occurrences?.[draft.date]]).instant;
+  const timeChanges = plan ? relativeTimeChanges(plan.scheduledAts, inputZone, viewerZone) : [];
   const repeatOptions: { key: Repeat; label: string }[] = [
     { key: 'none', label: '반복 안 함' },
     { key: 'daily', label: '매일' },
@@ -199,7 +209,7 @@ function AddMeetingForm({
       open
       onClose={onClose}
       title='회차 추가'
-      description={`${group.name} · 내 시간대: ${zoneTitle(inputZone, firstInstant)}`}
+      description={`${group.name} · 반 기준 시간대: ${zoneTitle(inputZone, firstInstant)}`}
       footer={
         <>
           <Button variant='secondary' onClick={onClose}>
@@ -236,6 +246,12 @@ function AddMeetingForm({
             onChange={(time) => change({ time })}
           />
         </div>
+
+        {inputInstant && viewerZone !== inputZone && (
+          <p className='type-label-sm text-fg-muted' aria-live='polite'>
+            {scheduleZoneTitle(viewerZone)} 기준 · {localDateTime(inputInstant, viewerZone)}
+          </p>
+        )}
 
         {ambiguousTimes.map(({ date, choices }) => (
           <Select
@@ -307,6 +323,16 @@ function AddMeetingForm({
           </div>
         )}
 
+        {timeChanges.length > 0 && (
+          <div className='type-label-sm text-warning-700' role='status'>
+            {timeChanges.map((change) => (
+              <p key={change.at}>
+                {dateWithDow(wallParts(new Date(change.at), viewerZone).date)} 회차부터 {scheduleZoneTitle(viewerZone)}{' '}
+                기준 {change.before} → {change.after} · 서머타임
+              </p>
+            ))}
+          </div>
+        )}
         <Input
           label='제목'
           labelHint={`선택 · ${draft.title.trim().length}/${TITLE_MAX}`}
@@ -343,20 +369,6 @@ function AddMeetingForm({
                 <li className='tnum'>
                   {plan.dates.length > 1 ? '첫 회차 ' : ''}
                   {first}
-                </li>
-                <li className='grid grid-cols-1 gap-x-4 gap-y-1 min-[400px]:grid-cols-2'>
-                  {SCHEDULE_ZONES.map(({ iana }) => {
-                    const at = firstInstant!;
-                    const local = wallParts(at, iana);
-                    const shift = Math.round((Date.parse(local.date) - Date.parse(first)) / 86_400_000);
-                    const day = shift === -1 ? '전날 ' : shift === 1 ? '다음 날 ' : shift ? `${local.date} ` : '';
-                    return (
-                      <span key={iana} className='tnum'>
-                        {zoneTitle(iana, at)} {day}
-                        {local.time}
-                      </span>
-                    );
-                  })}
                 </li>
                 {plan.skipped.length > 0 && (
                   <li className='text-warning-700'>
@@ -631,8 +643,14 @@ export function ScheduleTab({
       setAnnounce(
         on ? `${meetingLabel(m)} ${which}로 신청했습니다.` : `${meetingLabel(m)} ${which} 신청을 취소했습니다.`,
       );
-    } catch {
-      setNotice(`방금 다른 크루가 ${meetingLabel(m)} ${which}로 신청했습니다.`);
+    } catch (e) {
+      // 취소 실패는 남이 신청해서가 아니다 — 그사이 회차가 시작했거나 네비게이터가 칸을 바꿨을 수 있다
+      setNotice(
+        serverOnlyRejection(e) ??
+          (on
+            ? `방금 다른 크루가 ${meetingLabel(m)} ${which}로 신청했습니다.`
+            : `${meetingLabel(m)} ${which} 신청을 취소하지 못했습니다. 일정을 다시 불러왔으니 확인해 주세요.`),
+      );
     }
     await refetchMeetings();
   }
@@ -716,8 +734,9 @@ export function ScheduleTab({
     });
     try {
       if (pendingByTitle.size > 0) {
-        await Promise.all(
-          [...pendingByTitle.entries()].map(([title, rows]) =>
+        const batches = [...pendingByTitle.entries()];
+        const results = await Promise.allSettled(
+          batches.map(([title, rows]) =>
             createStudyMeetings(Number(study.id), {
               studyGroupId: groupId,
               scheduledAts: rows.map((r) => r.scheduledAt),
@@ -725,9 +744,14 @@ export function ScheduleTab({
             }),
           ),
         );
-        // 만든 회차는 바로 비운다 — 뒤의 수정이 실패해 다시 저장해도 같은 회차를 또 만들지 않게
-        setPendingAdds([]);
-        setDrafts((cur) => Object.fromEntries(Object.entries(cur).filter(([id]) => !pendingIds.has(id))));
+        // 제목마다 따로 만든다 — 만든 묶음은 바로 비워, 다른 묶음이나 뒤의 수정이 실패해 다시 저장해도 같은 회차를 또 만들지 않게
+        const created = new Set(
+          batches.flatMap(([, rows], i) => (results[i]!.status === 'fulfilled' ? rows.map((r) => r.id) : [])),
+        );
+        setPendingAdds((cur) => cur.filter((m) => !created.has(m.id)));
+        setDrafts((cur) => Object.fromEntries(Object.entries(cur).filter(([id]) => !created.has(id))));
+        const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+        if (failed) throw failed.reason;
       }
       await Promise.all(
         Object.entries(drafts)
@@ -741,9 +765,9 @@ export function ScheduleTab({
             }),
           ),
       );
-    } catch {
+    } catch (e) {
       // 고친 값은 그대로 두어 다시 저장할 수 있게 한다. 이미 반영된 것이 있을 수 있어 목록은 다시 읽는다
-      setNotice('일정을 저장하지 못했습니다. 잠시 뒤 다시 저장해 주세요.');
+      setNotice(serverOnlyRejection(e) ?? '일정을 저장하지 못했습니다. 잠시 뒤 다시 저장해 주세요.');
       await refetchMeetings();
       setSaving(false);
       return;
@@ -788,18 +812,15 @@ export function ScheduleTab({
             </ButtonLink>
           )}
           {canEdit ? (
-            <TimeZonePicker
-              className='w-48'
+            <TimeZoneField
               size='sm'
-              label='시간대'
+              locale='ko'
+              label='일정 표시 시간대'
               hideLabel
+              required={false}
               value={zone}
               disabled={Object.keys(incompleteWalls).length > 0}
               onChange={setInputZone}
-              options={[
-                ...(SCHEDULE_ZONES.some((z) => z.iana === zone) ? [] : [zone]),
-                ...SCHEDULE_ZONES.map((z) => z.iana),
-              ].map((iana) => ({ value: iana, label: zonePlace(iana), detail: zoneOffset(iana, new Date()) }))}
             />
           ) : (
             <span className='type-label-sm text-fg-muted'>내 시간대: {scheduleZoneTitle(zone)}</span>
@@ -826,8 +847,8 @@ export function ScheduleTab({
 
       {adding && (
         <AddMeetingForm
-          key={viewerZone}
-          inputZone={viewerZone}
+          key={group.timeZone}
+          inputZone={group.timeZone}
           group={group}
           existing={meetings}
           onClose={() => setAdding(false)}

@@ -10,6 +10,16 @@ import org.springframework.data.repository.query.Param;
 public interface StudyApplicationRepository extends JpaRepository<StudyApplication, Long> {
 
     @Query(
+            "SELECT new com.studyclub.domain.application.StudyApplicationCaptain(a.id, s.id, captain.id) "
+                    + "FROM StudyApplication a "
+                    + "JOIN StudyRecruitment r ON r.id = a.recruitmentId "
+                    + "JOIN Study s ON s.id = r.studyId "
+                    + "LEFT JOIN Account captain ON captain.id = s.ownerCaptainId "
+                    + "AND captain.systemRole = com.studyclub.domain.account.SystemRole.ADMIN "
+                    + "WHERE a.id IN :ids")
+    List<StudyApplicationCaptain> findCaptainsByIdIn(@Param("ids") Collection<Long> ids);
+
+    @Query(
             "SELECT COUNT(application) > 0 FROM StudyApplication application "
                     + "JOIN StudyRecruitment recruitment ON recruitment.id = application.recruitmentId "
                     + "WHERE recruitment.studyId = :studyId AND application.accountId = :accountId")
@@ -18,13 +28,14 @@ public interface StudyApplicationRepository extends JpaRepository<StudyApplicati
 
     /**
      * LEFT JOIN — 신청서는 신청자가 탈퇴해도 보존된다(specs/user-leave/spec.md). INNER JOIN 이면 탈퇴한 신청자의 행이 결과에서 통째로
-     * 사라지므로, 계정이 없으면 {@code nickname}·{@code email} 이 null 로 오고 호출자가 "탈퇴한 회원"으로 표시한다.
+     * 사라지므로, 계정이 없으면 {@code nickname}·{@code email}·{@code timeZone} 이 null 로 오고 호출자가 "탈퇴한 회원"으로
+     * 표시한다.
      */
     @Query(
             "SELECT new com.studyclub.domain.application.StudyApplicationWithAccount("
                     + "application.id, application.recruitmentId, application.accountId, "
-                    + "account.nickname, account.email, application.formAnswer, "
-                    + "application.createdAt) "
+                    + "account.nickname, account.email, account.timeZone, application.formAnswer, "
+                    + "application.questionsSnapshot, application.createdAt) "
                     + "FROM StudyApplication application "
                     + "LEFT JOIN Account account ON account.id = application.accountId "
                     + "WHERE application.recruitmentId = :recruitmentId "
@@ -50,12 +61,10 @@ public interface StudyApplicationRepository extends JpaRepository<StudyApplicati
             @Param("studyId") Long studyId, @Param("accountIds") Collection<Long> accountIds);
 
     @Query(
-            "SELECT COUNT(application) > 0 "
-                    + "FROM StudyApplication application "
-                    + "JOIN StudyRecruitment recruitment "
-                    + "ON recruitment.id = application.recruitmentId "
-                    + "WHERE recruitment.studyId = :studyId")
-    boolean existsByStudyId(@Param("studyId") Long studyId);
+            "SELECT application FROM StudyApplication application "
+                    + "JOIN StudyRecruitment recruitment ON recruitment.id = application.recruitmentId "
+                    + "WHERE recruitment.studyId = :studyId AND application.questionsSnapshot IS NULL")
+    List<StudyApplication> findWithoutQuestionsSnapshotByStudyId(@Param("studyId") Long studyId);
 
     @Query(
             "SELECT application.recruitmentId, COUNT(application) "

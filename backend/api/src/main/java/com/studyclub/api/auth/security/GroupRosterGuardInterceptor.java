@@ -14,8 +14,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.HandlerMapping;
 
 /**
- * {@link RequireGroupRoster} 이 붙은 핸들러 앞에서 그 분반의 활성 참여자·네비게이터·캡틴 여부를 확인한다
- * (specs/authz-guards/spec.md).
+ * {@link RequireGroupRoster} 이 붙은 핸들러 앞에서 그 분반의 참여자·네비게이터·캡틴 여부를 확인한다 (specs/authz-guards/spec.md).
  */
 @Component
 public class GroupRosterGuardInterceptor implements HandlerInterceptor {
@@ -44,8 +43,13 @@ public class GroupRosterGuardInterceptor implements HandlerInterceptor {
 
         Long studyId = requireLong(pathVars(request).get(annotation.studyIdParam()), "studyId");
         Long studyGroupId = resolveStudyGroupId(request, annotation.studyGroupIdParam());
-        studyCaptainGuard.assertCaptainNavigatorOrMemberOfGroup(
-                accountId, studyId, studyGroupId, "권한이 없습니다.");
+        if (annotation.wholeStudy()) {
+            studyCaptainGuard.assertCaptainNavigatorOrMemberOfStudy(
+                    accountId, studyId, studyGroupId, "권한이 없습니다.");
+        } else {
+            studyCaptainGuard.assertCaptainNavigatorOrMemberOfGroup(
+                    accountId, studyId, studyGroupId, "권한이 없습니다.");
+        }
         return true;
     }
 

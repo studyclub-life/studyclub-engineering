@@ -65,6 +65,12 @@ export interface TimeZonePickerProps {
   /** sm 32 은 제목 줄 · 툴바에서 Button sm 과 높이를 맞출 때 */
   size?: 'sm' | 'md' | 'lg';
   placeholder?: string;
+  /** 검색 입력칸 안내 문구. 기본은 시간대 검색 안내. */
+  searchPlaceholder?: string;
+  /** 검색 입력칸 스크린리더 라벨. */
+  searchAriaLabel?: string;
+  /** 검색 결과가 없을 때 문구. */
+  emptyText?: string;
   /** 검색 칸. 기본은 목록이 7개 이상일 때. */
   searchable?: boolean;
   /** 목록 아래 덧붙이는 단추(「전체 시간대에서 찾기」 등). */
@@ -88,6 +94,9 @@ export function TimeZonePicker({
   disabled,
   size = 'lg',
   placeholder,
+  searchPlaceholder,
+  searchAriaLabel,
+  emptyText,
   searchable,
   footer,
   onOpenChange,
@@ -106,6 +115,7 @@ export function TimeZonePicker({
   const [open, setOpenState] = useState(false);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
+  const focusSelectedOnOpen = useRef(false);
   const withSearch = searchable ?? options.length > 6;
   const selected = options.find((o) => o.value === value);
   const selectedName = selected ? (selected.selectedLabel ?? selected.label) : undefined;
@@ -138,6 +148,14 @@ export function TimeZonePicker({
 
   useEffect(() => {
     if (!open) return;
+    if (focusSelectedOnOpen.current) {
+      focusSelectedOnOpen.current = false;
+      setActive(Math.max(0, options.findIndex((option) => option.value === value)));
+    }
+  }, [open, options, value]);
+
+  useEffect(() => {
+    if (!open) return;
     (withSearch ? document.getElementById(`${id}-search`) : listRef.current)?.focus();
   }, [open, withSearch, id]);
 
@@ -156,12 +174,7 @@ export function TimeZonePicker({
 
   function show() {
     setQuery('');
-    setActive(
-      Math.max(
-        0,
-        options.findIndex((o) => o.value === value),
-      ),
-    );
+    focusSelectedOnOpen.current = true;
     setOpen(true);
   }
 
@@ -296,12 +309,12 @@ export function TimeZonePicker({
                 size='sm'
                 role='combobox'
                 leadingIcon={<Search size={14} />}
-                aria-label={t.search}
+                aria-label={searchAriaLabel ?? t.search}
                 aria-expanded={open}
                 aria-controls={`${id}-list`}
                 aria-autocomplete='list'
                 aria-activedescendant={activeId}
-                placeholder={t.searchHint}
+                placeholder={searchPlaceholder ?? t.searchHint}
                 value={query}
                 onChange={(event) => {
                   setQuery(event.target.value);
@@ -325,7 +338,7 @@ export function TimeZonePicker({
           </div>
           {matches.length === 0 && (
             <p role='status' className='px-3 py-2.5 type-label-sm text-fg-muted'>
-              {t.empty}
+              {emptyText ?? t.empty}
             </p>
           )}
           {footer && <div className='mt-1.5 border-t border-border pt-1.5'>{footer}</div>}

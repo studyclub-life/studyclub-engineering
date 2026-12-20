@@ -28,13 +28,21 @@ const detail: ApiStudyDetail = {
   curriculum: null,
   capacity: null,
   schedule: null,
-  timezone: null,
+  recruitmentTimeZones: { mode: 'unset', zones: [] },
+  recruitmentTimeZoneLabel: '미정',
+  recruitDeadlineFormatted: null,
+  startAtFormatted: null,
   recruitDeadlineAt: null,
   startAt: null,
   endAt: null,
+  endDate: null,
+  canChangeEndAt: true,
+  canClose: false,
+  closeBlockedReason: 'NOT_ENDED',
   discordLinked: false,
   discordChannelUrl: null,
   driveUrl: null,
+  kickoffAt: null,
 };
 let client: QueryClient;
 const fetchMock = vi.fn();
@@ -53,6 +61,7 @@ it('연결 성공 후 GET이 실패해도 연결됨을 유지하고 조회만 �
   let linked = false;
   let unavailable = true;
   fetchMock.mockImplementation(async (_url: string, init?: RequestInit) => {
+    if (_url.includes('member-time-zones')) return Response.json({ items: [] });
     if (init?.method === 'POST') {
       linked = true;
       return Response.json(
@@ -74,7 +83,7 @@ it('연결 성공 후 GET이 실패해도 연결됨을 유지하고 조회만 �
   await screen.findByText('연결됨');
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   expect(screen.getByRole('alert')).toHaveTextContent('최신 정보를 불러오지 못했습니다.');
-  expect(client.getQueryData(studyKeys.detail(7))).toMatchObject({ discordLinked: true });
+  expect(client.getQueryData([...studyKeys.detail(7), 'Asia/Seoul'])).toMatchObject({ discordLinked: true });
   expect(screen.queryByRole('button', { name: '다시 연결' })).not.toBeInTheDocument();
   unavailable = false;
   await user.click(screen.getByRole('button', { name: '다시 조회' }));
@@ -83,8 +92,8 @@ it('연결 성공 후 GET이 실패해도 연결됨을 유지하고 조회만 �
 });
 
 it.each([401, 403, 404])('캐시가 있어도 %i 응답이면 상세를 숨긴다', async (status) => {
-  client.setQueryData(studyKeys.detail(7), detail);
-  fetchMock.mockResolvedValue(Response.json({ errorMessage: '접근 불가' }, { status }));
+  client.setQueryData([...studyKeys.detail(7), 'Asia/Seoul'], detail);
+  fetchMock.mockImplementation(async () => Response.json({ errorMessage: '접근 불가' }, { status }));
   render(
     <QueryClientProvider client={client}>
       <StudyAdminDetail />
@@ -98,6 +107,7 @@ it('연결 전에 시작한 GET 응답이 늦게 와도 성공한 연결 상태�
   let gets = 0;
   let finishOld!: (response: Response) => void;
   fetchMock.mockImplementation(async (_url: string, init?: RequestInit) => {
+    if (_url.includes('member-time-zones')) return Response.json({ items: [] });
     if (init?.method === 'POST')
       return Response.json(
         { discordStudyId: '1327394882193883136', discordRoleId: '1327394882193883140' },
@@ -125,6 +135,6 @@ it('연결 전에 시작한 GET 응답이 늦게 와도 성공한 연결 상태�
   await screen.findByRole('alert');
   finishOld(Response.json(detail));
   await oldFetch;
-  expect(client.getQueryData(studyKeys.detail(7))).toMatchObject({ discordLinked: true });
+  expect(client.getQueryData([...studyKeys.detail(7), 'Asia/Seoul'])).toMatchObject({ discordLinked: true });
   expect(screen.getByText('연결됨')).toBeInTheDocument();
 });

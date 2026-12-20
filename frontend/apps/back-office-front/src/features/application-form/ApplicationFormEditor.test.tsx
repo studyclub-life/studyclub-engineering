@@ -79,3 +79,82 @@ it('지원자 폼에 붙는 기본 문항인 참여 가능한 요일을 고칠 �
     expect(screen.getByRole('checkbox', { name: day })).toHaveProperty('disabled', true);
   }
 });
+
+it('저장된 단답 질문을 객관식으로 바꿔 저장하면 새 질문 id 로 보내고, 다음 저장은 그 id 를 기준으로 본다', async () => {
+  const onSave = vi.fn().mockResolvedValue(undefined);
+  render(
+    <ApplicationFormEditor
+      initialValues={{
+        title: '제목',
+        description: '',
+        questions: [
+          { id: 'a', label: '첫 질문', type: 'text', required: false },
+          { id: 'b', label: '둘째 질문', type: 'text', required: false },
+        ],
+      }}
+      title='제목'
+      summary=''
+      readOnly={false}
+      saving={false}
+      saved={false}
+      onSave={onSave}
+    />,
+  );
+  await userEvent.click(screen.getByRole('button', { name: '질문 1 수정' }));
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: '질문 타입' }), 'radio');
+  await userEvent.click(screen.getByRole('button', { name: '저장' }));
+  await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+  const [first, second] = onSave.mock.calls[0][0].questions;
+  expect(first).toMatchObject({ type: 'radio' });
+  expect(first.id).not.toBe('a');
+  expect(second.id).toBe('b');
+
+  await userEvent.click(screen.getByRole('button', { name: '저장' }));
+  await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
+  expect(onSave.mock.calls[1][0].questions[0].id).toBe(first.id);
+});
+
+function renderRosterEditor(club: boolean, onSave = vi.fn().mockResolvedValue(undefined)) {
+  render(
+    <ApplicationFormEditor
+      initialValues={{
+        title: '제목',
+        description: '',
+        questions: [
+          { id: 'a', label: '목표 시간', type: 'text', required: true, showInRoster: true },
+          { id: 'b', label: '목표 활동', type: 'text', required: true },
+          { id: 'c', label: '하고 싶은 말', type: 'text', required: false },
+        ],
+      }}
+      title='제목'
+      summary=''
+      readOnly={false}
+      saving={false}
+      saved={false}
+      club={club}
+      onSave={onSave}
+    />,
+  );
+  return onSave;
+}
+
+it('클럽 기수는 출석부 표시를 질문 2개까지 고른다 — 2개를 고르면 나머지 체크박스는 막힌다', async () => {
+  const onSave = renderRosterEditor(true);
+  expect(screen.getByText('출석부에 표시')).toBeTruthy();
+  await userEvent.click(screen.getByRole('button', { name: '질문 2 수정' }));
+  await userEvent.click(screen.getByRole('checkbox', { name: '출석부 표시' }));
+  await userEvent.click(screen.getByRole('button', { name: '질문 3 수정' }));
+  expect((screen.getByRole('checkbox', { name: '출석부 표시' }) as HTMLInputElement).disabled).toBe(true);
+  await userEvent.click(screen.getByRole('button', { name: '저장' }));
+  await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+  const [first, second, third] = onSave.mock.calls[0][0].questions;
+  expect(first.showInRoster).toBe(true);
+  expect(second.showInRoster).toBe(true);
+  expect(third.showInRoster).toBeUndefined();
+});
+
+it('클럽이 아니면 출석부 표시 체크박스를 두지 않는다', async () => {
+  renderRosterEditor(false);
+  await userEvent.click(screen.getByRole('button', { name: '질문 2 수정' }));
+  expect(screen.queryByRole('checkbox', { name: '출석부 표시' })).toBeNull();
+});

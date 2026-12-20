@@ -6,16 +6,20 @@ import com.studyclub.domain.participant.ParticipantRole;
 import com.studyclub.domain.participant.ParticipantStatus;
 import com.studyclub.domain.participant.StudyParticipant;
 import com.studyclub.domain.participant.StudyParticipantRepository;
+import com.studyclub.domain.study.RecruitmentTimeZones;
 import com.studyclub.domain.study.Study;
 import com.studyclub.domain.study.StudyCategory;
+import com.studyclub.domain.study.StudyGroup;
+import com.studyclub.domain.study.StudyGroupRepository;
 import com.studyclub.domain.study.StudyKind;
+import com.studyclub.domain.study.StudyMeeting;
+import com.studyclub.domain.study.StudyMeetingRepository;
 import com.studyclub.domain.study.StudyProgram;
 import com.studyclub.domain.study.StudyProgramRepository;
 import com.studyclub.domain.study.StudyRecruitment;
 import com.studyclub.domain.study.StudyRecruitmentRepository;
 import com.studyclub.domain.study.StudyRepository;
 import com.studyclub.domain.study.StudyStatus;
-import com.studyclub.domain.study.StudyTimezone;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -34,11 +38,12 @@ import org.springframework.http.HttpStatus;
  * 픽스처 — 공개 목록에 나오는 4건 + 나오지 않는 DRAFT 1건.
  *
  * <ul>
- *   <li>데일리 리트코드: ALGORITHM · 모집 중 · 마감 2일 후(종료 임박) · KST · 참여 2
- *   <li>Spring 딥다이브: SOFTWARE · 진행 중 · PDT · 참여 5
- *   <li>지난 알고리즘: ALGORITHM · 종료 · 시간대 표기 없음
- *   <li>북클럽: BOOK_CLUB · 모집 중 · 상시 모집(마감 없음) · 소개에 "독서"
- *   <li>준비 중 스터디: DRAFT — 목록 제외
+ *   <li>데일리 리트코드: ALGORITHM · 모집 중 · 마감 2일 후(종료 임박) · 모집 한국 + LA · 참여 2
+ *   <li>Spring 딥다이브: SOFTWARE · 진행 중 · 모집 토론토 · 참여 5
+ *   <li>지난 알고리즘: ALGORITHM · 종료 · 모집 전 지역(all)
+ *   <li>북클럽: BOOK_CLUB · 모집 중 · 마감 없는 옛 데이터 · 소개에 "독서" · 모집 미정(unset)
+ *   <li>준비 중 스터디: DRAFT — 목록 제외 · 모집 런던 (필터 후보에도 없어야 한다)
+ *   <li>영어 회화 3기 · 4기: 같은 프로그램. 3기 모집 한국, 4기 미정
  * </ul>
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -50,6 +55,8 @@ class StudyListIntegrationTest {
     @Autowired StudyRepository studyRepo;
     @Autowired StudyRecruitmentRepository recruitmentRepo;
     @Autowired StudyParticipantRepository participantRepo;
+    @Autowired StudyGroupRepository groupRepo;
+    @Autowired StudyMeetingRepository meetingRepo;
 
     private final AtomicLong accountSeq = new AtomicLong(1);
 
@@ -67,7 +74,10 @@ class StudyListIntegrationTest {
                         .schedule("매주 화 21:00 KST")
                         .startAt(now.plus(10, ChronoUnit.DAYS))
                         .build();
-        save(leetcode, now.plus(2, ChronoUnit.DAYS));
+        save(
+                leetcode,
+                now.plus(2, ChronoUnit.DAYS),
+                RecruitmentTimeZones.of("selected", List.of("Asia/Seoul", "America/Los_Angeles")));
         participants(leetcode, ParticipantStatus.ACTIVE, 2);
 
         var spring =
@@ -76,7 +86,10 @@ class StudyListIntegrationTest {
                         .startAt(now.minus(5, ChronoUnit.DAYS))
                         .endAt(now.plus(30, ChronoUnit.DAYS))
                         .build();
-        save(spring, now.minus(6, ChronoUnit.DAYS));
+        save(
+                spring,
+                now.minus(6, ChronoUnit.DAYS),
+                RecruitmentTimeZones.of("selected", List.of("America/Toronto")));
         participants(spring, ParticipantStatus.ACTIVE, 5);
 
         var closed =
@@ -84,7 +97,7 @@ class StudyListIntegrationTest {
                         .startAt(now.minus(60, ChronoUnit.DAYS))
                         .endAt(now.minus(10, ChronoUnit.DAYS))
                         .build();
-        save(closed, now.minus(70, ChronoUnit.DAYS));
+        save(closed, now.minus(70, ChronoUnit.DAYS), RecruitmentTimeZones.of("all", null));
         participants(closed, ParticipantStatus.COMPLETED, 3);
 
         var bookClub =
@@ -92,7 +105,10 @@ class StudyListIntegrationTest {
         save(bookClub, null);
 
         var draft = study("준비 중 스터디", "아직 비공개", StudyCategory.ALGORITHM, StudyStatus.DRAFT).build();
-        save(draft, now.plus(5, ChronoUnit.DAYS));
+        save(
+                draft,
+                now.plus(5, ChronoUnit.DAYS),
+                RecruitmentTimeZones.of("selected", List.of("Europe/London")));
 
         // 같은 프로그램의 두 기수 — 3기는 진행 중, 4기는 모집 중. 둘 다 목록에 나와야 한다
         var program =
@@ -103,12 +119,35 @@ class StudyListIntegrationTest {
                         .startAt(now.minus(3, ChronoUnit.DAYS))
                         .endAt(now.plus(30, ChronoUnit.DAYS))
                         .build();
-        save(season3, now.minus(10, ChronoUnit.DAYS));
+        save(
+                season3,
+                now.minus(10, ChronoUnit.DAYS),
+                RecruitmentTimeZones.of("selected", List.of("Asia/Seoul")));
         var season4 =
                 seasonOf(program.getId(), "영어 회화 4기", StudyCategory.LANGUAGE)
                         .startAt(now.plus(40, ChronoUnit.DAYS))
                         .build();
         save(season4, now.plus(20, ChronoUnit.DAYS));
+
+        // 모집과 진행을 따로 본다 — 시작 전인데 마감, 진행 중인데 추가 모집
+        var waiting =
+                study("시작 대기 스터디", "합격자가 시작을 기다린다", StudyCategory.OTHER, StudyStatus.OPEN)
+                        .startAt(now.plus(5, ChronoUnit.DAYS))
+                        .endAt(now.plus(40, ChronoUnit.DAYS))
+                        .build();
+        save(
+                waiting,
+                now.minus(1, ChronoUnit.DAYS),
+                RecruitmentTimeZones.of("selected", List.of("Asia/Seoul")));
+        var extraRound =
+                study("추가 모집 스터디", "진행 중에 크루를 더 받는다", StudyCategory.OTHER, StudyStatus.OPEN)
+                        .startAt(now.minus(3, ChronoUnit.DAYS))
+                        .endAt(now.plus(30, ChronoUnit.DAYS))
+                        .build();
+        save(
+                extraRound,
+                now.plus(2, ChronoUnit.DAYS),
+                RecruitmentTimeZones.of("selected", List.of("Asia/Seoul")));
     }
 
     /** 같은 프로그램 아래 기수를 하나 더 만든다. */
@@ -135,15 +174,21 @@ class StudyListIntegrationTest {
     }
 
     private void save(Study study, Instant deadline) {
+        save(study, deadline, RecruitmentTimeZones.UNSET);
+    }
+
+    private void save(Study study, Instant deadline, RecruitmentTimeZones timeZones) {
         studyRepo.save(study);
-        recruitmentRepo.save(
+        var recruitment =
                 StudyRecruitment.builder()
                         .studyId(study.getId())
                         .title("모집")
                         .description("모집 설명")
                         .startAt(Instant.now().minus(80, ChronoUnit.DAYS))
                         .recruitDeadlineAt(deadline)
-                        .build());
+                        .build();
+        recruitment.changeTimeZones(timeZones);
+        recruitmentRepo.save(recruitment);
     }
 
     private void participants(Study study, ParticipantStatus status, int count) {
@@ -177,14 +222,21 @@ class StudyListIntegrationTest {
     }
 
     @Test
-    @DisplayName("성공 - 필터 없이 조회하면 DRAFT 를 뺀 전부를 모집 중 → 진행 중 → 종료 순으로 준다")
+    @DisplayName("성공 - 필터 없이 조회하면 DRAFT 를 뺀 전부를 모집 중 → 시작 예정 → 진행 중 → 종료 순으로 준다")
     void listAll() {
         var body = get("");
 
-        assertThat(body).containsEntry("total", 6);
+        assertThat(body).containsEntry("total", 8);
         assertThat(titles(body))
                 .containsExactly(
-                        "영어 회화 4기", "북클럽", "데일리 리트코드", "영어 회화 3기", "Spring 딥다이브", "지난 알고리즘");
+                        "영어 회화 4기",
+                        "북클럽",
+                        "데일리 리트코드",
+                        "시작 대기 스터디",
+                        "추가 모집 스터디",
+                        "영어 회화 3기",
+                        "Spring 딥다이브",
+                        "지난 알고리즘");
     }
 
     @Test
@@ -196,15 +248,16 @@ class StudyListIntegrationTest {
     }
 
     @Test
-    @DisplayName("성공 - 모집 상태 필터 (모집 중 / 진행 중 / 종료). 필터(DB)와 응답 phase(도메인) 가 일치한다")
+    @DisplayName("성공 - 단계 필터 (모집 중 / 시작 예정 / 진행 중 / 종료). 필터(DB)와 응답 phase(도메인) 가 일치한다")
     void filterByStatus() {
         assertThat(titles(get("?status=RECRUITING")))
                 .containsExactlyInAnyOrder("데일리 리트코드", "북클럽", "영어 회화 4기");
+        assertThat(titles(get("?status=UPCOMING"))).containsExactly("시작 대기 스터디");
         assertThat(titles(get("?status=ONGOING")))
-                .containsExactlyInAnyOrder("Spring 딥다이브", "영어 회화 3기");
+                .containsExactlyInAnyOrder("Spring 딥다이브", "영어 회화 3기", "추가 모집 스터디");
         assertThat(titles(get("?status=CLOSED"))).containsExactly("지난 알고리즘");
 
-        for (String phase : List.of("RECRUITING", "ONGOING", "CLOSED")) {
+        for (String phase : List.of("RECRUITING", "UPCOMING", "ONGOING", "CLOSED")) {
             assertThat(items(get("?status=" + phase)))
                     .isNotEmpty()
                     .allSatisfy(item -> assertThat(item).containsEntry("phase", phase));
@@ -212,30 +265,67 @@ class StudyListIntegrationTest {
     }
 
     @Test
-    @DisplayName("성공 - 시간대 필터는 일정 문구의 KST · PST(PDT) 표기로 판정하고, 표기가 없으면 동시 모집이다")
-    void filterByTimezone() {
-        assertThat(titles(get("?timezone=KST"))).containsExactly("데일리 리트코드");
-        assertThat(titles(get("?timezone=PST"))).containsExactly("Spring 딥다이브");
-        assertThat(titles(get("?timezone=BOTH")))
-                .containsExactlyInAnyOrder("지난 알고리즘", "북클럽", "영어 회화 3기", "영어 회화 4기");
+    @DisplayName("성공 - 모집 시간대 필터: 한국 + LA 스터디는 한국 · LA 양쪽에 나오고, all · unset 은 어느 지역에도 나온다")
+    void filterByRecruitmentZone() {
+        assertThat(titles(get("?recruitmentZone=Asia/Seoul")))
+                .containsExactlyInAnyOrder(
+                        "데일리 리트코드",
+                        "지난 알고리즘",
+                        "북클럽",
+                        "영어 회화 3기",
+                        "영어 회화 4기",
+                        "시작 대기 스터디",
+                        "추가 모집 스터디");
+        assertThat(titles(get("?recruitmentZone=America/Los_Angeles")))
+                .containsExactlyInAnyOrder("데일리 리트코드", "지난 알고리즘", "북클럽", "영어 회화 4기");
+        assertThat(titles(get("?recruitmentZone=America/Toronto")))
+                .containsExactlyInAnyOrder("Spring 딥다이브", "지난 알고리즘", "북클럽", "영어 회화 4기");
+        assertThat(titles(get("?recruitmentZone=Asia/Tokyo")))
+                .containsExactlyInAnyOrder("지난 알고리즘", "북클럽", "영어 회화 4기");
     }
 
     @Test
-    @DisplayName("성공 - 운영자가 고른 시간대(TIMEZONE)가 있으면 일정 문구보다 앞선다 — 필터와 응답이 같은 값을 쓴다")
-    void selectedTimezoneOverridesSchedule() {
-        // 일정 문구는 KST 지만 운영자가 PST 로 골랐다
-        var leetcode =
-                studyRepo.findAll().stream()
-                        .filter(s -> s.getTitle().equals("데일리 리트코드"))
-                        .findFirst()
-                        .orElseThrow();
-        leetcode.changeTimezone(StudyTimezone.PST);
-        studyRepo.save(leetcode);
+    @DisplayName("성공 - 모집 시간대 필터: deprecated 링크는 정본으로 읽고, 모집 회차가 없는 스터디는 미정처럼 나온다")
+    void filterByRecruitmentZone_aliasAndNoRecruitment() {
+        studyRepo.save(
+                study("모집 회차 없음", "회차 없이 공개", StudyCategory.OTHER, StudyStatus.OPEN).build());
 
-        assertThat(titles(get("?timezone=KST"))).isEmpty();
-        assertThat(titles(get("?timezone=PST")))
-                .containsExactlyInAnyOrder("데일리 리트코드", "Spring 딥다이브");
-        assertThat(items(get("?keyword=리트코드")).getFirst()).containsEntry("timezone", "PST");
+        assertThat(titles(get("?recruitmentZone=US/Pacific")))
+                .containsExactlyInAnyOrder("데일리 리트코드", "지난 알고리즘", "북클럽", "영어 회화 4기", "모집 회차 없음");
+        assertThat(get("?recruitmentZone=US/Pacific")).containsEntry("total", 5);
+    }
+
+    @Test
+    @DisplayName("실패 - 모집 시간대 필터가 오프셋 · 모르는 값이면 400")
+    void filterByRecruitmentZone_invalid() {
+        for (String zone : List.of("%2B09:00", "KST", "Mars/Olympus")) {
+            var response = rest.getForEntity("/api/studies?recruitmentZone=" + zone, Map.class);
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(response.getBody()).containsEntry("errorCode", "INVALID_INPUT");
+        }
+    }
+
+    @Test
+    @DisplayName("성공 - 필터 후보: 공개 스터디의 selected 지역만 표시 순서로, 조합 · DRAFT · all · unset 은 후보를 만들지 않는다")
+    @SuppressWarnings("unchecked")
+    void recruitmentZoneCandidates() {
+        var response = rest.getForEntity("/api/studies/recruitment-zones", Map.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        var items = (List<Map<String, Object>>) response.getBody().get("items");
+        assertThat(items)
+                .containsExactly(
+                        Map.of("timeZone", "Asia/Seoul", "recruitmentZoneShortLabel", "한국"),
+                        Map.of(
+                                "timeZone",
+                                "America/Los_Angeles",
+                                "recruitmentZoneShortLabel",
+                                "미국 · LA"),
+                        Map.of(
+                                "timeZone",
+                                "America/Toronto",
+                                "recruitmentZoneShortLabel",
+                                "캐나다 · 토론토"));
     }
 
     @Test
@@ -247,12 +337,12 @@ class StudyListIntegrationTest {
     }
 
     @Test
-    @DisplayName("성공 - 모집 마감일 필터 (종료 임박) 는 모집 중인 스터디만 고른다")
+    @DisplayName("성공 - 모집 마감일 필터 (종료 임박) 는 지금 신청할 수 있는 스터디만 고른다 — 진행 중 추가 모집도 들어간다")
     void filterByRecruitDeadlineBefore() {
         Instant threeDaysLater = Instant.now().plus(3, ChronoUnit.DAYS);
 
         assertThat(titles(get("?recruitDeadlineBefore=" + threeDaysLater)))
-                .containsExactly("데일리 리트코드");
+                .containsExactlyInAnyOrder("데일리 리트코드", "추가 모집 스터디");
     }
 
     @Test
@@ -266,19 +356,81 @@ class StudyListIntegrationTest {
                 .containsEntry("category", "ALGORITHM")
                 .containsEntry("studyKind", "STUDY")
                 .containsEntry("phase", "CLOSED")
-                .containsEntry("timezone", "BOTH")
-                .containsKeys("thumbnailUrl", "schedule", "endAt", "closingSoon");
+                .containsEntry("recruitmentTimeZones", Map.of("mode", "all", "zones", List.of()))
+                .containsEntry("recruitmentTimeZoneLabel", "동시")
+                .containsEntry("canApply", false)
+                .containsKeys(
+                        "thumbnailUrl",
+                        "schedule",
+                        "endAt",
+                        "closingSoon",
+                        "recruitDeadlineFormatted",
+                        "startAtFormatted")
+                .doesNotContainKey("timezone");
+        var leetcode = items(get("?keyword=리트코드")).getFirst();
+        assertThat(leetcode)
+                .containsEntry(
+                        "recruitmentTimeZones",
+                        Map.of(
+                                "mode",
+                                "selected",
+                                "zones",
+                                List.of("Asia/Seoul", "America/Los_Angeles")))
+                .containsEntry("recruitmentTimeZoneLabel", "한국 / 미국 · LA")
+                .containsEntry("canApply", true);
+        assertThat(items(get("?keyword=추가 모집")).getFirst())
+                .containsEntry("phase", "ONGOING")
+                .containsEntry("recruitStatus", "RECRUITING")
+                .containsEntry("canApply", true);
+        assertThat(items(get("?keyword=시작 대기")).getFirst())
+                .containsEntry("phase", "UPCOMING")
+                .containsEntry("recruitStatus", "RECRUIT_CLOSED")
+                .containsEntry("canApply", false);
+    }
+
+    @Test
+    @DisplayName("성공 - 킥오프가 있으면 일시를 내려주고, 없으면 null")
+    @SuppressWarnings("unchecked")
+    void kickoff() {
+        Instant at = Instant.parse("2027-01-04T11:00:00Z");
+        var study = studyRepo.findAll().stream().filter(s -> s.getTitle().equals("데일리 리트코드"));
+        var group =
+                groupRepo.save(StudyGroup.createKickoff(study.findFirst().orElseThrow().getId()));
+        meetingRepo.save(StudyMeeting.schedule(group.getId(), at, StudyGroup.KICKOFF_GROUP_NAME));
+
+        var leetcode = items(get("?keyword=리트코드")).getFirst();
+        assertThat(leetcode).containsEntry("kickoffAt", at.toString());
+        assertThat((Map<String, Object>) leetcode.get("kickoffAtFormatted"))
+                .containsEntry("localDate", "2027-01-04");
+        assertThat(items(get("?keyword=북클럽")).getFirst()).containsEntry("kickoffAt", null);
+    }
+
+    @Test
+    @DisplayName("성공 - 시각 표시: 비로그인은 timeZone Query, 없으면 서울. 마감은 dDay 와 약칭을 함께 준다")
+    @SuppressWarnings("unchecked")
+    void formattedDeadline() {
+        assertThat(get("?keyword=리트코드")).containsEntry("displayTimeZone", "Asia/Seoul");
+
+        var body = get("?keyword=리트코드&timeZone=America/Toronto");
+        assertThat(body).containsEntry("displayTimeZone", "America/Toronto");
+        var deadline = (Map<String, Object>) items(body).getFirst().get("recruitDeadlineFormatted");
+        assertThat(deadline)
+                .containsEntry("displayTimeZone", "America/Toronto")
+                .containsEntry("clock24", true)
+                .containsKeys("instant", "localDate", "localTime", "abbreviation", "offsetLabel")
+                .containsKey("dDay");
+        assertThat((Integer) deadline.get("dDay")).isBetween(1, 3);
     }
 
     @Test
     @DisplayName("성공 - 페이지네이션은 DB 에서 자른다 — offset 이 밀려도 total 은 전체 건수")
     void pagination() {
         var first = get("?offset=0&limit=2");
-        assertThat(first).containsEntry("total", 6).containsEntry("offset", 0);
+        assertThat(first).containsEntry("total", 8).containsEntry("offset", 0);
         assertThat(items(first)).hasSize(2);
 
-        var second = get("?offset=5&limit=2");
-        assertThat(second).containsEntry("total", 6);
+        var second = get("?offset=7&limit=2");
+        assertThat(second).containsEntry("total", 8);
         assertThat(items(second)).hasSize(1);
         assertThat(titles(second)).doesNotContainAnyElementsOf(titles(first));
     }

@@ -12,7 +12,6 @@ import com.studyclub.common.error.BusinessException;
 import com.studyclub.common.error.ErrorCode;
 import com.studyclub.domain.account.Account;
 import com.studyclub.domain.account.AccountRepository;
-import com.studyclub.domain.account.SystemRole;
 import com.studyclub.domain.participant.ParticipantRole;
 import com.studyclub.domain.participant.ParticipantStatus;
 import com.studyclub.domain.participant.StudyParticipant;
@@ -63,17 +62,11 @@ class MeetingRetroServiceTest {
     @DisplayName("회고_작성_앞뒤_공백이_제거된다")
     void 회고_작성_앞뒤_공백이_제거된다() {
         Instant meetingStart = Instant.now().minus(2, ChronoUnit.DAYS);
-        StudyMeeting ended =
-                mockMeeting(meetingStart, false, meetingStart.plus(2, ChronoUnit.HOURS));
+        StudyMeeting ended = mockMeeting(meetingStart, meetingStart.plus(2, ChronoUnit.HOURS));
         givenMeetingInGroup(ended);
 
-        Account account = mock(Account.class);
-        when(account.getSystemRole()).thenReturn(SystemRole.MEMBER);
-        when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
-
-        // 다음 회차(기한) — isKickoff, scheduledAt 만 필요
+        // 다음 회차(기한) — scheduledAt 만 필요
         StudyMeeting next = mock(StudyMeeting.class);
-        when(next.isKickoff()).thenReturn(false);
         when(next.getScheduledAt()).thenReturn(Instant.now().plus(5, ChronoUnit.DAYS));
         when(meetingRepository.findByStudyGroupIdOrderByScheduledAt(GROUP_ID))
                 .thenReturn(List.of(ended, next));
@@ -111,16 +104,10 @@ class MeetingRetroServiceTest {
     @DisplayName("회고_작성_실패_회차_이후_합류한_참여자_403")
     void 회고_작성_실패_회차_이후_합류한_참여자_403() {
         Instant meetingStart = Instant.now().minus(2, ChronoUnit.DAYS);
-        StudyMeeting ended =
-                mockMeeting(meetingStart, false, meetingStart.plus(2, ChronoUnit.HOURS));
+        StudyMeeting ended = mockMeeting(meetingStart, meetingStart.plus(2, ChronoUnit.HOURS));
         givenMeetingInGroup(ended);
 
-        Account account = mock(Account.class);
-        when(account.getSystemRole()).thenReturn(SystemRole.MEMBER);
-        when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
-
         StudyMeeting next = mock(StudyMeeting.class);
-        when(next.isKickoff()).thenReturn(false);
         when(next.getScheduledAt()).thenReturn(Instant.now().plus(5, ChronoUnit.DAYS));
         when(meetingRepository.findByStudyGroupIdOrderByScheduledAt(GROUP_ID))
                 .thenReturn(List.of(ended, next));
@@ -157,7 +144,7 @@ class MeetingRetroServiceTest {
     @DisplayName("회고_목록_미팅_미종료_409_RETRO_NOT_OPEN")
     void 회고_목록_미팅_미종료_409() {
         // 아직 끝나지 않은 회차 — scheduledAt + 120분이 미래
-        StudyMeeting future = mockMeeting(Instant.now().plus(5, ChronoUnit.DAYS), false, null);
+        StudyMeeting future = mockMeeting(Instant.now().plus(5, ChronoUnit.DAYS), null);
         givenMeetingInGroup(future);
         when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(mock(Account.class)));
 
@@ -172,7 +159,7 @@ class MeetingRetroServiceTest {
     @Test
     @DisplayName("뷰어_컨텍스트_미팅_미종료_409_RETRO_NOT_OPEN")
     void 뷰어_컨텍스트_미팅_미종료_409() {
-        StudyMeeting future = mockMeeting(Instant.now().plus(5, ChronoUnit.DAYS), false, null);
+        StudyMeeting future = mockMeeting(Instant.now().plus(5, ChronoUnit.DAYS), null);
         givenMeetingInGroup(future);
 
         assertThatThrownBy(() -> service.viewerContext(ACCOUNT_ID, STUDY_ID, MEETING_ID))
@@ -221,10 +208,9 @@ class MeetingRetroServiceTest {
         when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
     }
 
-    private StudyMeeting mockMeeting(Instant scheduledAt, boolean kickoff, Instant endAt) {
+    private StudyMeeting mockMeeting(Instant scheduledAt, Instant endAt) {
         StudyMeeting m = mock(StudyMeeting.class);
         when(m.getStudyGroupId()).thenReturn(GROUP_ID);
-        when(m.isKickoff()).thenReturn(kickoff);
         when(m.getScheduledAt()).thenReturn(scheduledAt);
         when(m.getEndAt()).thenReturn(endAt);
         return m;

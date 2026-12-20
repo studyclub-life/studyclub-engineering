@@ -15,8 +15,18 @@ import {
   OptionEditor,
   QuestionFillView,
 } from '@/features/application-form/ApplicationFormUi';
-import { allowsOther, needsOptions, QUESTION_TYPES, TYPE_LABEL } from '@/features/application-form/question';
-import { applicationFormSchema, type ApplicationFormValues } from '@/features/application-form/schema';
+import {
+  allowsOther,
+  needsOptions,
+  QUESTION_TYPES,
+  reassignIdsOnAnswerShapeChange,
+  TYPE_LABEL,
+} from '@/features/application-form/question';
+import {
+  applicationFormSchema,
+  MAX_ROSTER_QUESTIONS,
+  type ApplicationFormValues,
+} from '@/features/application-form/schema';
 
 const HEADER_ID = '__form-header__';
 const DISCORD_QUESTION: ApplicationQuestion = {
@@ -30,7 +40,7 @@ const AVAILABLE_DAYS_QUESTION: ApplicationQuestion = {
   id: 'availableDays',
   label: '참여 가능한 요일',
   type: 'checkbox',
-  required: true,
+  required: false,
   options: ['월요일', '화요일', '수요일', '목요일', '금요일', '토요일', '일요일'],
 };
 
@@ -42,7 +52,9 @@ export function ApplicationFormEditor({
   saving,
   saved,
   message,
+  club = false,
   onSave,
+  onDirtyChange,
 }: {
   initialValues: ApplicationFormValues;
   title: string;
@@ -51,6 +63,9 @@ export function ApplicationFormEditor({
   saving: boolean;
   saved: boolean;
   message?: string;
+  onDirtyChange?: (dirty: boolean) => void;
+  /** 클럽 기수면 질문마다 「출석부 표시」 체크박스를 둔다 — 서버가 클럽 기수 출석부에만 답을 붙인다 (specs/club-cohort) */
+  club?: boolean;
   onSave: (values: ApplicationFormValues) => Promise<void>;
 }) {
   const {
@@ -70,7 +85,13 @@ export function ApplicationFormEditor({
   const [dragId, setDragId] = useState<string | null>(null);
   const [focusOption, setFocusOption] = useState<{ id: string; index: number } | null>(null);
   const cards = useRef<Record<string, HTMLElement | null>>({});
+  const savedQuestions = useRef(initialValues.questions);
   const disabled = readOnly || saving;
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+    return () => onDirtyChange?.(false);
+  }, [isDirty, onDirtyChange]);
 
   useEffect(() => {
     if (!selectedId || saving) return;
@@ -87,6 +108,9 @@ export function ApplicationFormEditor({
     setValue(`questions.${index}`, { ...question, ...patch }, { shouldDirty: true });
   }
 
+  /** 「출석부 표시」는 질문 2개까지 — 다 골랐으면 나머지 질문의 체크박스를 막는다 (서버 규칙과 같다) */
+  const rosterFull = values.questions.filter((question) => question.showInRoster).length >= MAX_ROSTER_QUESTIONS;
+
   function reorder(from: number, to: number) {
     if (disabled || selectedId || to < 0 || to >= fields.length) return;
     move(from, to);
@@ -95,8 +119,10 @@ export function ApplicationFormEditor({
   const submit = handleSubmit(
     async (data) => {
       if (disabled) return;
-      await onSave(data);
-      reset(data);
+      const next = { ...data, questions: reassignIdsOnAnswerShapeChange(savedQuestions.current, data.questions) };
+      await onSave(next);
+      savedQuestions.current = next.questions;
+      reset(next);
     },
     (issues) => {
       const index = values.questions.findIndex((_, i) => issues.questions?.[i]);
@@ -149,7 +175,8 @@ export function ApplicationFormEditor({
           <QuestionFillView q={AVAILABLE_DAYS_QUESTION} disabled />
         </section>
         {!readOnly && (
-          <div className='flex justify-end'>
+          <div className='flex items-center justify-between gap-3'>
+            <p className='type-body-sm text-fg-muted'>변경한 질문은 이후 신청부터 적용됩니다.</p>
             <Button
               type='button'
               size='sm'
@@ -274,11 +301,26 @@ export function ApplicationFormEditor({
                     </p>
                   )}
                   <div className='flex items-center justify-between border-t border-border pt-3'>
-                    <Checkbox
-                      label='필수 응답'
-                      checked={question.required}
-                      onChange={(event) => update(index, { required: event.target.checked })}
-                    />
+                    <div className='flex flex-wrap items-center gap-4'>
+                      <Checkbox
+                        label='필수 응답'
+                        checked={question.required}
+                        onChange={(event) => update(index, { required: event.target.checked })}
+                      />
+                      {club && (
+                        <Checkbox
+                          label='출석부 표시'
+                          checked={Boolean(question.showInRoster)}
+                          disabled={rosterFull && !question.showInRoster}
+                          title={
+                            rosterFull && !question.showInRoster
+                              ? `출석부에는 질문 ${MAX_ROSTER_QUESTIONS}개까지 표시할 수 있습니다`
+                              : undefined
+                          }
+                          onChange={(event) => update(index, { showInRoster: event.target.checked })}
+                        />
+                      )}
+                    </div>
                     <Button
                       type='button'
                       size='sm'
@@ -299,6 +341,9 @@ export function ApplicationFormEditor({
                   {!readOnly && <GripVertical size={15} className='mt-1 shrink-0 text-fg-muted' aria-hidden />}
                   <div className='pointer-events-none min-w-0 flex-1'>
                     <QuestionFillView q={question} disabled />
+                    {club && question.showInRoster && (
+                      <p className='mt-2 type-label-sm text-fg-muted'>출석부에 표시</p>
+                    )}
                   </div>
                   {!readOnly && (
                     <div className='flex shrink-0 flex-col gap-1'>

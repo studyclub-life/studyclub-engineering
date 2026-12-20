@@ -9,6 +9,7 @@ import com.studyclub.domain.participant.StudyParticipantJoined;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -27,6 +28,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.event.TransactionalEventListener;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureTestRestTemplate
@@ -133,6 +136,88 @@ class StudyApplicationSubmissionIntegrationTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(applicationCount()).isEqualTo(1L);
+    }
+
+    @Test
+    @DisplayName("성공 - 신청 당시 질문 사본을 신청 행에 함께 저장한다")
+    void storesQuestionsSnapshot() {
+        var response =
+                rest.postForEntity(
+                        "/api/studies/" + STUDY_ID + "/applications",
+                        authenticatedRequest(LINKED_ACCOUNT_ID, validRequest()),
+                        Void.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(questionsSnapshot())
+                .containsExactly(
+                        Map.of(
+                                "id",
+                                "reason",
+                                "label",
+                                "지원 사유",
+                                "type",
+                                "TEXTAREA",
+                                "required",
+                                true,
+                                "options",
+                                List.of(),
+                                "allowOther",
+                                false,
+                                "showInRoster",
+                                false));
+    }
+
+    @Test
+    @DisplayName("성공 - 신청 폼 조회에서 받은 질문 버전을 그대로 보내면 신청한다")
+    void acceptsCurrentQuestionVersion() {
+        var response =
+                rest.postForEntity(
+                        "/api/studies/" + STUDY_ID + "/applications",
+                        authenticatedRequest(
+                                LINKED_ACCOUNT_ID, withQuestionVersion(currentQuestionVersion())),
+                        Void.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(applicationCount()).isEqualTo(1L);
+    }
+
+    @Test
+    @DisplayName("실패 - 신청서를 쓰는 동안 질문이 바뀌면 409 APPLICATION_FORM_CHANGED 이고 신청을 저장하지 않는다")
+    void rejectsStaleQuestionVersion() {
+        String staleVersion = currentQuestionVersion();
+        relabelReasonQuestion("지원 동기");
+
+        var response =
+                rest.postForEntity(
+                        "/api/studies/" + STUDY_ID + "/applications",
+                        authenticatedRequest(LINKED_ACCOUNT_ID, withQuestionVersion(staleVersion)),
+                        Map.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(response.getBody()).containsEntry("errorCode", "APPLICATION_FORM_CHANGED");
+        assertThat(applicationCount()).isZero();
+    }
+
+    @Test
+    @DisplayName("실패 - 이미 신청한 사람의 재시도는 폼이 바뀌었어도 409 이미 신청이다")
+    void duplicateBeatsStaleQuestionVersion() {
+        String staleVersion = currentQuestionVersion();
+        rest.postForEntity(
+                "/api/studies/" + STUDY_ID + "/applications",
+                authenticatedRequest(LINKED_ACCOUNT_ID, withQuestionVersion(staleVersion)),
+                Void.class);
+        relabelReasonQuestion("지원 동기");
+
+        var response =
+                rest.postForEntity(
+                        "/api/studies/" + STUDY_ID + "/applications",
+                        authenticatedRequest(LINKED_ACCOUNT_ID, withQuestionVersion(staleVersion)),
+                        Map.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(response.getBody())
+                .containsEntry("errorCode", "CONFLICT")
+                .containsEntry("errorMessage", "이미 신청한 스터디입니다.");
     }
 
     @Test
@@ -277,6 +362,34 @@ class StudyApplicationSubmissionIntegrationTest {
                                 Long.class,
                                 GROUP_ID))
                 .isEqualTo(2L);
+    }
+
+    @Test
+    @DisplayName("성공 - 킥오프 반에는 신청자를 넣지 않는다 — 일반 반이 없으면 기본반을 만들어 넣는다")
+    void skipsKickoffGroupWhenJoining() {
+        // 킥오프 반이 ID 가 가장 작은 반이 되게 한다
+        jdbcTemplate.update("UPDATE STUDY_GROUP SET GROUP_TYPE = 'KICKOFF' WHERE ID = ?", GROUP_ID);
+
+        var response =
+                rest.postForEntity(
+                        "/api/studies/" + STUDY_ID + "/applications",
+                        authenticatedRequest(LINKED_ACCOUNT_ID, validRequest()),
+                        Void.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        Long joinedGroupId =
+                jdbcTemplate.queryForObject(
+                        "SELECT STUDY_GROUP_ID FROM STUDY_PARTICIPANT WHERE STUDY_ID = ? AND ACCOUNT_ID = ?",
+                        Long.class,
+                        STUDY_ID,
+                        LINKED_ACCOUNT_ID);
+        assertThat(joinedGroupId).isNotEqualTo(GROUP_ID);
+        assertThat(
+                        jdbcTemplate.queryForObject(
+                                "SELECT GROUP_TYPE FROM STUDY_GROUP WHERE ID = ?",
+                                String.class,
+                                joinedGroupId))
+                .isEqualTo("REGULAR");
     }
 
     @Test
@@ -473,36 +586,6 @@ class StudyApplicationSubmissionIntegrationTest {
     }
 
     @Test
-    @DisplayName("성공 - 일시중지 명부는 모집 정원 인원에 포함하지 않는다")
-    void excludesPausedParticipantFromCapacity() {
-        Timestamp now = Timestamp.from(Instant.now());
-        jdbcTemplate.update(
-                "UPDATE STUDY_RECRUITMENT SET RECRUITMENT_CAPACITY = 1 WHERE ID = ?",
-                RECRUITMENT_ID);
-        jdbcTemplate.update(
-                "INSERT INTO STUDY_PARTICIPANT (ACCOUNT_ID, STUDY_GROUP_ID, STUDY_ID, STATUS,"
-                        + " PARTICIPANT_ROLE, JOINED_AT, CREATED_AT, UPDATED_AT)"
-                        + " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                UNLINKED_ACCOUNT_ID,
-                GROUP_ID,
-                STUDY_ID,
-                "PAUSED",
-                "MEMBER",
-                now,
-                now,
-                now);
-
-        var response =
-                rest.postForEntity(
-                        "/api/studies/" + STUDY_ID + "/applications",
-                        authenticatedRequest(LINKED_ACCOUNT_ID, validRequest()),
-                        Void.class);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(applicationCount()).isEqualTo(1L);
-    }
-
-    @Test
     @DisplayName("실패 - 모집 기한이 지나면 409이고 신청 행을 만들지 않는다")
     void rejectsClosedRecruitment() {
         jdbcTemplate.update(
@@ -538,6 +621,35 @@ class StudyApplicationSubmissionIntegrationTest {
     }
 
     @Test
+    @DisplayName("실패 - 끝난 스터디(END_AT 경과)는 모집이 열려 있어도 409 이고, 신청서 없는 완료 행을 되살리지 않는다")
+    void rejectsEndedStudy() {
+        jdbcTemplate.update(
+                "UPDATE STUDY_RECRUITMENT SET RECRUIT_DEADLINE_AT = NULL WHERE ID = ?",
+                RECRUITMENT_ID);
+        jdbcTemplate.update(
+                "UPDATE STUDY SET END_AT = ? WHERE ID = ?",
+                Timestamp.from(Instant.now().minusSeconds(60)),
+                STUDY_ID);
+        insertParticipant(LINKED_ACCOUNT_ID, "COMPLETED", "LEADER");
+
+        var response =
+                rest.postForEntity(
+                        "/api/studies/" + STUDY_ID + "/applications",
+                        authenticatedRequest(LINKED_ACCOUNT_ID, validRequest()),
+                        Map.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(response.getBody()).containsEntry("errorMessage", "모집이 마감되었습니다.");
+        assertThat(applicationCount()).isZero();
+        assertThat(
+                        jdbcTemplate.queryForList(
+                                "SELECT STATUS FROM STUDY_PARTICIPANT WHERE STUDY_ID = ?",
+                                String.class,
+                                STUDY_ID))
+                .containsExactly("COMPLETED");
+    }
+
+    @Test
     @DisplayName("실패 - 모든 비공개 상태는 404로 응답하고 신청을 저장하지 않는다")
     void rejectsNonOpenStudies() {
         for (String status : List.of("DRAFT", "ONGOING", "ENDED", "CLOSED")) {
@@ -553,30 +665,23 @@ class StudyApplicationSubmissionIntegrationTest {
     }
 
     @Test
-    @DisplayName("실패 - ACTIVE와 PAUSED 명부 참여자는 마감 후에도 참여 중으로 응답한다")
+    @DisplayName("실패 - ACTIVE 명부 참여자는 마감 후에도 참여 중으로 응답한다")
     void rejectsExistingRosterBeforeDeadlineCheck() {
         jdbcTemplate.update(
                 "UPDATE STUDY_RECRUITMENT SET RECRUIT_DEADLINE_AT = ? WHERE ID = ?",
                 Timestamp.from(Instant.now().minusSeconds(60)),
                 RECRUITMENT_ID);
-        for (String status : List.of("ACTIVE", "PAUSED")) {
-            jdbcTemplate.update("DELETE FROM STUDY_PARTICIPANT WHERE STUDY_ID = ?", STUDY_ID);
-            insertParticipant(LINKED_ACCOUNT_ID, status, "MEMBER");
-            var response =
-                    rest.postForEntity(
-                            "/api/studies/" + STUDY_ID + "/applications",
-                            authenticatedRequest(LINKED_ACCOUNT_ID, validRequest()),
-                            Map.class);
-            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-            assertThat(response.getBody()).containsEntry("errorMessage", "이미 참여 중인 스터디입니다.");
-            assertThat(applicationCount()).isZero();
-            assertThat(
-                            accountRepository
-                                    .findById(LINKED_ACCOUNT_ID)
-                                    .orElseThrow()
-                                    .getDiscordNickname())
-                    .isNull();
-        }
+        insertParticipant(LINKED_ACCOUNT_ID, "ACTIVE", "MEMBER");
+        var response =
+                rest.postForEntity(
+                        "/api/studies/" + STUDY_ID + "/applications",
+                        authenticatedRequest(LINKED_ACCOUNT_ID, validRequest()),
+                        Map.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(response.getBody()).containsEntry("errorMessage", "이미 참여 중인 스터디입니다.");
+        assertThat(applicationCount()).isZero();
+        assertThat(accountRepository.findById(LINKED_ACCOUNT_ID).orElseThrow().getDiscordNickname())
+                .isNull();
     }
 
     @Test
@@ -715,7 +820,7 @@ class StudyApplicationSubmissionIntegrationTest {
                 "UPDATE STUDY SET APPLICATION_FORM = CAST(? AS JSON) WHERE ID = ?",
                 "{\"questions\":[{\"id\":\"second\",\"type\":\"TEXT\",\"required\":true},{\"id\":\"first\",\"type\":\"TEXT\",\"required\":true}]}",
                 STUDY_ID);
-        Map<String, Object> body = new java.util.HashMap<>(validRequest());
+        Map<String, Object> body = new HashMap<>(validRequest());
         body.put("answers", Map.of("first", "하나", "second", "둘"));
         var response =
                 rest.postForEntity(
@@ -852,6 +957,37 @@ class StudyApplicationSubmissionIntegrationTest {
                 Map.of("reason", " 함께 읽고 싶습니다. "));
     }
 
+    private Map<String, Object> withQuestionVersion(String questionVersion) {
+        Map<String, Object> request = new HashMap<>(validRequest());
+        request.put("questionVersion", questionVersion);
+        return request;
+    }
+
+    private void relabelReasonQuestion(String label) {
+        jdbcTemplate.update(
+                "UPDATE STUDY SET APPLICATION_FORM = CAST(? AS JSON) WHERE ID = ?",
+                "{\"questions\":[{\"id\":\"reason\",\"label\":\""
+                        + label
+                        + "\",\"type\":\"TEXTAREA\",\"required\":true}]}",
+                STUDY_ID);
+    }
+
+    private List<Map<String, Object>> questionsSnapshot() {
+        return new ObjectMapper()
+                .readValue(
+                        jdbcTemplate.queryForObject(
+                                "SELECT QUESTIONS_SNAPSHOT FROM STUDY_APPLICATION WHERE RECRUITMENT_ID = ?",
+                                String.class,
+                                RECRUITMENT_ID),
+                        new TypeReference<>() {});
+    }
+
+    private String currentQuestionVersion() {
+        Map<?, ?> form =
+                rest.getForObject("/api/studies/" + STUDY_ID + "/application-form", Map.class);
+        return (String) form.get("questionVersion");
+    }
+
     private HttpEntity<Map<String, Object>> authenticatedRequest(
             Long accountId, Map<String, Object> body) {
         String email = accountRepository.findById(accountId).orElseThrow().getEmail();
@@ -874,19 +1010,18 @@ class StudyApplicationSubmissionIntegrationTest {
         List<String> errors =
                 List.of(
                         "discordNickname: empty",
-                        "availableDays: empty",
                         "answers: empty",
                         "availableDays: max",
                         "availableDays: enum");
-        for (String missing : List.of("discordNickname", "availableDays", "answers")) {
-            Map<String, Object> body = new java.util.HashMap<>(validRequest());
+        for (String missing : List.of("discordNickname", "answers")) {
+            Map<String, Object> body = new HashMap<>(validRequest());
             body.remove(missing);
             invalidBodies.add(body);
         }
-        Map<String, Object> tooMany = new java.util.HashMap<>(validRequest());
+        Map<String, Object> tooMany = new HashMap<>(validRequest());
         tooMany.put("availableDays", java.util.Collections.nCopies(8, "mon"));
         invalidBodies.add(tooMany);
-        Map<String, Object> nullDay = new java.util.HashMap<>(validRequest());
+        Map<String, Object> nullDay = new HashMap<>(validRequest());
         nullDay.put("availableDays", java.util.Arrays.asList("mon", null));
         invalidBodies.add(nullDay);
         for (int i = 0; i < invalidBodies.size(); i++) {
@@ -907,7 +1042,7 @@ class StudyApplicationSubmissionIntegrationTest {
     @DisplayName("성공 - 일정 없는 폼의 false 동의값은 답변 JSON에 저장하지 않는다")
     void omitsFalseAgreementWithoutSchedule() {
         jdbcTemplate.update("UPDATE STUDY SET SCHEDULE = NULL WHERE ID = ?", STUDY_ID);
-        Map<String, Object> body = new java.util.HashMap<>(validRequest());
+        Map<String, Object> body = new HashMap<>(validRequest());
         body.put("scheduleAgreed", false);
         var response =
                 rest.postForEntity(
@@ -979,7 +1114,7 @@ class StudyApplicationSubmissionIntegrationTest {
                 "UPDATE STUDY SET APPLICATION_FORM = CAST(? AS JSON) WHERE ID = ?",
                 "{\"questions\":[]}",
                 STUDY_ID);
-        Map<String, Object> body = new java.util.HashMap<>(validRequest());
+        Map<String, Object> body = new HashMap<>(validRequest());
         body.put("answers", Map.of());
 
         var response =
@@ -1270,13 +1405,14 @@ class StudyApplicationSubmissionIntegrationTest {
     private void insertGroup(Timestamp now) {
         jdbcTemplate.update(
                 "INSERT INTO STUDY_GROUP (ID, STUDY_ID, NAME, START_AT, TIMEZONE, CAPACITY,"
-                        + " CREATED_AT, UPDATED_AT) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        + " GROUP_TYPE, CREATED_AT, UPDATED_AT) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 GROUP_ID,
                 STUDY_ID,
                 "기본 분반",
                 null,
                 "Asia/Seoul",
                 null,
+                "REGULAR",
                 now,
                 now);
     }

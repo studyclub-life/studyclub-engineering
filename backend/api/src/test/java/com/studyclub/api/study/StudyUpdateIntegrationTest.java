@@ -14,6 +14,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -233,6 +234,54 @@ class StudyUpdateIntegrationTest {
     }
 
     @Test
+    @DisplayName("실패 - 사이트 경로는 종료일을 받지 않는다 (null 도) — 400 INVALID_INPUT, 값은 그대로")
+    void siteRejectsEndAt() {
+        Long studyId = createStudy("사이트 종료일", "소개", "DATA");
+        Instant end = Instant.now().plus(30, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+        jdbcTemplate.update(
+                "UPDATE STUDY SET END_AT = ? WHERE ID = ?", Timestamp.from(end), studyId);
+
+        Map<String, Object> clear = new HashMap<>();
+        clear.put("endAt", null);
+        for (Map<String, Object> body :
+                List.of(
+                        Map.<String, Object>of(
+                                "endAt", end.plus(10, ChronoUnit.DAYS).toString(), "title", "바꿈"),
+                        clear)) {
+            var response = patchForError(studyId, body);
+
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(response.getBody()).containsEntry("errorCode", "INVALID_INPUT");
+            var study = studyRepository.findById(studyId).orElseThrow();
+            assertThat(study.getEndAt()).isEqualTo(end);
+            assertThat(study.getTitle()).isEqualTo("사이트 종료일");
+        }
+    }
+
+    @Test
+    @DisplayName("실패 - 사이트 경로도 시작일을 종료일과 같거나 늦게 옮기면 400 INVALID_INPUT `startAt:`, 값은 그대로")
+    void siteRejectsStartAtNotBeforeEndAt() {
+        Long studyId = createStudy("사이트 시작일", "소개", "DATA");
+        Instant end = Instant.now().plus(30, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+        // 시작일이 비어 있는 옛 기수 — 거절한 뒤에도 비어 있어야 한다
+        jdbcTemplate.update(
+                "UPDATE STUDY SET END_AT = ?, START_AT = NULL WHERE ID = ?",
+                Timestamp.from(end),
+                studyId);
+
+        for (Instant startAt : List.of(end, end.plus(1, ChronoUnit.DAYS))) {
+            var response = patchForError(studyId, Map.of("startAt", startAt.toString()));
+
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(response.getBody()).containsEntry("errorCode", "INVALID_INPUT");
+            assertThat((String) response.getBody().get("errorMessage")).startsWith("startAt:");
+            var study = studyRepository.findById(studyId).orElseThrow();
+            assertThat(study.getStartAt()).isNull();
+            assertThat(study.getEndAt()).isEqualTo(end);
+        }
+    }
+
+    @Test
     @DisplayName("실패 - 네비게이터가 아닌 회원은 403 FORBIDDEN")
     void memberCannotUpdate() {
         Long studyId = createStudy("권한 없음", "소개", "DATA");
@@ -267,7 +316,19 @@ class StudyUpdateIntegrationTest {
 
     private Long createStudy(String title, String oneLineSummary, String category) {
         Map<String, Object> body =
-                Map.of("title", title, "oneLineSummary", oneLineSummary, "category", category);
+                Map.of(
+                        "title",
+                        title,
+                        "recruitDeadline",
+                        java.time.Instant.now().plusSeconds(86_400).toString(),
+                        "oneLineSummary",
+                        oneLineSummary,
+                        "category",
+                        category,
+                        "studyKind",
+                        "CLUB",
+                        "startAt",
+                        "2099-01-01");
         var response =
                 rest.postForEntity("/api/admin/studies", authenticated(ADMIN_ID, body), Void.class);
         String path = response.getHeaders().getLocation().getPath();

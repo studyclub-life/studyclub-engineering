@@ -65,22 +65,13 @@ export function useGroupMeetings(studyId: number, groupId: number | undefined) {
   });
 }
 
-/** 킥오프를 정하거나 옮긴다. `scheduledAt` 은 UTC ISO. */
-export function useSetKickoff(studyId: number, groupId: number) {
-  const refetch = useRefetchMeetings(studyId, groupId);
-  return useMutation({
-    mutationFn: (scheduledAt: string) => scheduleRepository.setKickoff(studyId, groupId, scheduledAt),
-    onSettled: refetch,
-  });
-}
-
 /** 회차 추가 — 일자 · 시각은 반 시간대 벽시계로 받아 UTC 로 펼쳐 보낸다. */
-export function useAddMeetings(studyId: number, groupId: number, tz: string) {
+export function useAddMeetings(studyId: number, groupId: number) {
   const refetch = useRefetchMeetings(studyId, groupId);
   return useMutation({
-    mutationFn: (input: { dates: string[]; time: string; title?: string }) =>
+    mutationFn: (input: { scheduledAts: string[]; title?: string }) =>
       scheduleRepository.createMeetings(studyId, groupId, {
-        scheduledAts: input.dates.map((d) => zonedInstant(d, input.time, tz).toISOString()),
+        scheduledAts: input.scheduledAts,
         title: input.title?.trim() || null,
       }),
     onSettled: refetch,

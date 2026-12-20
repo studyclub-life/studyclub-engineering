@@ -8,25 +8,32 @@ import { type ApplicationQuestionType, type MemberRegion } from '@studyclub/type
 import type { Locale, Study } from '@studyclub/types';
 import { Button, ButtonLink, Checkbox, Modal } from '@studyclub/ui';
 import { categoriesOf } from '@studyclub/utils';
-import { seoulDate } from '@studyclub/utils';
 import { CalendarClock } from 'lucide-react';
 import { useForm, useWatch } from 'react-hook-form';
 import type { z } from 'zod';
 
 import { FormHeaderCard, QuestionFillView, formCardClass } from '@/features/applications/ApplicationFormUi';
 import { DiscordNicknameField } from '@/features/applications/DiscordNicknameField';
+import { keepUnchangedQuestions, sameQuestions } from '@/features/applications/form-changes';
 import { useStudyApplicationForm, useSubmitApplication } from '@/features/applications/queries';
 import { AVAILABLE_DAYS, makeApplySchema, normalizeSingleLine } from '@/features/applications/schema';
 import { addApplication, getApplication } from '@/features/applications/storage';
 import { getUser, setUser } from '@/features/auth/auth';
+import { formatEventInstant } from '@/features/events/format';
 import { DiscordPopupError, linkDiscord, requestDiscordCode, syncDiscordNickname } from '@/features/profile/discord';
 import { getDiscordNickname, getRegion } from '@/features/profile/local-state';
 import { profileKeys } from '@/features/profile/queries';
 import { fetchAccount } from '@/features/profile/repository';
+import { useDisplayTimeZone } from '@/features/profile/use-display-timezone';
 import { track } from '@/lib/analytics';
 import { ApiError } from '@/lib/http';
 import { m, t } from '@/lib/i18n';
 import { getQueryClient } from '@/lib/query-client';
+
+const FORM_CHANGED = {
+  ko: '신청 폼이 변경되었어요. 바뀐 질문을 확인한 뒤 다시 신청해 주세요.',
+  en: 'The application form has changed. Review the updated questions and apply again.',
+};
 
 function StudyFormHeader({
   study,
@@ -39,7 +46,9 @@ function StudyFormHeader({
 }) {
   const cats = categoriesOf(study);
   const schedule = form?.schedule ? form.schedule : t({ ko: '일정 미정', en: 'Schedule TBD' }, locale);
-  const deadline = seoulDate(form?.recruitDeadline);
+  const viewer = useDisplayTimeZone();
+  const deadline =
+    study.deadlineLabel ?? (form?.recruitDeadline ? formatEventInstant(form.recruitDeadline, viewer, locale) : null);
   const deadlineLabel = deadline
     ? t({ ko: `${deadline}까지 모집`, en: `Apply by ${deadline}` }, locale)
     : t({ ko: '모집 기한 미정', en: 'Deadline TBD' }, locale);
@@ -126,7 +135,6 @@ export function ApplyDialog({
   onRequireDiscord?: () => void;
   onWithdrawn?: () => void;
 }) {
-
   const {
     data: formData,
     isLoading,
@@ -166,7 +174,7 @@ export function ApplyDialog({
 
   type FormInput = z.input<typeof applySchema>;
   type FormValues = z.output<typeof applySchema>;
-  const { control, setValue, reset, handleSubmit } = useForm<FormInput, unknown, FormValues>({
+  const { control, setValue, getValues, reset, handleSubmit } = useForm<FormInput, unknown, FormValues>({
     resolver: zodResolver(applySchema),
     defaultValues: { agreed: false, days: [], discordNickname: '', answers: {}, otherSelected: {}, otherTexts: {} },
     shouldFocusError: false,
@@ -187,6 +195,7 @@ export function ApplyDialog({
   const [attention, setAttention] = useState(0);
   const [refreshingNick, setRefreshingNick] = useState(false);
   const [nickError, setNickError] = useState<string | null>(null);
+  const shownQuestions = useRef<ApiStudyApplicationForm['questions'] | null>(null);
 
   const dialogOpenTracked = useRef(false);
 
@@ -296,7 +305,22 @@ export function ApplyDialog({
     setAttention(0);
     setSubmitError(null);
     setDone(false);
+    shownQuestions.current = null;
   }, [open, reset, setValue]);
+
+  // 폼을 다시 읽었더니(409 뒤) 질문이 바뀌었으면 바뀌지 않은 질문의 답만 남긴다
+  useEffect(() => {
+    if (!open || !form) return;
+    const previous = shownQuestions.current;
+    shownQuestions.current = form.questions;
+    if (!previous || sameQuestions(previous, form.questions)) return;
+    const answersBefore = getValues('answers') ?? {};
+    const answersAfter = keepUnchangedQuestions(previous, form.questions, answersBefore);
+    setValue('answers', answersAfter);
+    setValue('otherSelected', keepUnchangedQuestions(previous, form.questions, getValues('otherSelected') ?? {}));
+    setValue('otherTexts', keepUnchangedQuestions(previous, form.questions, getValues('otherTexts') ?? {}));
+    if (Object.keys(answersAfter).length < Object.keys(answersBefore).length) setSubmitError(t(FORM_CHANGED, locale));
+  }, [open, form, getValues, setValue, locale]);
 
   function close(silent = false) {
     if (!done && !silent) {
@@ -402,12 +426,14 @@ export function ApplyDialog({
         availableDays: string[];
         answers: Record<string, string | string[]>;
         scheduleAgreed?: boolean;
+        questionVersion?: string;
       } = {
         discordNickname: normalizedNick,
         availableDays: days,
         answers: finalAnswers,
       };
       if (fixedSchedule) reqBody.scheduleAgreed = agreed;
+      if (form?.questionVersion) reqBody.questionVersion = form.questionVersion;
 
       await submitMutation.mutateAsync(reqBody);
 
@@ -441,6 +467,12 @@ export function ApplyDialog({
         }
 
         if (err.status === 409) {
+          if ((err.body as { errorCode?: string } | undefined)?.errorCode === 'APPLICATION_FORM_CHANGED') {
+            setSubmitError(t(FORM_CHANGED, locale));
+            void refetchForm();
+            return;
+          }
+
           if ((err.body as { errorCode?: string } | undefined)?.errorCode === 'STUDY_WITHDRAWN') {
             close(true);
             onWithdrawn?.();
@@ -520,7 +552,7 @@ export function ApplyDialog({
             </Button>
             {/* 새 창으로 연다 — 보던 스터디 상세를 잃지 않게. 기본 탭(참여중)에는 시작 전 새 스터디가 없어 「전체」로 */}
             <ButtonLink href={`/${locale}/my/joined?status=all`} external onClick={() => close()}>
-              {t({ ko: '내 스터디룸 보러 가기', en: 'Go to My study room' }, locale)}
+              {t({ ko: '내 스터디 보러 가기', en: 'Go to My study room' }, locale)}
             </ButtonLink>
           </>
         ) : (
@@ -540,7 +572,7 @@ export function ApplyDialog({
         <p className='py-4 type-body-sm text-fg'>
           {t(
             {
-              ko: '스터디 신청이 완료되었습니다. 내 스터디룸으로 이동할까요?',
+              ko: '스터디 신청이 완료되었습니다. 내 스터디로 이동할까요?',
               en: 'Your application is in. Go to My study room?',
             },
             locale,
@@ -587,7 +619,6 @@ export function ApplyDialog({
                 <section ref={daysRef} tabIndex={-1} className={`${cardClass('days')} outline-none`}>
                   <p className='type-label-lg text-neutral-800'>
                     {t({ ko: '참여 가능한 요일', en: 'Days you can join' }, locale)}
-                    <span className='ml-0.5 text-error-600'>*</span>
                   </p>
                   <div className='mt-2 flex flex-col gap-2'>
                     {AVAILABLE_DAYS.map((d) => (
@@ -669,6 +700,17 @@ export function ApplyDialog({
                         }
                       }}
                     />
+                    {q.showInRoster && (
+                      <p className='mt-2 type-label-sm text-fg-muted'>
+                        {t(
+                          {
+                            ko: '이 답변은 모든 참여 크루가 출석부에서 볼 수 있어요.',
+                            en: 'Every crew member in this cohort can see this answer on the attendance board.',
+                          },
+                          locale,
+                        )}
+                      </p>
+                    )}
                     <FieldHint field={q.id} />
                   </section>
                 ))}

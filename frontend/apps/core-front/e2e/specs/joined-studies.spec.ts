@@ -4,7 +4,11 @@ import { expect, test } from '@playwright/test';
 const DAY = 24 * 60 * 60 * 1000;
 const at = (offsetDays: number) => new Date(Date.now() + offsetDays * DAY).toISOString();
 
-/** GET /api/me/studies 고정 응답 — 참여중 1건 · 완주 1건. 백엔드 없이 화면을 본다. */
+/**
+ * GET /api/me/studies 고정 응답 — 참여중 1건 · 완주 1건 · 참여 중단 1건.
+ * e2e 서버(next dev)는 MSW 서비스 워커를 켜고, page.route 는 서비스 워커가 받은 요청을 가로채지 못한다.
+ * 그래서 화면은 이 고정 응답이 아니라 @studyclub/mock 시드를 그린다. 단언은 제목이 아니라 배지 · 문구로 쓴다.
+ */
 const MY_STUDIES = {
   items: [
     {
@@ -54,6 +58,22 @@ const MY_STUDIES = {
         attendanceStatus: i === 0 ? 'PRESENT' : 'ABSENT',
         countedInRate: true,
       })),
+    },
+    {
+      studyId: 103,
+      title: 'E2E 참여 중단 스터디',
+      category: 'BACKEND',
+      studyKind: 'STUDY',
+      startAt: at(-60),
+      endAt: at(14),
+      relation: 'WITHDRAWN',
+      participantStatus: 'WITHDRAWN',
+      participantRole: 'MEMBER',
+      captain: false,
+      discordChannelUrl: null,
+      driveUrl: null,
+      attendanceRate: null,
+      meetings: [],
     },
   ],
 };
@@ -106,7 +126,7 @@ test.describe('내 스터디 (crew-joined-studies) — 기본 화면 및 인터�
 
   test('로그인 회원 접속 시 제목, 주간 일정 그리드, 기본 "참여중" 탭이 렌더링된다', async ({ page }) => {
     await page.goto('/ko/my/joined');
-    await expect(page.locator('h1')).toHaveText('내 스터디룸');
+    await expect(page.locator('h1')).toHaveText('내 스터디');
 
     // 주간 일정 영역 확인
     const weekHeading = page.locator('section h2');
@@ -157,6 +177,17 @@ test.describe('내 스터디 (crew-joined-studies) — 기본 화면 및 인터�
 
     // 완주 점수판("완주를 축하합니다!") 노출 확인
     await expect(page.getByText(/완주를 축하합니다!/).first()).toBeVisible();
+    // 참여 종료 탭은 완주 카드를 모두 참여 중단(「중단」 배지) 카드보다 먼저 둔다
+    const endedCards = page.getByRole('listitem').filter({ hasText: /완주|종료/ });
+    const kinds: string[] = [];
+    for (let i = 0; i < (await endedCards.count()); i++) {
+      const card = endedCards.nth(i);
+      if ((await card.getByText('완주를 축하합니다!').count()) > 0) kinds.push('completed');
+      else if ((await card.getByText('종료', { exact: true }).count()) > 0) kinds.push('withdrawn');
+    }
+    expect(kinds).toContain('completed');
+    expect(kinds).toContain('withdrawn');
+    expect(kinds.lastIndexOf('completed')).toBeLessThan(kinds.indexOf('withdrawn'));
 
     // 3. 전체 탭
     await page.getByRole('tab', { name: '전체' }).click();
@@ -173,7 +204,7 @@ test.describe('내 스터디 (crew-joined-studies) — 기본 화면 및 인터�
 
     // /ko/my/joined/:id/schedule 경로로 이동 확인
     await expect(page).toHaveURL(/\/ko\/my\/joined\/\d+\/schedule/);
-    await expect(page.getByRole('main').getByRole('link', { name: '내 스터디룸' })).toBeVisible();
+    await expect(page.getByRole('main').getByRole('link', { name: '내 스터디' })).toBeVisible();
     await expect(page.getByRole('link', { name: '일정' })).toBeVisible();
     await expect(page.getByRole('link', { name: '출석' })).toBeVisible();
     await expect(page.locator('table').first()).toBeVisible();
@@ -184,8 +215,8 @@ test.describe('내 스터디 (crew-joined-studies) — 기본 화면 및 인터�
     await expect(page.getByRole('heading', { level: 2, name: /출석/ })).toBeVisible();
     await expect(page.getByText('출석률')).toBeVisible();
 
-    // 내 스터디룸 링크 클릭 시 내 스터디룸 목록으로 복귀 확인
-    await page.getByRole('main').getByRole('link', { name: '내 스터디룸' }).click();
+    // 내 스터디 링크 클릭 시 내 스터디 목록으로 복귀 확인
+    await page.getByRole('main').getByRole('link', { name: '내 스터디' }).click();
     await expect(page).toHaveURL(/\/ko\/my\/joined/);
   });
 });
@@ -208,7 +239,7 @@ test.describe('내 스터디 상세 — 출석 탭 모바일 반응형', () => {
 test.describe('내 스터디 상세 — 출석 탭 (10-18 기획 변경)', () => {
   test('닉네임 · 디스코드 닉네임 열이 있고, 「적용」 버튼 없이 출석 상태를 고르면 바로 반영된다', async ({ page }) => {
     await loginAsCrew(page);
-    await page.goto('/ko/my/joined/11/schedule/attendance');
+    await page.goto('/ko/my/joined/19/schedule/attendance');
 
     await expect(page.getByText('닉네임', { exact: true })).toBeVisible();
     await expect(page.getByText('디스코드 닉네임', { exact: true })).toBeVisible();
@@ -232,7 +263,7 @@ test.describe('내 스터디 상세 — 출석 탭 (10-18 기획 변경)', () =>
 
   test('참여 중단을 고르면 줄에 되돌리기 버튼이 붙고 작업 바에 「중단 예정 n명」이 보인다', async ({ page }) => {
     await loginAsCrew(page);
-    await page.goto('/ko/my/joined/11/schedule/attendance');
+    await page.goto('/ko/my/joined/19/schedule/attendance');
 
     const crewBox = page.getByRole('checkbox').nth(2);
     const name = ((await crewBox.getAttribute('aria-label')) ?? '').replace(/ 선택$/, '');
@@ -249,7 +280,7 @@ test.describe('내 스터디 상세 — 출석 탭 (10-18 기획 변경)', () =>
 
   test('출석 제목 옆 「?」를 누르면 발표 표시 설명이 열린다', async ({ page }) => {
     await loginAsCrew(page);
-    await page.goto('/ko/my/joined/11/schedule/attendance');
+    await page.goto('/ko/my/joined/19/schedule/attendance');
 
     await page.getByRole('button', { name: '발표 표시 설명' }).click();
     await expect(page.getByRole('dialog', { name: '발표 표시 설명' })).toBeVisible();
@@ -263,5 +294,37 @@ test.describe('내 스터디 상세 — 출석 탭 (10-18 기획 변경)', () =>
 
     await expect(page.getByRole('button', { name: '백오피스 출석부' })).toBeVisible();
     await expect(page.getByRole('button', { name: /백오피스 출석 \(전체 참여자\)/ })).toHaveCount(0);
+  });
+});
+
+test.describe('스터디 일정(클럽 기수) — 날짜 출석 판 (ST-043 · ST-044)', () => {
+  test('크루는 탭이 「출석」 하나이고 판을 보기만 한다 — 내 줄이 맨 위', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-09-16T03:00:00Z'));
+    await loginAsCrew(page);
+    await page.goto('/ko/my/joined/11/schedule');
+
+    await expect(page.getByRole('heading', { level: 2, name: /출석/ })).toBeVisible();
+    await expect(page.getByRole('link', { name: '일정', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('combobox', { name: '바꿀 기록' })).toHaveCount(0);
+    await expect(page.locator('tbody tr').first()).toContainText('나');
+    await expect(page.getByRole('img', { name: /9\/1\(화\)/ }).first()).toBeVisible();
+  });
+
+  test('캡틴은 칸을 눌러 고치면 달 넘기기가 닫히고, 저장하면 반영된다', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-09-16T03:00:00Z'));
+    await loginAsCrew(page);
+    await page.goto('/ko/my/joined/14/schedule');
+
+    const cell = page.getByRole('button', { name: /기록 없음$/ }).first();
+    const label = (await cell.getAttribute('aria-label')) ?? '';
+    await cell.click();
+    await expect(
+      page.getByRole('button', { name: `${label.replace(/기록 없음$/, '출석')} · 저장되지 않음` }),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: '이전 달' })).toBeDisabled();
+
+    await page.getByRole('button', { name: '저장', exact: true }).click();
+    await expect(page.getByText('출석을 저장했습니다.')).toBeVisible();
+    await expect(page.getByRole('button', { name: label.replace(/기록 없음$/, '출석') })).toBeVisible();
   });
 });

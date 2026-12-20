@@ -1,18 +1,22 @@
 'use client';
 
 import Link from 'next/link';
-import { useParams, usePathname, useRouter } from 'next/navigation';
+import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 
 import type { Study } from '@studyclub/types';
 import type { Locale } from '@studyclub/types';
-import { Button, Modal, cx } from '@studyclub/ui';
+import { Button, FilterChip, Modal, cx } from '@studyclub/ui';
 import { ArrowLeft, ExternalLink } from 'lucide-react';
 
+import { useClubRoster } from '@/features/attendance/queries';
 import { getUser } from '@/features/auth/auth';
+import { StudyFeedbackButton } from '@/features/feedback/StudyFeedbackButton';
+import { pendingRetroCount } from '@/features/meeting-retro/model';
+import { useRetroStatus } from '@/features/meeting-retro/queries';
 import { useJoinedStudyMemberships } from '@/features/my-studies/queries';
 import { type NavigatorGroup, type ScheduleRole } from '@/features/schedule/meetings';
-import { useStudyGroupInfo } from '@/features/schedule/queries';
+import { useStudyGroupInfo, useStudyMeetings } from '@/features/schedule/queries';
 import { StudyInfoCard } from '@/features/schedule/StudyInfoCard';
 import { useStudyDetail } from '@/features/studies/queries';
 import { t } from '@/lib/i18n';
@@ -42,6 +46,7 @@ export function StudyManageShell({ children }: { children: ReactNode }) {
   const params = useParams();
   const router = useRouter();
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const locale = ((params?.locale as string) ?? 'ko') as Locale;
   const id = typeof params?.id === 'string' ? params.id : '';
   const base = `/${locale}/my/joined/${id}/schedule`;
@@ -89,45 +94,81 @@ export function StudyManageShell({ children }: { children: ReactNode }) {
   const { data: groupInfo, isPending: groupPending, isError: groupError } = useStudyGroupInfo(Number(id));
   // 캡틴 여부는 내 스터디 명부(GET /api/me/studies 의 `captain`)가 정한다 — 회차 응답의 me 에는 캡틴 표시가 없다
   const { data: myStudies } = useJoinedStudyMemberships();
+  const { data: retroStatus } = useRetroStatus(Number(id), groupInfo?.studyGroup.id);
 
-  if (!ready || isPending || groupPending) {
+  // 일정 · 출석은 같은 스터디의 다른 반도 보기만 한다 (?group=). 회고 · 공지는 늘 내 반이다 — 남의 반에 쓰는 곳이라서
+  const groupScoped = pathname === base || pathname === `${base}/attendance`;
+  const myGroupId = groupInfo?.studyGroup.id;
+  const requestedGroupId = Number(searchParams.get('group'));
+  const otherGroupId =
+    groupScoped && requestedGroupId !== myGroupId && groupInfo?.groups.some((g) => g.id === requestedGroupId)
+      ? requestedGroupId
+      : undefined;
+  const viewingOther = otherGroupId !== undefined;
+  const otherGroupQuery = useStudyMeetings(Number(id), otherGroupId ?? Number.NaN);
+  const viewInfo = viewingOther ? otherGroupQuery.data : groupInfo;
+  // 명부에 없는 캡틴(신청하지 않음)은 participantId 가 null 이다. 신청한 캡틴은 명부의 captain 표시로 안다
+  const captainInRoster = Boolean(myStudies?.items.find((item) => item.studyId === Number(id))?.captain);
+  const captain = groupInfo?.me.participantId === null || captainInRoster;
+  const club = study?.kind === 'club';
+  // 클럽은 네비게이터가 없어 정보 카드에 캡틴 이름을 보인다 — 출석 판과 같은 명부의 담당 캡틴 줄에서 읽는다
+  const clubRoster = useClubRoster(Number(id), club ? groupInfo?.studyGroup.id : undefined, captain);
+
+  function goTo(to: string) {
+    if (anyDirty) setLeaveTo(to);
+    else router.push(to);
+  }
+
+  if (!ready || isPending || groupPending || (viewingOther && otherGroupQuery.isPending)) {
     return <div className='px-6 py-16 text-center type-body-sm text-fg-secondary'>불러오는 중…</div>;
   }
 
-  if (isError || !study || groupError || !groupInfo) {
+  if (isError || !study || groupError || !groupInfo || !viewInfo) {
     return (
       <div className='mx-auto max-w-3xl px-6 py-16 text-center'>
         <p className='font-semibold text-fg'>이 스터디의 일정을 볼 수 없습니다.</p>
         <p className='mt-1.5 type-body-sm text-fg-muted'>참여 중인 스터디만 여기서 일정을 봅니다.</p>
-        <Link
-          href={`/${locale}/my/joined`}
-          className='mt-4 inline-block type-label-lg text-brand underline-offset-4 hover:underline'
-        >
-          내 스터디룸으로
-        </Link>
+        <div className='mt-4 flex items-center justify-center gap-3'>
+          <Link
+            href={`/${locale}/my/joined`}
+            className='inline-block type-label-lg text-brand underline-offset-4 hover:underline'
+          >
+            내 스터디로
+          </Link>
+          <StudyFeedbackButton key={pathname} locale={locale} />
+        </div>
       </div>
     );
   }
 
-  const groupId = groupInfo.studyGroup.id;
+  const groupId = viewInfo.studyGroup.id;
   const group: NavigatorGroup = {
-    id: String(groupInfo.studyGroup.id),
-    name: groupInfo.studyGroup.name,
-    timeZone: groupInfo.studyGroup.timezone,
-    startAt: groupInfo.studyGroup.startTime ?? '',
+    id: String(viewInfo.studyGroup.id),
+    name: viewInfo.studyGroup.name,
+    timeZone: viewInfo.studyGroup.timezone,
+    startAt: viewInfo.studyGroup.startTime ?? '',
   };
-  const canEdit = groupInfo.me.canEdit;
-  // 명부에 없는 캡틴(신청하지 않음)은 participantId 가 null 이다. 신청한 캡틴은 명부의 captain 표시로 안다
-  const captainInRoster = Boolean(myStudies?.items.find((item) => item.studyId === Number(id))?.captain);
-  const captain = groupInfo.me.participantId === null || captainInRoster;
+  const canEdit = viewInfo.me.canEdit;
+  const captainName = club
+    ? (clubRoster.data?.participants.find((p) => p.captain)?.displayName ??
+      (captain ? (getUser()?.nickname ?? null) : null))
+    : undefined;
   const role: ScheduleRole = captain ? 'captain' : canEdit ? 'navigator' : 'crew';
 
-  const tabs = [
-    { href: base, label: '일정' },
-    { href: `${base}/attendance`, label: '출석' },
-    // 공지는 보내는 사람(캡틴·네비게이터)만 쓴다. 반 멤버가 읽는 공지 목록은 없다 (POL-0010)
-    ...(canEdit ? [{ href: `${base}/notice`, label: '공지' }] : []),
-  ];
+  const groupQs = viewingOther ? `?group=${groupId}` : '';
+  // 공지는 보내는 사람(캡틴·네비게이터)만 쓴다. 반 멤버가 읽는 공지 목록은 없다 (POL-0010)
+  const noticeTab = groupInfo.me.canEdit ? [{ href: `${base}/notice`, label: '공지', to: `${base}/notice` }] : [];
+  // 클럽은 「출석 · 공지」 — 첫 탭(주소 그대로)이 날짜 출석 판이다. 일정 · 회고가 없다 (ST-044)
+  const tabs = club
+    ? [{ href: base, label: '출석', to: base }, ...noticeTab]
+    : [
+        { href: base, label: '일정', to: `${base}${groupQs}` },
+        { href: `${base}/attendance`, label: '출석', to: `${base}/attendance${groupQs}` },
+        { href: `${base}/retro`, label: '회고', to: `${base}/retro` },
+        ...noticeTab,
+      ];
+  // 쓸 수 있는데 안 쓴 회고가 있으면 회고 탭 옆 점. 명부에 없는 캡틴은 retroMine 이 null 이라 늘 0 (명부에 있는 캡틴은 크루와 같다)
+  const pendingRetros = pendingRetroCount(retroStatus);
 
   return (
     <Ctx.Provider value={{ study, group, groupId, locale, role, captain, canEdit, setDirty }}>
@@ -136,13 +177,30 @@ export function StudyManageShell({ children }: { children: ReactNode }) {
           href={`/${locale}/my/joined`}
           className='inline-flex items-center gap-1.5 type-label-lg text-fg-secondary hover:text-fg'
         >
-          <ArrowLeft size={15} /> 내 스터디룸
+          <ArrowLeft size={15} /> 내 스터디
         </Link>
-        <header className='mt-3 flex flex-wrap items-start justify-between gap-3'>
-          <h1 className='type-headline-lg'>{t(study.title, locale === 'en' ? 'en' : 'ko')}</h1>
+        <header className='mt-3 flex items-center justify-between gap-3'>
+          <h1 className='min-w-0 break-words type-headline-lg'>{t(study.title, locale)}</h1>
+          <StudyFeedbackButton key={pathname} locale={locale} />
         </header>
+        {groupScoped && !club && groupInfo.groups.length > 1 && (
+          // 백오피스 반 칩(GroupPicker)과 같은 모양 — 내 반이 기본값
+          <nav aria-label='반' className='mt-5 flex flex-wrap justify-end gap-1.5 sm:justify-start'>
+            {groupInfo.groups.map((g) => (
+              <FilterChip
+                key={g.id}
+                selected={g.id === groupId}
+                selectMode='single'
+                onClick={() => g.id !== groupId && goTo(g.id === myGroupId ? pathname : `${pathname}?group=${g.id}`)}
+              >
+                {g.id === myGroupId ? `${g.name} (내 반)` : g.name}
+              </FilterChip>
+            ))}
+          </nav>
+        )}
         <div className='mt-5'>
           <StudyInfoCard
+            key={groupId}
             study={study}
             group={group}
             groupId={groupId}
@@ -150,8 +208,9 @@ export function StudyManageShell({ children }: { children: ReactNode }) {
             onDirty={setRulesDirty}
             discordChannelUrl={groupInfo.study.discordChannelUrl}
             driveUrlOverride={groupInfo.study.driveUrl}
-            navigatorName={groupInfo.studyGroup.navigatorName}
-            initialRules={groupInfo.studyGroup.rules}
+            navigatorName={viewInfo.studyGroup.navigatorName}
+            initialRules={viewInfo.studyGroup.rules}
+            captainName={captainName}
             leadingAction={
               captain ? (
                 <Button
@@ -168,11 +227,12 @@ export function StudyManageShell({ children }: { children: ReactNode }) {
         </div>
         <nav className='mt-6 flex gap-1 border-b border-border'>
           {tabs.map((tb) => {
-            const on = pathname === tb.href;
+            // 회고 작성 페이지(…/retro/write)에서도 회고 탭이 선택된 채로 보인다
+            const on = pathname === tb.href || (tb.label === '회고' && pathname.startsWith(`${tb.href}/`));
             return (
               <Link
                 key={tb.href}
-                href={tb.href}
+                href={tb.to}
                 aria-current={on ? 'page' : undefined}
                 className={cx(
                   '-mb-px border-b-2 px-4 py-2.5 type-label-lg transition-colors',
@@ -180,6 +240,12 @@ export function StudyManageShell({ children }: { children: ReactNode }) {
                 )}
               >
                 {tb.label}
+                {tb.label === '회고' && pendingRetros > 0 && (
+                  <>
+                    <span aria-hidden className='ml-1.5 inline-block size-1.5 -translate-y-2 rounded-full bg-brand' />
+                    <span className='sr-only'>, 쓸 수 있는 회고 {pendingRetros}개</span>
+                  </>
+                )}
               </Link>
             );
           })}

@@ -336,6 +336,31 @@ class ClubEventTest {
     }
 
     @Test
+    @DisplayName("canManageRegistrations — 시작 뒤 · 신청 마감 뒤라도 종료 전이면 true, 종료 시각 정각부터 · 취소면 false")
+    void canManageRegistrations() {
+        ClubEvent event = draft().publish();
+
+        assertThat(event.canManageRegistrations(BEFORE_DEADLINE)).isTrue();
+        assertThat(event.canManageRegistrations(DEADLINE.plusSeconds(1))).isTrue();
+        assertThat(event.canManageRegistrations(START.plusSeconds(1))).isTrue();
+        assertThat(event.canManageRegistrations(END.minusSeconds(1))).isTrue();
+        assertThat(event.canManageRegistrations(END)).isFalse();
+        assertThat(withStatus(event, EventStatus.CLOSED).canManageRegistrations(START)).isTrue();
+        assertThat(withStatus(event, EventStatus.CANCELLED).canManageRegistrations(BEFORE_DEADLINE))
+                .isFalse();
+    }
+
+    @Test
+    @DisplayName("canManageRegistrations — 종료 시각이 없으면 행사 시간대의 시작일 다음 날 00:00 부터 false")
+    void canManageRegistrationsWithoutEnd() {
+        ClubEvent event = draft().endsAt(null).publish();
+        Instant midnight = Instant.parse("2026-12-05T15:00:00Z");
+
+        assertThat(event.canManageRegistrations(midnight.minusSeconds(1))).isTrue();
+        assertThat(event.canManageRegistrations(midnight)).isFalse();
+    }
+
+    @Test
     @DisplayName("canChangeConfirmation · canSetFutureStart — 시작 시각 정각부터 false, 취소·종료면 false")
     void beforeStartOnly() {
         ClubEvent event = draft().publish();
@@ -451,13 +476,35 @@ class ClubEventTest {
         }
 
         @Test
-        @DisplayName("허용한 네 시간대 밖은 400 timeZone (밴쿠버 포함)")
-        void timeZones() {
-            for (String zone : EventLimits.TIME_ZONES) {
+        @DisplayName("지역 이름이 있는 IANA 는 모두 받는다 (밴쿠버 · 런던 · 도쿄 포함)")
+        void timeZones_anyIana() {
+            for (String zone :
+                    List.of(
+                            "Asia/Seoul",
+                            "America/Vancouver",
+                            "Europe/London",
+                            "Asia/Tokyo",
+                            "Australia/Sydney")) {
                 assertThat(draft().timeZone(zone).build().timeZone()).isEqualTo(zone);
             }
-            assertInvalid(() -> draft().timeZone("America/Vancouver").build(), "timeZone");
-            assertInvalid(() -> draft().timeZone("UTC").build(), "timeZone");
+        }
+
+        @Test
+        @DisplayName("deprecated 링크는 정본 ID 로 저장한다")
+        void timeZones_normalized() {
+            assertThat(draft().timeZone("US/Pacific").build().timeZone())
+                    .isEqualTo("America/Los_Angeles");
+            assertThat(draft().timeZone("Asia/Calcutta").build().timeZone())
+                    .isEqualTo("Asia/Kolkata");
+        }
+
+        @Test
+        @DisplayName("오프셋만 있는 ID · 모르는 ID · 빈 값은 400 timeZone")
+        void timeZones_rejected() {
+            for (String zone :
+                    List.of("+09:00", "UTC+09:00", "GMT+9", "Etc/GMT-9", "Mars/Olympus", "")) {
+                assertInvalid(() -> draft().timeZone(zone).build(), "timeZone");
+            }
         }
 
         @Test

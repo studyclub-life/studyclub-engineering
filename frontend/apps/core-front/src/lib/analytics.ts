@@ -88,7 +88,7 @@ export type AnalyticsEvent =
   // ── Study exploration ────────────────────────────────────────────────────────
   | {
       name: 'Study Filter Tab Changed';
-      props: { tab: 'all' | 'recruiting' | 'ongoing' | 'closed'; result_count: number; category: string };
+      props: { tab: 'all' | 'recruiting' | 'upcoming' | 'ongoing' | 'closed'; result_count: number; category: string };
     }
   | { name: 'Study Category Filtered'; props: { category: string; tab: string; result_count: number } }
   | { name: 'Study Searched'; props: { query_length: number; result_count: number; has_results: boolean } }
@@ -103,6 +103,7 @@ export type AnalyticsEvent =
       name: 'Event Card Clicked';
       props: { event_id: string; event_title_ko: string; source: 'landing' | 'events_list' };
     }
+  | { name: 'Event Apply Form Opened'; props: { event_id: string } }
 
   // ── Study application ────────────────────────────────────────────────────────
   | { name: 'Study Apply CTA Clicked'; props: StudyBaseProps & { has_external_form: boolean } }
@@ -141,6 +142,14 @@ export type AnalyticsEvent =
   | { name: 'Study Presenter Registered'; props: { study_id: string; meeting_id: string; slot: 1 | 2 } }
   | { name: 'Study Presenter Unregistered'; props: { study_id: string; meeting_id: string; slot: 1 | 2 } }
   | { name: 'Study Discord Opened'; props: { study_id: string } }
+  | {
+      name: 'Meeting Retro Submitted';
+      props: { study_id: string; meeting_id: string; is_edit: boolean; has_feeling: boolean };
+    }
+  | {
+      name: 'Meeting Retro Liked';
+      props: { study_id: string; meeting_id: string; section: 'good' | 'improve' | 'feeling' };
+    }
 
   // ── My page ──────────────────────────────────────────────────────────────────
   | { name: 'My Discord Connected'; props: { source: DiscordLinkSource } }

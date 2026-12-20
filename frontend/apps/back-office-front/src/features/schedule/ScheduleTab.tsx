@@ -13,7 +13,6 @@ import {
   useDeleteMeetings,
   useGroupMeetings,
   useSaveRules,
-  useSetKickoff,
   useUpdateGroupTime,
   useUpdateMeetings,
 } from '@/features/schedule/api';
@@ -24,7 +23,6 @@ import { useScheduleGroups, withServerTz } from '@/features/schedule/groups';
 import { GroupTimeDialog } from '@/features/schedule/GroupTimeDialog';
 import { groupTimeLabel, hasTime } from '@/features/schedule/meetings';
 import { ScheduleTable } from '@/features/schedule/ScheduleTable';
-import { zonedInstant } from '@/features/schedule/time';
 import type { ApiStudyDetail } from '@/features/studies/types';
 import { useDisplayTimeZone } from '@/lib/use-display-timezone';
 
@@ -102,11 +100,10 @@ export function ScheduleTab({
   const displayTz = useDisplayTimeZone();
   const tz = group?.time.tz ?? displayTz;
   const writeGroupId = serverGroupId ?? 0;
-  const addMeetings = useAddMeetings(studyId, writeGroupId, tz);
+  const addMeetings = useAddMeetings(studyId, writeGroupId);
   const updateMeetings = useUpdateMeetings(studyId, writeGroupId, tz);
   const deleteMeetings = useDeleteMeetings(studyId, writeGroupId);
   const saveRules = useSaveRules(studyId, writeGroupId);
-  const setKickoff = useSetKickoff(studyId, writeGroupId);
   const updateGroupTime = useUpdateGroupTime(studyId, writeGroupId);
   /** 서버가 막으면(403 · 409 · 400) 그 문구를 그대로 띄운다 — 표는 다시 읽어 서버 값으로 돌아간다. */
   const onError = (fallback: string) => (err: Error) => toast.error(err.message || fallback);
@@ -167,11 +164,6 @@ export function ScheduleTab({
             startAdding={startAdding}
             onStartedAdding={onStartedAdding}
             onAdd={(input) => addMeetings.mutate(input, { onError: onError('회차를 추가하지 못했습니다.') })}
-            onSetKickoff={(input) =>
-              setKickoff.mutate(zonedInstant(input.date, input.time, tz).toISOString(), {
-                onError: onError('킥오프를 정하지 못했습니다.'),
-              })
-            }
             onSave={(patches) =>
               updateMeetings.mutateAsync(patches).then(
                 () => [],

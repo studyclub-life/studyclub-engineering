@@ -1,18 +1,22 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
-import { getUser } from '@core/lib/auth';
+import { NotificationReadReceipt } from '@core/components/NotificationsProvider';
+import { NotificationUnavailable } from '@core/components/NotificationUnavailable';
+import { canViewRegistrations, currentMemberEntry, getUser } from '@core/lib/auth';
+import { googleEventUrl } from '@core/lib/calendar';
 import { PAGE, DETAIL_GRID, DETAIL_ASIDE } from '@core/lib/layout';
 import { getDisplayName } from '@core/lib/me';
 import { scheduleZoneTitle } from '@core/lib/schedule-timezone';
 import { useDisplayTimeZone } from '@core/lib/use-display-timezone';
 import type { EventChannel, EventQuestion, EventRegistration, Locale } from '@studyclub/types';
-import { Badge, Button, Checkbox, HelpPopover, Input, Modal, Radio, Select, Textarea } from '@studyclub/ui';
-import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, Info, MapPin, Video } from 'lucide-react';
+import { Badge, Button, ButtonLink, Checkbox, HelpPopover, Input, Modal, Radio, Select, Textarea } from '@studyclub/ui';
+import { ArrowLeft, CalendarDays, CalendarPlus, CheckCircle2, Clock3, Info, MapPin, Video } from 'lucide-react';
 
-import { useEventWorkspace } from './EventWorkspace';
+import { useEventWorkspace, useMyEventRegistrations } from './EventWorkspace';
 import {
   CHANNEL_LABEL,
   REGISTRATION_LABEL,
@@ -23,7 +27,6 @@ import {
   eventStatus,
   isEventPublic,
   formatDate,
-  latestRegistrationsByEvent,
   occupiesSeat,
   safeWebUrl,
   seatInfo,
@@ -32,6 +35,10 @@ import { SPECS } from '@/app/(proto)/proto/core/[locale]/events/_application/spe
 import { ScreenSpecRegistrar } from '@/proto/annotate';
 
 export function EventGuestDetail({ id, locale }: { id: string; locale: Locale }) {
+  const router = useRouter();
+  const registrations = useMyEventRegistrations();
+  const registration = registrations?.get(id);
+  const ready = registrations !== null;
   const { state, now, dispatch } = useEventWorkspace();
   const displayTimeZone = useDisplayTimeZone();
   const [open, setOpen] = useState(false);
@@ -42,19 +49,9 @@ export function EventGuestDetail({ id, locale }: { id: string; locale: Locale })
   const [formQuestions, setFormQuestions] = useState<EventQuestion[]>([]);
   const [questionsUpdated, setQuestionsUpdated] = useState(false);
   const [error, setError] = useState('');
-  const [applicant, setApplicant] = useState(SELF);
   const receiptRef = useRef<HTMLHeadingElement>(null);
   const [focusRequest, setFocusRequest] = useState(0);
   const currentQuestions = state?.events.find((item) => item.id === id)?.questions;
-  useEffect(() => {
-    const user = getUser();
-    if (!user) return;
-    setApplicant({
-      ...SELF,
-      name: getDisplayName() ?? user.nickname ?? SELF.name,
-      email: user.email || '',
-    });
-  }, []);
   useEffect(() => {
     if (!focusRequest) return;
     const timer = setTimeout(() => receiptRef.current?.focus(), 0);
@@ -66,6 +63,30 @@ export function EventGuestDetail({ id, locale }: { id: string; locale: Locale })
     setFormQuestions(currentQuestions);
     setQuestionsUpdated(true);
   }, [currentQuestions, formQuestions, open]);
+  useEffect(() => {
+    if (!state || !ready) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('apply') !== '1') return;
+    const target = state.events.find((item) => item.id === id);
+    const eligible = target && isEventPublic(target) && eventStatus(state, target, now) === '모집 중'
+      && (!registration || registration.status === 'CANCELLED');
+    if (eligible) {
+      const entry = currentMemberEntry(locale);
+      if (entry) {
+        router.replace(entry);
+        return;
+      }
+    }
+    url.searchParams.delete('apply');
+    window.history.replaceState(window.history.state, '', url);
+    if (!eligible) return;
+    setChannel(channels(target).find((mode) => seatInfo(state, target, mode).remaining > 0) ?? channels(target)[0]!);
+    setAnswers({});
+    setFormQuestions(target.questions);
+    setQuestionsUpdated(false);
+    setError('');
+    setOpen(true);
+  }, [id, locale, now, ready, registration, router, state]);
   if (!state)
     return (
       <div className={`${PAGE} py-12`} role='status'>
@@ -74,19 +95,30 @@ export function EventGuestDetail({ id, locale }: { id: string; locale: Locale })
     );
   const event = state.events.find((item) => item.id === id);
   if (!event || !isEventPublic(event))
-    return (
-      <div className={`${PAGE} space-y-4 py-12`}>
-        <p>행사를 찾을 수 없습니다.</p>
-        <Link className='text-brand underline' href={`/proto/core/${locale}/events`}>
-          행사 목록으로
-        </Link>
-      </div>
-    );
-  const registration = latestRegistrationsByEvent(state.registrations, SELF.memberId).get(id);
-  const currentZone = displayTimeZone;
+    return <NotificationUnavailable kind='event' locale={locale} />;
   const status = eventStatus(state, event, now);
-  const canApply = status === '모집 중' && (!registration || registration.status === 'CANCELLED');
+  const confirmed = registration?.status === 'CONFIRMED' && event.status !== 'CANCELLED';
+  const onlineJoinUrl =
+    confirmed && registration.channel === 'ONLINE' && safeWebUrl(event.onlineUrl) ? event.onlineUrl : undefined;
+  let calendarUrl: string | undefined;
+  if (confirmed && status !== '종료') {
+    const detailUrl = window.location.origin + window.location.pathname;
+    const endTimeNote = locale === 'en' ? 'End time to be confirmed.' : '종료 시각은 아직 정해지지 않았어요.';
+    calendarUrl = googleEventUrl({
+      title: event.title,
+      start: new Date(event.startsAt),
+      end: event.endsAt ? new Date(event.endsAt) : undefined,
+      location: registration.channel === 'OFFLINE' ? event.location : onlineJoinUrl,
+    }, event.endsAt ? detailUrl : `${detailUrl}\n\n${endTimeNote}`);
+  }
+  const currentZone = displayTimeZone;
+  const canApply = ready && status === '모집 중' && (!registration || registration.status === 'CANCELLED');
   function startApplication() {
+    const entry = currentMemberEntry(locale, ['apply', '1']);
+    if (entry) {
+      router.push(entry);
+      return;
+    }
     setChannel(channels(event!).find((mode) => seatInfo(state!, event!, mode).remaining > 0) ?? channels(event!)[0]!);
     setAnswers({});
     setFormQuestions(event!.questions);
@@ -98,7 +130,13 @@ export function EventGuestDetail({ id, locale }: { id: string; locale: Locale })
     setAnswers((current) => ({ ...current, [questionId]: value }));
   const submit = () => {
     const user = getUser();
-    const currentApplicant = user ? { ...applicant, name: getDisplayName() ?? user.nickname ?? SELF.name, email: user.email || '' } : applicant;
+    const entry = currentMemberEntry(locale, ['apply', '1']);
+    if (entry) {
+      router.push(entry);
+      return;
+    }
+    if (!user) return;
+    const currentApplicant = { ...SELF, name: getDisplayName() ?? user.nickname ?? SELF.name, email: user.email };
     const failure = dispatch({
       type: 'APPLY', eventId: id, channel, answers, questionVersion: eventQuestionVersion(formQuestions),
       applicant: { ...currentApplicant, timeZone: displayTimeZone },
@@ -111,6 +149,7 @@ export function EventGuestDetail({ id, locale }: { id: string; locale: Locale })
   };
   return (
     <div className={`${PAGE} py-8 sm:py-10`}>
+      <NotificationReadReceipt target={`/events/${id}`} />
       {SPECS.map((spec) => (
         <ScreenSpecRegistrar key={spec.scope} spec={spec} />
       ))}
@@ -232,11 +271,16 @@ export function EventGuestDetail({ id, locale }: { id: string; locale: Locale })
           </section>
           {registration && (
             <section data-anno='event-apply:4' aria-live='polite' className='card p-5 sm:p-6'>
-              <div className='mb-3 flex items-center gap-2 text-brand'>
-                {registration.status === 'CONFIRMED' ? <CheckCircle2 size={19} /> : <Clock3 size={19} />}
-                <h2 ref={receiptRef} tabIndex={-1} className='type-title-sm'>
+              <div className='mb-3 flex flex-wrap items-center justify-between gap-2'>
+                <h2 ref={receiptRef} tabIndex={-1} className='inline-flex items-center gap-2 type-title-sm text-brand'>
+                  {registration.status === 'CONFIRMED' ? <CheckCircle2 size={19} aria-hidden /> : <Clock3 size={19} aria-hidden />}
                   내 신청 내역
                 </h2>
+                {calendarUrl && (
+                  <ButtonLink external variant='secondary' size='sm' leadingIcon={<CalendarPlus />} href={calendarUrl}>
+                    {locale === 'en' ? 'Add to Google Calendar' : '구글 캘린더에 추가'}
+                  </ButtonLink>
+                )}
               </div>
               <Badge
                 tone={
@@ -264,12 +308,12 @@ export function EventGuestDetail({ id, locale }: { id: string; locale: Locale })
                         : '신청이 취소되었어요.'}
                 </p>
               )}
-              {registration.status === 'CONFIRMED' &&
+              {confirmed &&
                 (registration.channel === 'ONLINE' ? (
-                  event.onlineUrl && safeWebUrl(event.onlineUrl) ? (
+                  onlineJoinUrl ? (
                     <a
                       className='mt-4 inline-flex type-label-lg text-brand underline'
-                      href={event.onlineUrl}
+                      href={onlineJoinUrl}
                       target='_blank'
                       rel='noreferrer'
                     >
@@ -451,7 +495,7 @@ export function EventGuestDetail({ id, locale }: { id: string; locale: Locale })
             <Button
               variant='destructive'
               onClick={() => {
-                if (!registration) return;
+                if (!registration || !canViewRegistrations(getUser())) return;
                 const failure = dispatch({ type: 'CANCEL', registrationId: registration.id });
                 setError(failure ?? '');
                 if (!failure) {

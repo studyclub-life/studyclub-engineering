@@ -4,8 +4,6 @@ export const applicationFormResponseSchema = z.object({
   studyId: z.number(),
   title: z.string(),
   description: z.union([z.null(), z.string()]),
-  locked: z.boolean().default(false),
-  lockReason: z.string().nullable().optional(),
   questions: z.array(
     z.object({
       id: z.string(),
@@ -22,6 +20,7 @@ export const applicationFormResponseSchema = z.object({
       placeholder: z.union([z.undefined(), z.null(), z.string()]).optional(),
       options: z.union([z.undefined(), z.null(), z.array(z.string())]).optional(),
       allowOther: z.union([z.undefined(), z.null(), z.boolean()]).optional(),
+      showInRoster: z.union([z.undefined(), z.null(), z.boolean()]).optional(),
     }),
   ),
 });

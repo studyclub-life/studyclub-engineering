@@ -5,6 +5,9 @@ server:
     # 브라우저가 400 응답 대신 네트워크 오류를 본다. multipart max-request-size 와 같은 값.
     max-swallow-size: 6MB
 
+app:
+  back-office-base-url: ${BACK_OFFICE_BASE_URL}
+
 spring:
   config:
     import: classpath:notification.yml
@@ -213,6 +216,18 @@ management:
         http.server.requests: true
       slo:
         http.server.requests: 100ms,500ms,1s,2s
+
+# 행사 종료 때 남은 확인 대기 신청을 참가 불가로 바꾸는 주기 (specs/event-participant 「행사 종료 시 확인 대기 자동 전환」).
+event:
+  end-settlement:
+    enabled: ${EVENT_END_SETTLEMENT_ENABLED:true}
+    fixed-delay-ms: ${EVENT_END_SETTLEMENT_FIXED_DELAY_MS:60000}
+
+# 종료일이 지난 스터디를 ENDED 로 저장하고 명부를 완료(COMPLETED)로 바꾸는 주기 (specs/study-participant 「완료」).
+study:
+  participant-completion:
+    enabled: ${STUDY_PARTICIPANT_COMPLETION_ENABLED:true}
+    fixed-delay-ms: ${STUDY_PARTICIPANT_COMPLETION_FIXED_DELAY_MS:60000}
 
 # 정리 작업은 전용 실행기에서 실행 완료 후 하루 간격. 알림의 30초 폴링은 별도다.
 cleanup:

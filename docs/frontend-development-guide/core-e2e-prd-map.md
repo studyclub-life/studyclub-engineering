@@ -20,6 +20,12 @@
 
 2026-11-18 갱신: 내 문의(ST-035) **7개 상태 · 11장**을 더했다. 행사 2개 상태는 기능 플래그로 뺐다(`excluded`). 기준 이미지를 다시 찍었다 — 10-31 이후 다른 변경(헤더 순서 · 시간대 표기 · ui 부품 전환)이 함께 반영돼 있다. 스크린샷 전에 Next 개발 도구 말풍선을 숨긴다.
 
+2026-11-27 갱신: 스터디 일정 회고(ST-039 · ST-040) **5개 상태 · 8장**을 더했다. 개발 MSW 회고 목을 고정 시각으로 찍는다 — 크루 18번 · 네비게이터 11번 · 담당 캡틴 1번 스터디. 작성 페이지는 회고 탭의 「회고 작성」을 눌러 들어간다(목의 회차 번호가 고정값이 아니다). 검증 오류로 스크롤된 뒤 전체 페이지를 찍을 때 헤더가 중간에 합성되지 않도록 러너가 맨 위로 되돌린다(백오피스 러너와 같다).
+
+2026-11-28 갱신: 캡틴도 반 명부에 있으면 회고를 쓴다. `my-joined-retro--captain`(명부에 있는 캡틴 · 스터디 1)을 다시 찍고, 명부에 없는 캡틴(스터디 20 — 목의 `OFF_ROSTER_CAPTAIN_STUDY_IDS`)의 회고 탭 1장을 더했다. 명부에 없는 캡틴이 작성 주소를 열면 회고 탭으로 돌려보내 따로 찍지 않는다. 스터디 1 캡틴의 일정 · 출석 · 공지 5장도 다시 찍었다(「회고」 탭 옆 점 — 10-31 기준 이미지 이후의 탭 · 문구 · 출석률 표시 변화가 함께 반영됐다. 출석률 「-」는 출석 목이 참여자 출석률을 주지 않아서다).
+
+2026-12-05 갱신: 클럽 기수 날짜 출석 판(ST-043 · ST-044) **4개 상태 · 7장**을 더했다. 카탈로그 상태마다 고정 시각을 바꿀 수 있게 `recipe.now` 를 두고, 클럽 상태는 `2026-09-16` 으로 찍는다(진행 중인 9월 기수의 「16일째」). 개발 MSW 목의 11번(얼리버드 9월) · 14번(WeeklyX 9월)이 클럽 기수라 네비게이터 예시를 **11번 → 19번**(시스템 디자인 인터뷰, 11/18 시작이라 `now` 2026-11-26)으로, 참여 중단 예시를 **19번 → 26번**으로 옮겼다 — `my-joined-schedule--navigator` · `my-joined-attendance--navigator` · `my-joined-retro--navigator` 와 클럽 카드가 들어간 `my-joined--default` · `my-joined--ended` 를 다시 찍었다. 그 밖의 일정 · 출석 탭 상태(`my-joined-schedule--crew` 등)는 이 변경 전부터 기준 이미지와 어긋나 있어 이번에 다시 찍지 않았다.
+
 스크린샷 파일명은 `{pageId}--{state}--{viewport}.png`다. 신청 화면의 옛 `study-apply--*` 이름도 `study-detail--*`로 통일했다.
 
 | 실행 상태 | PRD 시나리오 (부분 연결) | 스크린샷 |
@@ -34,6 +40,10 @@
 | `study-detail--application-form` | CORE-ST-008-V03, CORE-ST-008-S01 | [desktop](../../frontend/apps/core-front/e2e/screen-catalog/specs/__screenshots__/study-detail--application-form--desktop.png), [mobile](../../frontend/apps/core-front/e2e/screen-catalog/specs/__screenshots__/study-detail--application-form--mobile.png) |
 | `study-detail--discord-gate` | CORE-ST-008-V08, CORE-ST-008-S03 | [desktop](../../frontend/apps/core-front/e2e/screen-catalog/specs/__screenshots__/study-detail--discord-gate--desktop.png), [mobile](../../frontend/apps/core-front/e2e/screen-catalog/specs/__screenshots__/study-detail--discord-gate--mobile.png) |
 | `my-joined--default` | CORE-ST-009-V01, CORE-ST-009-S01, CORE-ST-009-S02, CORE-ST-009-S03 | [desktop](../../frontend/apps/core-front/e2e/screen-catalog/specs/__screenshots__/my-joined--default--desktop.png), [mobile](../../frontend/apps/core-front/e2e/screen-catalog/specs/__screenshots__/my-joined--default--mobile.png) |
+| `my-joined--club` | CORE-ST-044-S09 | [desktop](../../frontend/apps/core-front/e2e/screen-catalog/specs/__screenshots__/my-joined--club--desktop.png), [mobile](../../frontend/apps/core-front/e2e/screen-catalog/specs/__screenshots__/my-joined--club--mobile.png) |
+| `my-joined-club--crew` | CORE-ST-044-V01, CORE-ST-044-S01, CORE-ST-044-S02, CORE-ST-044-S04, CORE-ST-044-S05, CORE-ST-044-S07 | [desktop](../../frontend/apps/core-front/e2e/screen-catalog/specs/__screenshots__/my-joined-club--crew--desktop.png), [mobile](../../frontend/apps/core-front/e2e/screen-catalog/specs/__screenshots__/my-joined-club--crew--mobile.png) |
+| `my-joined-club--board-help` | CORE-ST-044-V02, CORE-ST-044-S05 | [desktop](../../frontend/apps/core-front/e2e/screen-catalog/specs/__screenshots__/my-joined-club--board-help--desktop.png) |
+| `my-joined-club--captain` | CORE-ST-044-S06, CORE-ST-043-S08 | [desktop](../../frontend/apps/core-front/e2e/screen-catalog/specs/__screenshots__/my-joined-club--captain--desktop.png), [mobile](../../frontend/apps/core-front/e2e/screen-catalog/specs/__screenshots__/my-joined-club--captain--mobile.png) |
 | `my-joined--ended` | CORE-ST-009-S05 | [desktop](../../frontend/apps/core-front/e2e/screen-catalog/specs/__screenshots__/my-joined--ended--desktop.png) |
 | `my-joined-attendance--crew` | CORE-ST-010-V01, CORE-ST-010-S01, CORE-ST-010-S02, CORE-ST-010-S05, CORE-ST-017-V07, CORE-ST-018-V10, CORE-ST-018-S10 | [desktop](../../frontend/apps/core-front/e2e/screen-catalog/specs/__screenshots__/my-joined-attendance--crew--desktop.png), [mobile](../../frontend/apps/core-front/e2e/screen-catalog/specs/__screenshots__/my-joined-attendance--crew--mobile.png) |
 | `my-joined-schedule--crew` | CORE-ST-015-V02, CORE-ST-011-V01, CORE-ST-011-S01 | [desktop](../../frontend/apps/core-front/e2e/screen-catalog/specs/__screenshots__/my-joined-schedule--crew--desktop.png), [mobile](../../frontend/apps/core-front/e2e/screen-catalog/specs/__screenshots__/my-joined-schedule--crew--mobile.png) |
@@ -58,6 +68,12 @@
 | `my-feedback-detail--received` | CORE-ST-035-S07 | [desktop](../../frontend/apps/core-front/e2e/screen-catalog/specs/__screenshots__/my-feedback-detail--received--desktop.png), [mobile](../../frontend/apps/core-front/e2e/screen-catalog/specs/__screenshots__/my-feedback-detail--received--mobile.png) |
 | `my-feedback-detail--answered` | CORE-ST-035-S07 | [desktop](../../frontend/apps/core-front/e2e/screen-catalog/specs/__screenshots__/my-feedback-detail--answered--desktop.png), [mobile](../../frontend/apps/core-front/e2e/screen-catalog/specs/__screenshots__/my-feedback-detail--answered--mobile.png) |
 | `my-feedback-detail--not-found` | CORE-ST-035-V07, CORE-ST-035-S08 | [desktop](../../frontend/apps/core-front/e2e/screen-catalog/specs/__screenshots__/my-feedback-detail--not-found--desktop.png) |
+| `my-joined-retro--crew` | CORE-ST-039-V01, CORE-ST-039-S01, CORE-ST-039-S07, CORE-ST-039-S08, CORE-ST-039-S13 | [desktop](../../frontend/apps/core-front/e2e/screen-catalog/specs/__screenshots__/my-joined-retro--crew--desktop.png), [mobile](../../frontend/apps/core-front/e2e/screen-catalog/specs/__screenshots__/my-joined-retro--crew--mobile.png) |
+| `my-joined-retro--navigator` | CORE-ST-040-V01, CORE-ST-040-S01, CORE-ST-040-S02, CORE-ST-040-S03 | [desktop](../../frontend/apps/core-front/e2e/screen-catalog/specs/__screenshots__/my-joined-retro--navigator--desktop.png), [mobile](../../frontend/apps/core-front/e2e/screen-catalog/specs/__screenshots__/my-joined-retro--navigator--mobile.png) |
+| `my-joined-retro--captain` | CORE-ST-040-S04 | [desktop](../../frontend/apps/core-front/e2e/screen-catalog/specs/__screenshots__/my-joined-retro--captain--desktop.png) |
+| `my-joined-retro--captain-off-roster` | CORE-ST-040-S04 | [desktop](../../frontend/apps/core-front/e2e/screen-catalog/specs/__screenshots__/my-joined-retro--captain-off-roster--desktop.png) |
+| `my-joined-retro-write--crew` | CORE-ST-039-S03 | [desktop](../../frontend/apps/core-front/e2e/screen-catalog/specs/__screenshots__/my-joined-retro-write--crew--desktop.png), [mobile](../../frontend/apps/core-front/e2e/screen-catalog/specs/__screenshots__/my-joined-retro-write--crew--mobile.png) |
+| `my-joined-retro-write--invalid` | CORE-ST-039-V04, CORE-ST-039-S04 | [desktop](../../frontend/apps/core-front/e2e/screen-catalog/specs/__screenshots__/my-joined-retro-write--invalid--desktop.png) |
 
 ## PRD별 완료 기준과 상태
 
@@ -274,7 +290,7 @@ V07 「연동 확인중」의 PRD 원문은 「스피너」지만 현재 `신청
 | 6 | 취소 시 닉네임·시간대 수정값을 모두 폐기 | `CORE-ST-012-S06` | 미연결 |
 | 7 | 미연결 시 연결하기, 연결 후 계정 이름 및 연결 해제 표시 | `CORE-ST-012-S07` | 미연결 |
 | 8 | 참여 중 스터디가 하나 이상이면 해제 차단 및 연결 유지 | `CORE-ST-012-S08` | 미연결 |
-| 9 | 모든 스터디 참여 중단 후 재시도 안내와 내 스터디룸 이동 | `CORE-ST-012-S09` | 미연결 |
+| 9 | 모든 스터디 참여 중단 후 재시도 안내와 내 스터디 이동 | `CORE-ST-012-S09` | 미연결 |
 | 10 | 연결 실패·인증 취소 시 미연결 유지 및 재시도 | `CORE-ST-012-S10` | 미연결 |
 | 11 | 이메일 수정 불가 | `CORE-ST-012-S11` | `my--default` |
 | 12 | 회원 탈퇴 지면으로 이동 | `CORE-ST-012-S12` | 미연결 |
@@ -379,7 +395,7 @@ V07 「연동 확인중」의 PRD 원문은 「스피너」지만 현재 `신청
 | 1 | 캡틴·네비게이터에게만 「공지」 탭이 보인다 (반 네비게이터 · 그 스터디의 담당 캡틴) | `CORE-ST-016-S01` | `my-joined-notice--captain` |
 | 2 | 제목(60자)·본문(1,500자)을 쓰고 글자 수가 보이며, 넘치면 말없이 자르지 않고 보내기를 막는다 | `CORE-ST-016-S02` | `my-joined-notice--captain` |
 | 3 | 메일·디스코드 중 하나 이상을 고르고, 디스코드를 못 쓰는 이유는 보내기 전에 보인다 | `CORE-ST-016-S03` | 미연결 |
-| 4 | 받는 사람은 이 반의 참여 중·쉬는 중 멤버이고, 상태로 거른 목록에서 고르고 전체 선택할 수 있다. 거르기는 이미 고른 사람을 지우지 않는다 | `CORE-ST-016-S04` | `my-joined-notice--captain` |
+| 4 | 받는 사람은 이 반의 참여 중 멤버이고, 목록에서 고르거나 전체 선택할 수 있다 | `CORE-ST-016-S04` | `my-joined-notice--captain` |
 | 5 | 보내기 전에 받는 사람 수·채널을 적은 확인 창으로 한 번 더 묻는다 | `CORE-ST-016-S05` | 미연결 |
 | 6 | 같은 반에서 1분 안 재발송과 하루 30회를 넘는 발송은 막고, 사유와 다시 보낼 수 있는 시각을 보여 준다 | `CORE-ST-016-S06` | 미연결 |
 | 7 | 보낸 공지 기록에 제목·본문·보낸 사람·시각·받은 사람 수와 채널별 결과(메일 대기·완료·실패, 디스코드 완료·건너뜀·실패)가 보인다 | `CORE-ST-016-S07` | `my-joined-notice--captain` |
@@ -501,6 +517,84 @@ V07 「연동 확인중」의 PRD 원문은 「스피너」지만 현재 `신청
 | 전송 실패 | 팝업 유지, 빨간 알림 / `의견을 보내지 못했습니다. 다시 시도해 주세요.` · `다시 시도` | `CORE-ST-035-V05` | 미연결 |
 | 너무 자주 보냄 | 빨간 알림 / `잠시 후 다시 시도해 주세요.` | `CORE-ST-035-V06` | 미연결 |
 | 상세 없음 | 남의 것 · 없는 번호 / `찾을 수 없는 문의입니다.` | `CORE-ST-035-V07` | `my-feedback-detail--not-found` |
+
+### ST-039 crew-write-meeting-retro
+
+[PRD](../../01-planning/stories/crew-write-meeting-retro/PRD.md) · [시나리오](../../frontend/apps/core-front/screen-catalog/features/prd/crew-write-meeting-retro.feature)
+
+**현재 코드 기준:** 회고 탭 · 작성 페이지(2026-11-27 카탈로그 연결). 개발 MSW 회고 목으로 찍는다 — 실제 저장 · 👍 반영 · 기한 판정은 검증하지 않는다. 백오피스 스터디 상세 회고 탭은 [관리자 대응표](./admin-e2e-prd-map.md)에 있다.
+
+| 완료 기준 | PRD 원문 | 연결 시나리오 | 실행 화면 근거 |
+|---|---|---|---|
+| 1 | 일정 표에는 회고 열이 없다 — 쓸 수 있는데 안 쓴 회고가 있으면 「회고」 탭 옆 점 | `CORE-ST-039-S01` | `my-joined-retro--crew` |
+| 2 | 회고 탭 버튼 — 기한 전 안 씀 「회고 작성」 · 기한 전 씀 「내 회고 수정」 · 기한 뒤 버튼 없음 | `CORE-ST-039-S02` | 미연결 |
+| 3 | 회고 작성 — 좋았던 점 · 개선할 점(필수) · 소감(선택), 문항마다 500자 · 글자 수 | `CORE-ST-039-S03` | `my-joined-retro-write--crew` |
+| 4 | 필수 칸 누락 시 칸별 오류 표시와 제출 차단 | `CORE-ST-039-S04` | `my-joined-retro-write--invalid` |
+| 5 | 제출 뒤 완료 토스트와 회고 탭의 그 회차로 이동 | `CORE-ST-039-S05` | 미연결 |
+| 6 | 기한 안 내 회고 수정 — 쓴 내용 채움, 받은 👍 유지 | `CORE-ST-039-S06` | 미연결 |
+| 7 | 회고 탭 회차 고르기 — 끝난 회차만, 처음엔 가장 최근 회차 | `CORE-ST-039-S07` | `my-joined-retro--crew` |
+| 8 | 문항별 보기 하나 — 문항마다 답을 👍 많은 순으로 | `CORE-ST-039-S08` | `my-joined-retro--crew` |
+| 9 | 마감 시각 확인 — 기한 전 「…까지」 · 기한 뒤 「… 마감」 (내 프로필 시간대 · 약칭). 작성 현황은 네비게이터 · 캡틴만 | `CORE-ST-039-S09` | 미연결 |
+| 10 | 쓰기 전에도 같은 반 회고 열람 — 실명 | `CORE-ST-039-S10` | 미연결 |
+| 11 | 문항마다 👍 누르기 · 취소, 0 도 표시 | `CORE-ST-039-S11` | 미연결 |
+| 12 | 내 답의 👍 는 받은 수만 확인 | `CORE-ST-039-S12` | 미연결 |
+| 13 | 안 쓴 사람 이름은 크루에게 보이지 않음 (작성 권유 문구는 두지 않는다) | `CORE-ST-039-S13` | `my-joined-retro--crew` |
+| 14 | 기한이 지난 회차의 작성 · 수정 차단 안내 | `CORE-ST-039-S14` | 미연결 |
+| 15 | 끝난 미팅이 없을 때 안내 문구 | `CORE-ST-039-S15` | 미연결 |
+
+| 상태 | PRD 화면·카피 | 연결 시나리오 | 실행 화면 근거 |
+|---|---|---|---|
+| 기본 | 회고 탭 — 가장 최근에 끝난 회차 / 「MM.DD HH:mm 약칭까지」 · 「회고 작성」 | `CORE-ST-039-V01` | `my-joined-retro--crew` |
+| 빈 결과 | 끝난 회차가 없음 / 「아직 끝난 미팅이 없어요. 미팅이 끝나면 여기서 회고를 남기고 볼 수 있어요.」 | `CORE-ST-039-V02` | 미연결 |
+| 빈 결과 | 그 회차에 쓴 회고 없음 / 「아직 이 회차에 남긴 회고가 없어요.」 | `CORE-ST-039-V03` | 미연결 |
+| 검증 실패 | 작성 폼 칸 아래 / 「좋았던 점을 적어 주세요.」 · 「개선할 점을 적어 주세요.」 · 「500자까지 쓸 수 있어요.」 | `CORE-ST-039-V04` | `my-joined-retro-write--invalid` |
+| 처리 실패 | 기한이 지난 뒤 제출 / 「작성 기한이 지나 저장하지 못했어요.」 | `CORE-ST-039-V05` | 미연결 |
+| 권한 없음 | 작성 페이지 — 미팅 전 · 기한 뒤 / 「미팅이 끝나면 회고를 쓸 수 있어요.」 · 「작성 기한이 지나 회고를 쓰거나 고칠 수 없어요.」 | `CORE-ST-039-V06` | 미연결 |
+| 완료 | 제출 · 수정 / 「회고를 남겼어요.」 · 「회고를 고쳤어요.」 | `CORE-ST-039-V07` | 미연결 |
+| 처리 중 | 회고 탭 · 작성 페이지를 여는 동안 / 「불러오는 중…」 | `CORE-ST-039-V08` | 미연결 |
+| 조회 실패 | 회고 탭 · 작성 페이지 / 「회고를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.」 · 수정할 내 회고를 못 읽으면 빈 폼을 열지 않고 「내 회고를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.」 | `CORE-ST-039-V09` | 미연결 |
+| 처리 실패 | 그 밖의 저장 실패 · 👍 실패 / 「회고를 저장하지 못했어요. 다시 시도해 주세요.」 · 「공감을 반영하지 못했어요. 다시 시도해 주세요.」(👍 는 누르는 즉시 그리고, 실패하면 그 칸만 되돌린다) | `CORE-ST-039-V10` | 미연결 |
+
+### ST-040 navigator-view-meeting-retros
+
+[PRD](../../01-planning/stories/navigator-view-meeting-retros/PRD.md) · [시나리오](../../frontend/apps/core-front/screen-catalog/features/prd/navigator-view-meeting-retros.feature)
+
+**현재 코드 기준:** 네비게이터 · 담당 캡틴의 회고 탭(2026-11-27 카탈로그 연결). 2026-11-28 — 명부에 있는 캡틴(스터디 1, 회고 작성 가능)과 명부에 없는 캡틴(스터디 20, 작성 버튼 없음)으로 나눠 찍는다. 명부에 없는 캡틴이 작성 주소를 열면 회고 탭으로 돌려보낸다.
+
+| 완료 기준 | PRD 원문 | 연결 시나리오 | 실행 화면 근거 |
+|---|---|---|---|
+| 1 | 회고 탭 작성 현황 — 참여자마다 작성 · 미작성 구분, 머리에 「작성 현황 m/n」 (크루에게는 보이지 않는다) | `CORE-ST-040-S01` | `my-joined-retro--navigator` |
+| 2 | 문항별 보기의 👍 많은 순 정렬 (크루와 같다) | `CORE-ST-040-S02` | `my-joined-retro--navigator` |
+| 3 | 네비게이터 본인의 회고 작성 · 수정 (크루와 같은 규칙) | `CORE-ST-040-S03` | `my-joined-retro--navigator` |
+| 4 | 반 명부에 없는 캡틴에게는 작성 버튼이 없다 — 명부에 있는 캡틴은 참여자와 같이 쓴다 | `CORE-ST-040-S04` | `my-joined-retro--captain`, `my-joined-retro--captain-off-roster` |
+
+| 상태 | PRD 화면·카피 | 연결 시나리오 | 실행 화면 근거 |
+|---|---|---|---|
+| 기본 | 회고 탭 작성 현황 / 「작성 현황 m/n」 · 참여자마다 「작성」 · 「미작성」 | `CORE-ST-040-V01` | `my-joined-retro--navigator` |
+| 권한 없음 | 명부에 없는 캡틴이 작성 주소를 열면 / 안내 없이 그 회차의 회고 탭으로 돌아간다 | `CORE-ST-040-V02` | 미연결 (돌려보내기라 찍을 화면이 없다 — `RetroWriteForm.test.tsx`) |
+
+### ST-044 crew-my-club
+
+[PRD](../../01-planning/stories/crew-my-club/PRD.md) · [시나리오](../../frontend/apps/core-front/screen-catalog/features/prd/crew-my-club.feature)
+
+**현재 코드 기준:** 스터디 일정(클럽) 출석 판 · 내 스터디 클럽 카드(2026-12-05 카탈로그 연결). 개발 MSW 클럽 명부 목(`club-roster.ts`)으로 찍는다. 백엔드의 회차 `date` · `rosterAnswers` 는 구현완료(#588 · #594) — 화면은 `date` 가 없으면 회차 시각의 KST 날짜를 쓰고, 신청 답 열은 답이 있을 때만 「출석부 표시」 질문마다 한 열이다. 열 제목은 그 기수 신청 폼의 질문 제목(폼을 못 읽으면 「신청 답」)이다. 캡틴 편집 판은 ST-043 완료 기준 8 이다.
+
+| 완료 기준 | PRD 원문 | 연결 시나리오 | 실행 화면 근거 |
+|---|---|---|---|
+| 1 | 스터디 일정 첫 탭에 출석 판 — 그 기수 멤버 전원 × 그 달 1일~말일 | `CORE-ST-044-S01` | `my-joined-club--crew` |
+| 2 | 내 줄 맨 위 · 「나」 표시 | `CORE-ST-044-S02` | `my-joined-club--crew` |
+| 3 | 제목 「출석」 옆 좌우 화살표로 내가 참여한 달(기수)만 넘기기 | `CORE-ST-044-S03` | 미연결 (`ClubAttendanceSection.test.tsx`) |
+| 4 | 사람별 출석률 · 출석 일수 · 날마다 출석 수가 캡틴 출석부와 일치 | `CORE-ST-044-S04` | `my-joined-club--crew` |
+| 5 | 크루는 보기 전용 — 입력 주체 · 칸 글자 뜻은 제목 옆 「?」 안내 | `CORE-ST-044-S05` | `my-joined-club--crew`, `my-joined-club--board-help` |
+| 6 | 캡틴은 같은 자리에서 편집 · 모든 달 넘기기 | `CORE-ST-044-S06` | `my-joined-club--captain` |
+| 7 | 정보 카드에 네비게이터 대신 「캡틴 · 이름」 | `CORE-ST-044-S07` | `my-joined-club--crew` |
+| 8 | 그 기수 멤버가 아니면 접근 차단 | `CORE-ST-044-S08` | 미연결 |
+| 9 | 내 스터디 클럽 카드는 날짜로 표시 | `CORE-ST-044-S09` | `my-joined--club`, `my-joined--ended` |
+
+| 상태 | PRD 화면·카피 | 연결 시나리오 | 실행 화면 근거 |
+|---|---|---|---|
+| 기본 | 출석 판 · 「‹ 2026년 9월 ›」 / 「출석 · 전체 N」 | `CORE-ST-044-V01` | `my-joined-club--crew` |
+| 도움말 | 「?」 / 「출석은 캡틴이 디스코드 인증을 보고 입력합니다.」 · 칸 글자 뜻 | `CORE-ST-044-V02` | `my-joined-club--board-help` |
 
 ## 검증 범위와 남은 작업
 

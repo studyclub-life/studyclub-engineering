@@ -1,5 +1,6 @@
 package com.studyclub.api.application;
 
+import com.studyclub.domain.application.ApplicationQuestionSnapshot;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
@@ -45,6 +46,10 @@ public final class AdminApplicationResponses {
                     String discordNickname,
             @Schema(description = "신청자 계정 이메일. 신청자가 탈퇴했으면 null", example = "gildong@example.com")
                     String email,
+            @Schema(
+                            description = "신청자 프로필 시간대(IANA). 설정하지 않았거나 신청자가 탈퇴했으면 null",
+                            example = "Australia/Sydney")
+                    String timeZone,
             @Schema(description = "신청서 제출 시각", example = "2026-09-20T12:00:00Z")
                     Instant submittedAt,
             @Schema(description = "현재 스터디를 제외한 이전 참여 횟수", example = "2")
@@ -58,5 +63,31 @@ public final class AdminApplicationResponses {
                     List<String> availableDays,
             @Schema(description = "일정 참여 확인 여부. 일정이 없는 스터디는 null일 수 있습니다.", example = "true")
                     Boolean scheduleAgreed,
-            @Schema(description = "추가 질문 답변. 값은 문자열 또는 문자열 배열입니다.") Map<String, Object> answers) {}
+            @Schema(description = "추가 질문 답변. 값은 문자열 또는 문자열 배열입니다.") Map<String, Object> answers,
+            @Schema(description = "이 신청이 받은 질문. 신청 당시 사본이며 지금 폼과 다를 수 있습니다.")
+                    List<AppliedQuestionResponse> questions) {}
+
+    @Schema(description = "신청 당시 질문 사본")
+    public record AppliedQuestionResponse(
+            @Schema(description = "질문 ID. answers의 key입니다.", example = "reason") String id,
+            @Schema(description = "신청 당시 질문 제목", example = "지원 사유") String label,
+            @Schema(
+                            description = "질문 타입",
+                            example = "TEXT",
+                            allowableValues = {"TEXT", "TEXTAREA", "RADIO", "CHECKBOX", "SELECT"})
+                    String type,
+            @Schema(description = "신청 당시 필수 여부") boolean required,
+            @Schema(description = "신청 당시 선택지. TEXT/TEXTAREA면 빈 배열입니다.") List<String> options,
+            @Schema(description = "신청 당시 기타 직접 입력 허용 여부") boolean allowOther) {
+
+        static AppliedQuestionResponse from(ApplicationQuestionSnapshot question) {
+            return new AppliedQuestionResponse(
+                    question.id(),
+                    question.label(),
+                    question.type().name(),
+                    question.required(),
+                    question.options(),
+                    question.allowOther());
+        }
+    }
 }

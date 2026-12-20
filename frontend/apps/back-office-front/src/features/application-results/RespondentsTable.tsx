@@ -1,17 +1,23 @@
-import { TableCard } from '@/components/ui';
-import { answerText } from '@/features/application-results/answers';
-import type { ApplicationResultsResponse } from '@/features/application-results/types';
+import { TableCard } from '@studyclub/ui';
 
-export function RespondentsTable({ data }: { data: ApplicationResultsResponse }) {
+import { answerText, daysText, notAskedLabel, resultColumns } from '@/features/application-results/answers';
+import type { ApplicationResultsResponse } from '@/features/application-results/types';
+import { zoneLabel } from '@/features/schedule/time';
+
+export function RespondentsTable({ data, club }: { data: ApplicationResultsResponse; club: boolean }) {
+  const columns = resultColumns(data);
   return (
-    <TableCard>
+    <TableCard stickyFirstColumn>
       <thead>
         <tr>
           <th className='whitespace-nowrap'>디스코드 별명</th>
           <th>이메일</th>
-          {data.questions.map((question) => (
-            <th key={question.id} className='min-w-48 whitespace-normal break-words'>
-              {question.label || '(제목 없음)'}
+          <th className='whitespace-nowrap'>시간대</th>
+          {!club && <th className='whitespace-nowrap'>참여 가능한 요일</th>}
+          {columns.map((column) => (
+            <th key={column.id} className='min-w-48 whitespace-normal break-words'>
+              {column.label || '(제목 없음)'}
+              {column.removed && <span className='ml-1 font-normal text-fg-muted'>(삭제된 질문)</span>}
             </th>
           ))}
         </tr>
@@ -29,11 +35,20 @@ export function RespondentsTable({ data }: { data: ApplicationResultsResponse })
                 {application.email || '-'}
               </span>
             </td>
-            {data.questions.map((question) => (
-              <td key={question.id} className='whitespace-pre-wrap break-words'>
-                <div className='w-64'>{answerText(application.answers[question.id])}</div>
-              </td>
-            ))}
+            <td className='whitespace-nowrap'>
+              {application.timeZone ? zoneLabel(application.timeZone) : <span className='text-fg-muted'>미설정</span>}
+            </td>
+            {!club && <td className='whitespace-nowrap'>{daysText(application.availableDays)}</td>}
+            {columns.map((column) => {
+              const notAsked = notAskedLabel(column, application, data.applications);
+              return (
+                <td key={column.id} className='whitespace-pre-wrap break-words'>
+                  <div className={notAsked ? 'w-64 text-fg-muted' : 'w-64'}>
+                    {notAsked ?? answerText(application.answers[column.id])}
+                  </div>
+                </td>
+              );
+            })}
           </tr>
         ))}
       </tbody>
