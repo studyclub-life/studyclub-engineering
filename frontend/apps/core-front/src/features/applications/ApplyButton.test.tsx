@@ -49,12 +49,15 @@ const form = {
 };
 const RETURN_PATH = '/ko/studies/study-1?apply=1';
 
-function mount({ applied = false } = {}) {
+const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+
+function mount({ applied = false, forms = [form], target = study, client = newClient() } = {}) {
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string, init?: RequestInit) => {
       if (init?.method === 'POST') return Promise.resolve(new Response(null, { status: 401 }));
-      if (url.includes('/application-form')) return Promise.resolve(new Response(JSON.stringify(form)));
+      if (url.includes('/application-form'))
+        return Promise.resolve(new Response(JSON.stringify(forms.length > 1 ? forms.shift() : forms[0])));
       if (url.includes('/applications/me'))
         return Promise.resolve(
           new Response(JSON.stringify({ applied, applicationId: null, submittedAt: null, withdrawn: false })),
@@ -62,10 +65,9 @@ function mount({ applied = false } = {}) {
       return Promise.resolve(new Response('{}', { status: 404 }));
     }),
   );
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <ApplyButton study={study} locale='ko' />
+      <ApplyButton study={target} locale='ko' />
     </QueryClientProvider>,
   );
 }
@@ -93,6 +95,59 @@ describe('신청 버튼 — 제출 중 세션 끊김 뒤 복귀', () => {
     window.history.replaceState(null, '', RETURN_PATH);
     mount();
     expect(await screen.findByRole('textbox', { name: /지원 사유/ })).toHaveValue('함께해요');
+  });
+
+  it('로그인하는 사이 질문이 바뀌면, 화면에 읽어 둔 폼이 있어도 새 폼과 비교해 옛 답을 지운다', async () => {
+    session.user = member;
+    const changed = { ...form, questions: [{ ...form.questions[0]!, label: '지원 동기' }], questionVersion: 'v2' };
+    mount({ forms: [form, changed] });
+    await userEvent.click(screen.getByRole('button', { name: /신청|모집/ }));
+    await userEvent.type(await screen.findByRole('textbox', { name: /지원 사유/ }), '함께해요');
+    await userEvent.click(screen.getByRole('button', { name: '신청' }));
+    await userEvent.click(await screen.findByRole('button', { name: '로그인' }));
+
+    session.user = member;
+    await userEvent.click(screen.getByRole('button', { name: /신청|모집/ }));
+
+    expect(await screen.findByRole('textbox', { name: /지원 동기/ })).toHaveValue('');
+    expect(screen.getByText(/신청 폼이 변경되었어요/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['로그인한 채', member],
+    ['로그인하지 않고', null],
+  ])('%s 마감된 상세를 열면 `?apply=1` 이 없어도 보관한 답을 지운다', async (_, user) => {
+    session.user = user;
+    window.sessionStorage.setItem('sc_apply_draft_7_1', JSON.stringify({ days: [] }));
+    mount({ target: { ...study, canApply: false } as Study });
+
+    await waitFor(() => expect(window.sessionStorage.length).toBe(0));
+  });
+
+  it('모집 중인 상세를 열면 보관한 답을 남긴다', () => {
+    session.user = member;
+    window.sessionStorage.setItem('sc_apply_draft_7_1', JSON.stringify({ days: [] }));
+    mount();
+
+    expect(window.sessionStorage.length).toBe(1);
+  });
+
+  it('로그인하는 사이 신청했으면, 읽어 둔 신청 여부가 있어도 창을 열지 않는다', async () => {
+    session.user = member;
+    const client = newClient();
+    const first = mount({ client });
+    await userEvent.click(screen.getByRole('button', { name: /신청|모집/ }));
+    await userEvent.type(await screen.findByRole('textbox', { name: /지원 사유/ }), '함께해요');
+    await userEvent.click(screen.getByRole('button', { name: '신청' }));
+    await userEvent.click(await screen.findByRole('button', { name: '로그인' }));
+    first.unmount();
+
+    session.user = member;
+    window.history.replaceState(null, '', RETURN_PATH);
+    mount({ client, applied: true });
+
+    expect(await screen.findByRole('button', { name: '신청 완료' })).toBeDisabled();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('돌아왔을 때 이미 신청했으면 창을 열지 않고 보관한 답을 지운다', async () => {

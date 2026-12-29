@@ -16,8 +16,8 @@ import type { z } from 'zod';
 
 import { FormHeaderCard, QuestionFillView, formCardClass } from '@/features/applications/ApplicationFormUi';
 import { DiscordNicknameField } from '@/features/applications/DiscordNicknameField';
-import { saveApplyDraft, takeApplyDraft } from '@/features/applications/draft';
-import { keepUnchangedQuestions, sameQuestions } from '@/features/applications/form-changes';
+import { canStoreApplyDraft, saveApplyDraft, takeApplyDraft } from '@/features/applications/draft';
+import { keepUnchangedQuestions, sameQuestions, type FormQuestion } from '@/features/applications/form-changes';
 import { useStudyApplicationForm, useSubmitApplication } from '@/features/applications/queries';
 import { AVAILABLE_DAYS, makeApplySchema, normalizeSingleLine } from '@/features/applications/schema';
 import { addApplication, getApplication } from '@/features/applications/storage';
@@ -170,6 +170,7 @@ export function ApplyDialog({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const [sessionExpired, setSessionExpired] = useState(false);
+  const [canKeepDraft, setCanKeepDraft] = useState(false);
   const sessionNotice = useRef<HTMLDivElement>(null);
   // 401 뒤에는 로그인 정보가 비어 있을 수 있어, 답을 쓴 회원 번호를 창을 열 때 잡아 둔다
   const ownerId = useRef<number | null>(null);
@@ -184,7 +185,7 @@ export function ApplyDialog({
   // 초기 조회나 새로고침을 기다리는 동안 지원자가 별명을 고쳤으면 그 응답은 버린다.
   const nicknameRevision = useRef(0);
   const [nickError, setNickError] = useState<string | null>(null);
-  const shownQuestions = useRef<ApiStudyApplicationForm['questions'] | null>(null);
+  const shownQuestions = useRef<FormQuestion[] | null>(null);
 
   const dialogOpenTracked = useRef(false);
 
@@ -308,13 +309,15 @@ export function ApplyDialog({
     setSubmitError(null);
     setSessionExpired(false);
     setDone(false);
-    shownQuestions.current = null;
+    shownQuestions.current = restored?.questions ?? null;
+    // 로그인 전에 읽어 둔 폼과 비교하면 그 사이 바뀐 질문을 놓친다
+    if (restored) void refetchForm();
     return () => {
       nicknameRevision.current += 1;
     };
-  }, [open, reset, setValue, study.study_id]);
+  }, [open, reset, setValue, refetchForm, study.study_id]);
 
-  // 폼을 다시 읽었더니(409 뒤) 질문이 바뀌었으면 바뀌지 않은 질문의 답만 남긴다
+  // 폼을 다시 읽었더니(409 뒤 · 답 복원) 질문이 바뀌었으면 바뀌지 않은 질문의 답만 남긴다
   useEffect(() => {
     if (!open || !form) return;
     const previous = shownQuestions.current;
@@ -355,7 +358,10 @@ export function ApplyDialog({
 
   function keepDraft() {
     if (ownerId.current !== null)
-      saveApplyDraft(ownerId.current, study.study_id, getValues() as Parameters<typeof saveApplyDraft>[2]);
+      saveApplyDraft(ownerId.current, study.study_id, {
+        ...(getValues() as Parameters<typeof saveApplyDraft>[2]),
+        questions: shownQuestions.current ?? undefined,
+      });
   }
 
   function login() {
@@ -564,6 +570,7 @@ export function ApplyDialog({
         },
       });
       if (err instanceof ApiError && err.status === 401) {
+        setCanKeepDraft(canStoreApplyDraft());
         setSessionExpired(true);
         return;
       }
@@ -789,15 +796,17 @@ export function ApplyDialog({
                   >
                     <p className='flex flex-1 items-center gap-1 type-body-sm text-error-700'>
                       {t({ ko: '다시 로그인해 주세요.', en: 'Please sign in again.' }, locale)}
-                      <HelpPopover label={t({ ko: '로그인 안내', en: 'About signing in' }, locale)}>
-                        {t(
-                          {
-                            ko: '로그인하면 신청 창이 다시 열리고 쓰던 답이 남아 있어요.',
-                            en: 'After you sign in, the application reopens with your answers.',
-                          },
-                          locale,
-                        )}
-                      </HelpPopover>
+                      {canKeepDraft && (
+                        <HelpPopover label={t({ ko: '로그인 안내', en: 'About signing in' }, locale)}>
+                          {t(
+                            {
+                              ko: '로그인하면 신청 창이 다시 열리고 쓰던 답이 남아 있어요.',
+                              en: 'After you sign in, the application reopens with your answers.',
+                            },
+                            locale,
+                          )}
+                        </HelpPopover>
+                      )}
                     </p>
                     <Button variant='secondary' onClick={login}>
                       {t({ ko: '로그인', en: 'Sign in' }, locale)}

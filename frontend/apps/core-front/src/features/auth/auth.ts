@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { sessionUserSchema } from './response-schema';
-import { clearAllApplyDrafts } from '@/features/applications/draft';
+import { clearAllApplyDrafts, clearOtherApplyDrafts } from '@/features/applications/draft';
 import { BOOKMARK_KEY } from '@/features/bookmarks/storage';
 import { clearAllProfileDrafts } from '@/features/profile-fields/draft';
 import { optOutAnalyticsLocally, suspendAnalytics } from '@/lib/analytics-privacy-state';
@@ -89,6 +89,7 @@ export const USER_CHANGED_EVENT = 'sc:user-changed';
 export function setUser(user: SessionUser): void {
   suspendAnalytics();
   if (typeof window === 'undefined') return;
+  clearOtherApplyDrafts(user.id);
   window.localStorage.setItem(USER_KEY, JSON.stringify(user));
   window.dispatchEvent(new Event(USER_CHANGED_EVENT));
 }

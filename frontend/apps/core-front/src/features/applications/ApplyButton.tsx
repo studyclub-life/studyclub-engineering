@@ -5,13 +5,14 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { Locale, Study } from '@studyclub/types';
 import { Button, ButtonLink } from '@studyclub/ui';
+import { useQueryClient } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
 
 import { ApplyDialog } from '@/features/applications/ApplyDialog';
 import { ApplyDiscordGate } from '@/features/applications/ApplyDiscordGate';
-import { takeApplyDraft } from '@/features/applications/draft';
+import { clearStudyApplyDrafts, takeApplyDraft } from '@/features/applications/draft';
 import { shouldWaitForMyApplication } from '@/features/applications/intent-resume';
-import { useMyApplication } from '@/features/applications/queries';
+import { applicationKeys, useMyApplication } from '@/features/applications/queries';
 import { addApplication, getApplication } from '@/features/applications/storage';
 import { clearSession, getUser } from '@/features/auth/auth';
 import { withApplyIntent, withoutApplyIntent } from '@/features/onboarding/model';
@@ -25,6 +26,7 @@ import { t } from '@/lib/i18n';
 export function ApplyButton({ study, locale }: { study: Study; locale: Locale }) {
   const router = useRouter();
   const pathname = usePathname();
+  const queryClient = useQueryClient();
   const [formOpen, setFormOpen] = useState(false);
   const [discordOpen, setDiscordOpen] = useState(false);
   const [alreadyApplied, setAlreadyApplied] = useState(false);
@@ -71,6 +73,12 @@ export function ApplyButton({ study, locale }: { study: Study; locale: Locale })
       }
     }
   }, [study.id, myApp]);
+
+  const isClosed = state === 'closed' || Boolean(deadlineLabel);
+
+  useEffect(() => {
+    if (isClosed) clearStudyApplyDrafts(study.study_id);
+  }, [isClosed, study.study_id]);
 
   // 로그인·온보딩·디스코드 연결에서 돌아온 신청 의도(apply=1)를 소비한다.
   useEffect(() => {
@@ -133,8 +141,6 @@ export function ApplyButton({ study, locale }: { study: Study; locale: Locale })
     locale,
     router,
   ]);
-
-  const isClosed = state === 'closed' || Boolean(deadlineLabel);
 
   async function requestApply() {
     if (alreadyApplied || withdrawn || checking) return;
@@ -267,6 +273,8 @@ export function ApplyButton({ study, locale }: { study: Study; locale: Locale })
         onDeadline={(label) => setDeadlineLabel(label)}
         onWithdrawn={() => setWithdrawn(true)}
         onRequireStep={(step) => {
+          // 돌아오기 전에 신청했을 수 있다 — 읽어 둔 신청 여부로 창을 열지 않게 버린다
+          queryClient.removeQueries({ queryKey: applicationKeys.my(study.study_id) });
           const nextWithApply = withApplyIntent(pathname);
           if (step === 'login') router.push(`/${locale}/login?next=${encodeURIComponent(nextWithApply)}`);
           else

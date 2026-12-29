@@ -423,6 +423,58 @@ describe('스터디 신청 — 제출 중 세션 끊김', () => {
     expect(fetch.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
   });
 
+  const CHANGED = '신청 폼이 변경되었어요. 바뀐 질문을 확인한 뒤 다시 신청해 주세요.';
+
+  function keepAnswers(questions: unknown[]) {
+    window.sessionStorage.setItem(
+      'sc_apply_draft_7_1',
+      JSON.stringify({
+        agreed: false,
+        days: [],
+        answers: { reason: '함께해요', level: ['초급'] },
+        otherSelected: {},
+        otherTexts: {},
+        questions,
+      }),
+    );
+  }
+
+  it('복원할 때 그 사이 바뀐 질문의 답은 지우고 폼이 바뀌었다고 알린다', async () => {
+    keepAnswers(form(['초급', '중급'], 'v1').questions);
+    mount([form(['초급', '고급'], 'v2')], []);
+
+    expect(await screen.findByText(CHANGED)).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: /지원 사유/ })).toHaveValue('함께해요');
+    expect(screen.getByRole('checkbox', { name: '초급' })).not.toBeChecked();
+  });
+
+  it('질문이 그대로면 답을 모두 복원하고 알리지 않는다', async () => {
+    keepAnswers(form(['초급', '중급'], 'v1').questions);
+    mount([form(['초급', '중급'], 'v1')], []);
+
+    expect(await screen.findByRole('checkbox', { name: '초급' })).toBeChecked();
+    expect(screen.queryByText(CHANGED)).not.toBeInTheDocument();
+  });
+
+  it('로그인을 누르면 보던 질문을 함께 보관한다', async () => {
+    await submitExpired();
+    await userEvent.click(screen.getByRole('button', { name: '로그인' }));
+
+    const saved = JSON.parse(window.sessionStorage.getItem('sc_apply_draft_7_1')!);
+    expect(saved.questions.map((q: { label: string }) => q.label)).toEqual(['지원 사유', '경험 수준']);
+  });
+
+  it('브라우저가 저장을 못 쓰면 「?」를 보이지 않고 로그인은 그대로 둔다', async () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError');
+    });
+    const { onRequireStep } = await submitExpired();
+
+    expect(screen.queryByRole('button', { name: '로그인 안내' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: '로그인' }));
+    expect(onRequireStep).toHaveBeenCalledWith('login');
+  });
+
   it('안내에서 취소하면 답을 보관하지 않고 닫는다', async () => {
     const { onClose } = await submitExpired();
     await userEvent.click(screen.getByRole('button', { name: '취소' }));
