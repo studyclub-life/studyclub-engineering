@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApplyDialog } from '@/features/applications/ApplyDialog';
 import { syncDiscordNickname } from '@/features/profile/discord';
 
+const push = vi.hoisted(() => vi.fn());
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 vi.mock('@/features/auth/auth', () => ({
   getUser: () => ({ id: 7 }),
   setUser: vi.fn(),
@@ -55,11 +57,36 @@ function form(levelOptions: string[], questionVersion: string) {
   };
 }
 
-function mount(forms: unknown[], submitReplies: Response[]) {
+function mount(
+  forms: unknown[],
+  submitReplies: (Response | Error)[],
+  {
+    myStudies,
+    myStudiesReply,
+    target = study,
+    onClose = vi.fn(),
+    onSubmitted = vi.fn(),
+    onDeadline,
+  }: {
+    myStudies?: unknown[];
+    myStudiesReply?: () => Promise<Response>;
+    target?: Study;
+    onClose?: () => void;
+    onSubmitted?: () => void;
+    onDeadline?: (label: string) => void;
+  } = {},
+) {
   const fetch = vi.fn((url: string, init?: RequestInit) => {
-    if (init?.method === 'POST') return Promise.resolve(submitReplies.shift()!);
+    if (init?.method === 'POST') {
+      const reply = submitReplies.shift()!;
+      return reply instanceof Error ? Promise.reject(reply) : Promise.resolve(reply);
+    }
     if (url.includes('/application-form')) {
       return Promise.resolve(new Response(JSON.stringify(forms.length > 1 ? forms.shift() : forms[0])));
+    }
+    if (myStudiesReply && url.endsWith('/api/me/studies')) return myStudiesReply();
+    if (myStudies && url.endsWith('/api/me/studies')) {
+      return Promise.resolve(new Response(JSON.stringify({ items: myStudies })));
     }
     return Promise.resolve(new Response('{}', { status: 404 }));
   });
@@ -67,7 +94,7 @@ function mount(forms: unknown[], submitReplies: Response[]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <ApplyDialog study={study} locale='ko' open onClose={vi.fn()} onSubmitted={vi.fn()} />
+      <ApplyDialog study={target} locale='ko' open onClose={onClose} onSubmitted={onSubmitted} onDeadline={onDeadline} />
     </QueryClientProvider>,
   );
   return fetch;
@@ -75,6 +102,8 @@ function mount(forms: unknown[], submitReplies: Response[]) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  push.mockClear();
 });
 
 describe('스터디 신청 — 디스코드 서버 별명', () => {
@@ -256,5 +285,162 @@ describe('스터디 신청 — 요일 문항을 끈 폼', () => {
     await waitFor(() => expect(fetch.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true));
     const body = JSON.parse(fetch.mock.calls.find(([, init]) => init?.method === 'POST')![1]!.body as string);
     expect(body.availableDays).toEqual([]);
+  });
+});
+
+describe('스터디 신청 — 완료 창의 다음 길', () => {
+  const joined = (relation: string) => ({
+    studyId: 1,
+    title: '알고리즘 스터디',
+    category: 'SOFTWARE',
+    studyKind: 'STUDY',
+    startAt: null,
+    endAt: null,
+    relation,
+    participantRole: 'MEMBER',
+    captain: false,
+    discordChannelUrl: null,
+    driveUrl: null,
+    attendanceRate: null,
+    meetings: [],
+  });
+
+  async function submit(options?: Parameters<typeof mount>[2]) {
+    mount(
+      [{ ...form([], 'v1'), questions: [], askAvailableDays: false }],
+      [new Response(null, { status: 201 })],
+      options,
+    );
+    await screen.findByRole('textbox', { name: /디스코드 서버 별명/ });
+    await userEvent.click(screen.getByRole('button', { name: '신청' }));
+    await screen.findByRole('heading', { name: '스터디 신청 완료' });
+  }
+
+  it('스터디 목록은 같은 창, 내 스터디는 새 창으로 가는 링크 둘만 두고 이동할지 묻지 않는다', async () => {
+    await submit();
+
+    expect(
+      screen.getByText('스터디 신청이 완료되었습니다. 내 스터디에서 일정과 공지를 볼 수 있습니다.'),
+    ).toBeInTheDocument();
+    const list = screen.getByRole('link', { name: '스터디 목록' });
+    expect(list).toHaveAttribute('href', '/ko/studies');
+    expect(list).not.toHaveAttribute('target');
+    expect(screen.getByRole('link', { name: '내 스터디 (새 창)' })).toHaveAttribute('target', '_blank');
+    expect(screen.getAllByRole('button', { name: '닫기' })).toHaveLength(1);
+  });
+
+  it.each([
+    ['UPCOMING', 'upcoming'],
+    ['ONGOING', 'active'],
+  ])('서버의 relation 이 %s 면 내 스터디의 %s 탭을 연다', async (relation, tab) => {
+    await submit({ myStudies: [joined(relation)] });
+
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: '내 스터디 (새 창)' })).toHaveAttribute(
+        'href',
+        `/ko/my/joined?status=${tab}`,
+      ),
+    );
+  });
+
+  const notStarted = { ...study, startAt: '2099-01-01T00:00:00Z' };
+
+  it.each<[string, () => Promise<Response>]>([
+    ['늦으면', () => new Promise<Response>(() => {})],
+    ['500 이면', () => Promise.resolve(new Response('{}', { status: 500 }))],
+    ['비어 있으면', () => Promise.resolve(new Response(JSON.stringify({ items: [] })))],
+  ])('내 스터디 조회가 %s 시작 전 스터디는 시작전 탭을 연다', async (_, myStudiesReply) => {
+    await submit({ target: notStarted, myStudiesReply });
+
+    expect(screen.getByRole('link', { name: '내 스터디 (새 창)' })).toHaveAttribute(
+      'href',
+      '/ko/my/joined?status=upcoming',
+    );
+  });
+
+  it.each<[string, Study]>([
+    ['진행 중 추가 모집', { ...study, status: 'ongoing', startAt: '2020-01-01T00:00:00Z' }],
+    ['시작일 없는', study],
+  ])('참여 상태를 모를 때 %s 스터디는 참여중 탭을 연다', async (_, target) => {
+    await submit({ target });
+
+    expect(screen.getByRole('link', { name: '내 스터디 (새 창)' })).toHaveAttribute(
+      'href',
+      '/ko/my/joined?status=active',
+    );
+  });
+
+  it('내 스터디를 새 창으로 열면 이 창과 완료 창은 그대로 남는다', async () => {
+    const opened = { opener: window } as unknown as Window;
+    const open = vi.spyOn(window, 'open').mockReturnValue(opened);
+    const onClose = vi.fn();
+    await submit({ onClose });
+
+    await userEvent.click(screen.getByRole('link', { name: '내 스터디 (새 창)' }));
+
+    expect(open).toHaveBeenCalledWith('/ko/my/joined?status=active', '_blank');
+    expect(opened.opener).toBeNull();
+    expect(push).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('heading', { name: '스터디 신청 완료' })).toBeInTheDocument();
+  });
+
+  it('새 창이 차단되면 같은 창에서 내 스터디로 간다', async () => {
+    vi.spyOn(window, 'open').mockReturnValue(null);
+    await submit();
+
+    await userEvent.click(screen.getByRole('link', { name: '내 스터디 (새 창)' }));
+
+    expect(push).toHaveBeenCalledWith('/ko/my/joined?status=active');
+  });
+});
+
+describe('스터디 신청 — 저장된 뒤 응답이 끊겨 다시 시도하면', () => {
+  const conflict = (errorMessage: string) =>
+    new Response(JSON.stringify({ errorCode: 'CONFLICT', errorMessage }), { status: 409 });
+
+  async function submitTwice(second: Response, options?: Parameters<typeof mount>[2]) {
+    mount(
+      [{ ...form([], 'v1'), questions: [], askAvailableDays: false }],
+      [new TypeError('Failed to fetch'), second],
+      options,
+    );
+    await screen.findByRole('textbox', { name: /디스코드 서버 별명/ });
+    await userEvent.click(screen.getByRole('button', { name: '신청' }));
+    await userEvent.click(await screen.findByRole('button', { name: '다시 시도' }));
+  }
+
+  it('「이미 신청」이면 창을 닫지 않고 신청 완료 화면을 보이며, 닫을 때 상세에 알린다', async () => {
+    const onClose = vi.fn();
+    const onSubmitted = vi.fn();
+    await submitTwice(conflict('이미 신청한 스터디입니다.'), { onClose, onSubmitted });
+
+    expect(await screen.findByRole('heading', { name: '스터디 신청 완료' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '내 스터디 (새 창)' })).toBeInTheDocument();
+    expect(onSubmitted).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: '닫기' }));
+    expect(onSubmitted).toHaveBeenCalledOnce();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('「이미 참여 중」이면 완료로 처리하지 않고 폼에 사유를 보인다', async () => {
+    await submitTwice(conflict('이미 참여 중인 스터디입니다.'));
+
+    expect(await screen.findByText('이미 참여 중인 스터디입니다.')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '스터디 신청 완료' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['정원이 가득 찼습니다.', '정원 마감'],
+    ['모집이 마감되었습니다.', '모집 마감'],
+    ['다음 기수로 이어서 참여합니다. 따로 신청하지 않아도 돼요.', '모집 마감'],
+  ])('「%s」면 완료로 처리하지 않고 창을 닫아 %s 으로 바꾼다', async (message, label) => {
+    const onDeadline = vi.fn();
+    await submitTwice(conflict(message), { onDeadline });
+
+    await waitFor(() => expect(onDeadline).toHaveBeenCalledWith(label));
+    expect(screen.queryByRole('heading', { name: '스터디 신청 완료' })).not.toBeInTheDocument();
   });
 });

@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { ApiStudyApplicationForm } from '@studyclub/mock/msw';
@@ -8,7 +10,7 @@ import { type ApplicationQuestionType, type MemberRegion } from '@studyclub/type
 import type { Locale, Study } from '@studyclub/types';
 import { Button, ButtonLink, Checkbox, Modal } from '@studyclub/ui';
 import { categoriesOf } from '@studyclub/utils';
-import { CalendarClock } from 'lucide-react';
+import { CalendarClock, ExternalLink } from 'lucide-react';
 import { useForm, useWatch } from 'react-hook-form';
 import type { z } from 'zod';
 
@@ -22,6 +24,7 @@ import { addApplication, getApplication } from '@/features/applications/storage'
 import { StudyIntro } from '@/features/applications/StudyIntro';
 import { getUser } from '@/features/auth/auth';
 import { formatEventInstant } from '@/features/events/format';
+import { useMyStudies } from '@/features/my-studies/queries';
 import { syncDiscordNickname } from '@/features/profile/discord';
 import { getRegion } from '@/features/profile/local-state';
 import { useDisplayTimeZone } from '@/features/profile/use-display-timezone';
@@ -166,6 +169,13 @@ export function ApplyDialog({
   const [error, setError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const router = useRouter();
+  const { data: myStudies } = useMyStudies(done ? getUser()?.id : undefined);
+  const relation = myStudies?.find((s) => s.study_id === study.study_id)?.relation;
+  // 명부를 아직 못 읽었으면 스터디 단계로 고른다. 시작일이 없으면 서버 relation 도 ONGOING 이다
+  const notStarted = Boolean(study.startAt) && (study.status === 'recruiting' || study.status === 'upcoming');
+  const myStudiesTab = relation === 'UPCOMING' || (relation !== 'ONGOING' && notStarted) ? 'upcoming' : 'active';
+  const myStudiesHref = `/${locale}/my/joined?status=${myStudiesTab}`;
   const [invalidKey, setInvalidKey] = useState<string | null>(null);
   const [attention, setAttention] = useState(0);
   const [refreshingNick, setRefreshingNick] = useState(false);
@@ -334,6 +344,14 @@ export function ApplyDialog({
     onClose();
   }
 
+  // window.open 에 'noopener' 를 주면 늘 null 이 돌아와 차단됐는지 알 수 없다
+  function openMyStudies(e: MouseEvent<HTMLAnchorElement>) {
+    e.preventDefault();
+    const opened = window.open(myStudiesHref, '_blank');
+    if (opened) opened.opener = null;
+    else router.push(myStudiesHref);
+  }
+
   /** 새로고침 — 프로필로 만든 서버 별명을 서버에서 다시 읽는다. 연동은 더 이상 별명을 덮어쓰지 않으므로 팝업을 열지 않는다 */
   async function refreshNickname() {
     const user = getUser();
@@ -484,7 +502,8 @@ export function ApplyDialog({
             return;
           }
 
-          if (err.message.includes('이미 신청')) {
+          // 저장된 신청을 다시 보낸 경우다. 409 CONFLICT 는 사유를 errorMessage 로만 가른다
+          if (err.message === '이미 신청한 스터디입니다.') {
             addApplication({
               studyId: study.id,
               appliedAt: new Date().toISOString().slice(0, 10),
@@ -492,7 +511,7 @@ export function ApplyDialog({
               region: myRegion,
               cells: days,
             });
-            onSubmitted();
+            setDone(true);
             return;
           }
 
@@ -548,16 +567,25 @@ export function ApplyDialog({
       open={open}
       onClose={saving ? () => {} : () => close()}
       size='lg'
-      title={t({ ko: '스터디 신청', en: 'Apply to study' }, locale)}
+      title={
+        done
+          ? t({ ko: '스터디 신청 완료', en: 'Application submitted' }, locale)
+          : t({ ko: '스터디 신청', en: 'Apply to study' }, locale)
+      }
       footer={
         done ? (
           <>
-            <Button variant='secondary' onClick={() => close()}>
-              {t({ ko: '닫기', en: 'Close' }, locale)}
-            </Button>
-            {/* 새 창으로 연다 — 보던 스터디 상세를 잃지 않게. 기본 탭(참여중)에는 시작 전 새 스터디가 없어 「전체」로 */}
-            <ButtonLink href={`/${locale}/my/joined?status=all`} external onClick={() => close()}>
-              {t({ ko: '내 스터디 보러 가기', en: 'Go to My study room' }, locale)}
+            <ButtonLink variant='secondary' href={`/${locale}/studies`} linkAs={Link} onClick={() => close()}>
+              {t({ ko: '스터디 목록', en: 'Study list' }, locale)}
+            </ButtonLink>
+            <ButtonLink
+              href={myStudiesHref}
+              external
+              trailingIcon={<ExternalLink />}
+              aria-label={t({ ko: '내 스터디 (새 창)', en: 'My study room (opens in a new window)' }, locale)}
+              onClick={openMyStudies}
+            >
+              {t({ ko: '내 스터디', en: 'My study room' }, locale)}
             </ButtonLink>
           </>
         ) : (
@@ -577,8 +605,8 @@ export function ApplyDialog({
         <p className='py-4 type-body-sm text-fg'>
           {t(
             {
-              ko: '스터디 신청이 완료되었습니다. 내 스터디로 이동할까요?',
-              en: 'Your application is in. Go to My study room?',
+              ko: '스터디 신청이 완료되었습니다. 내 스터디에서 일정과 공지를 볼 수 있습니다.',
+              en: 'Your application is in. You can see the schedule and notices in My study room.',
             },
             locale,
           )}
