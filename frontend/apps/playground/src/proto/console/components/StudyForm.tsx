@@ -446,7 +446,7 @@ export function StudyForm({
       </div>
 
       <p data-anno='21' className='type-label-sm text-fg-muted'>
-        기준 시간대: {zoneLabel(zone, 'ko')}
+        입력 일시 기준은 {zoneLabel(zone, 'ko')}입니다.
       </p>
 
       {value.kind === 'study' && (
