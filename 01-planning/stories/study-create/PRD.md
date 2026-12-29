@@ -345,7 +345,7 @@ erDiagram
 | BE | 클럽 진행 시작일 · 종료일을 헤더 시간대로 해석 (`AdminStudyService` 의 KST 고정, `ClubPeriod` · `StudyMeeting.clubDaily` · `Study.nextClubCohort` · 다음 기수 모집 마감, 출석 · 디스코드 출석의 「오늘」, `club-period` · 다음 기수 미리보기 API) | 한국 날짜 고정 | 미구현 · 뒤 PR. 기수 시간대 저장 포함 |
 | FE | 클럽 날짜의 한국 고정 (`back-office-front` 의 `form-schema.ts` · `StudyForm.tsx` 「?」 · `StudyConsole.tsx` 종료일 · `StudiesTable.tsx` 시작일 · `NextCohortDialog.tsx` 「(한국 시간)」, `core-front` 의 `club-card.ts` · `mapper.ts`) | 한국 날짜 고정 | 미구현 · 뒤 PR. 클럽 날짜 뒤에 기수 시간대 이름(「(서울)」), 환산하지 않음 |
 | FE | 클럽 모집 시간대 고정 — `back-office-front` `StudyForm.tsx` 에서 클럽이면 칸을 숨기고, `form-schema.ts` 가 등록 · 수정에서 `{ mode: 'all', zones: [] }` 를 보낸다. 복제는 스터디만이라 해당 없음 | 클럽에도 칸이 보이고 기본 「미정」 | 미구현 · 뒤 PR |
-| BE | 클럽 모집 시간대 `all` — 등록 · 수정(`StudyService`, 백오피스 · 사이트 PATCH)과 다음 달 기수(`StudyRecruitment.forNextClubCohort`, 지금 `unset`). 추가 모집은 최신 값을 복사해 그대로 | 받은 값 그대로 저장 | 미구현 · 서버가 다른 값을 받을 때는 아래 「미확정」 |
+| BE | 클럽 모집 시간대 `all` — 클럽을 저장할 때 보낸 값이 다르거나 비어 있어도(생략 · `null` 포함) `all` 로 바꿔 저장한다(400 아님). 등록 · 수정(`StudyService`, 백오피스 · 사이트 PATCH), 다음 달 기수(`StudyRecruitment.forNextClubCohort`, 지금 `unset`), 추가 모집(`AdminStudyRecruitmentService.reopen`, 지금 최신 값 복사). 복제는 스터디만이라 해당 없음. 이미 저장된 값은 마이그레이션하지 않고 다음 저장 때 바뀐다 | 받은 값 그대로 저장 | 미구현 · 뒤 PR |
 | BE | 클럽 기수의 반 추가 차단 — `POST /api/admin/studies/{studyId}/groups` 가 400 (`AdminStudyGroupService.create`). 화면은 이미 클럽의 반 영역을 숨긴다(`ParticipantsTab.tsx`) | 막지 않음 | 미구현 · 뒤 PR |
 | BE | 원본 검색 API | `studyId` · `title` | 미구현 · 다음 작업: 카테고리 · 시작일 · 썸네일 추가 |
 | FE | 〃 입력 순서 (등록 창 · 정보 탭 공용 `StudyForm`) | 구현(#695): 「11. 스터디 종류」의 폼 순서 | 검증 중 |
@@ -409,9 +409,6 @@ erDiagram
 - 작성 중 이탈할 때 입력값을 어떻게 할지
 - 클럽 새 기수의 제목 중복 — 기수 표기를 붙일지, `STUDY.TITLE` 을 유일하게 둘지
 - 썸네일 업로드 API
-- 이미 있는 클럽 기수의 모집 시간대 — 「미정」이나 특정 시간대로 저장돼 있을 수 있다(실제 값은 확인하지 못했다). 권장: 마이그레이션으로 모두 `all`. 다른 안: 그대로 두고 다음 저장 · 새 기수부터
-- 서버가 클럽 요청에서 `all` 이 아닌 값이나 생략을 받을 때 — 권장: 항상 `all` 로 저장(폼에 고칠 칸이 없다). 다른 안: 400
-- 이미 기본 반 말고 반이 있는 클럽 기수(반 추가 API 가 열려 있었다) — 권장: 배포 전에 조회해 있으면 손으로 합친다. 다른 안: 그대로 둔다
 
 ## 퍼널·계측
 
