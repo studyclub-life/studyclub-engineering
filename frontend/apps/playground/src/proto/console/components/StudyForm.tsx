@@ -604,8 +604,9 @@ export function ThumbnailField({ value, onChange }: { value: string; onChange: (
       <span className='flex items-center gap-1'>
         <span className='type-label-lg text-fg'>썸네일</span>
         <HelpPopover label='썸네일 설명' className='-my-0.5'>
-          <span className='block'>정사각형(1:1) 권장 · 256px 이상</span>
-          <span className='mt-1 block'>jpg · png · webp, 5MB 이하</span>
+          <span className='block'>비우면 카테고리에 맞는 기본 이미지가 쓰입니다.</span>
+          <span className='mt-1 block'>JPG · PNG · WEBP, 5MB 이하.</span>
+          <span className='mt-1 block'>카드에서는 가운데를 잘라 보여 주므로 정사각형을 권장합니다.</span>
         </HelpPopover>
       </span>
       <div className='flex items-center gap-3'>
