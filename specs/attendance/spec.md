@@ -158,6 +158,7 @@ STUDY_ATTENDANCE {
   "study": {
     "id": 1,
     "title": "System Design Interview Study",
+    "cohortTimeZone": null,
     "participantCount": 7,
     "totalMeetings": 6,
     "avgAttendanceRate": 0.82
@@ -184,6 +185,7 @@ STUDY_ATTENDANCE {
 |------|------|------|------|------|
 | study.id | Long | N | 스터디 ID | STUDY.ID |
 | study.title | String | N | 스터디 제목 | STUDY.TITLE |
+| study.cohortTimeZone | String | Y | 클럽 기수의 시간대(IANA). 저장값, 없으면 `Asia/Seoul`. 스터디는 null. `/api/me` · `/api/admin` 명부 GET 모두. 클럽 날짜를 환산 없이 「2027-03-01 (서울)」처럼 보인다 (2026-12-29, 구현 전) | 기본 반 `STUDY_GROUP.TIMEZONE` |
 | study.participantCount | Int | N | 해당 그룹 참가자 수 | 계산: STUDY_PARTICIPANT count (그룹 스코프) |
 | study.totalMeetings | Int | N | 해당 그룹 회차 수. 킥오프는 세지 않는다. 클럽 기수의 시작 전 날도 세지 않는다 — 출석률 분모와 같은 기준 (2026-12-13) | 계산: STUDY_MEETING count (그룹 스코프) |
 | study.avgAttendanceRate | Double | Y | 그룹 가중평균. 분모 0이면 null | 계산: 출석률 산식 참고 |
