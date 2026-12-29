@@ -93,15 +93,12 @@ function CharCount({ len, max }: { len: number; max: number }) {
   );
 }
 
-/** 소유자가 이름을 확정하지 않았다. */
-const ZONE_LINE_LABEL = '기준 시간대';
-
 /** 날짜 · 시각 칸의 기준 시간대 (POL-0006). */
 function ZoneLine() {
   const zone = useDisplayTimeZone();
   return (
     <p className='type-label-sm text-fg-muted'>
-      <ZoneValue>{`${ZONE_LINE_LABEL}: ${zoneLabel(zone, 'ko')}`}</ZoneValue>
+      <ZoneValue>{`입력 일시 기준은 ${zoneLabel(zone, 'ko')}입니다.`}</ZoneValue>
     </p>
   );
 }
@@ -202,8 +199,9 @@ function ThumbnailField({
       <span className='flex items-center gap-1'>
         <span className='type-label-lg text-fg'>썸네일</span>
         <HelpPopover label='썸네일 설명' className='-my-0.5'>
-          <span className='block'>정사각형(1:1) 권장 · 256px 이상</span>
-          <span className='mt-1 block'>jpg · png · webp, 5MB 이하</span>
+          <span className='block'>비우면 카테고리에 맞는 기본 이미지가 쓰입니다.</span>
+          <span className='mt-1 block'>JPG · PNG · WEBP, 5MB 이하.</span>
+          <span className='mt-1 block'>카드에서는 가운데를 잘라 보여 주므로 정사각형을 권장합니다.</span>
         </HelpPopover>
       </span>
       <div className='flex items-center gap-3' data-invalid={Boolean(shown)}>
