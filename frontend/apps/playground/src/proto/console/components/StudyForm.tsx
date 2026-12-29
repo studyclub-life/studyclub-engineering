@@ -509,7 +509,7 @@ export function StudyForm({
           <DatePicker
             label='진행 시작일'
             required={value.kind === 'club'}
-            help={value.kind === 'club' ? '기본값은 다음 달 첫 월요일입니다. 클럽 날짜는 한국 시간입니다.' : undefined}
+            help={value.kind === 'club' ? '기본값은 다음 달 첫 월요일입니다.' : undefined}
             min={value.kind === 'study' ? value.kickoffAt || undefined : undefined}
             value={value.startAt}
             onChange={(value) => set('startAt', value)}
