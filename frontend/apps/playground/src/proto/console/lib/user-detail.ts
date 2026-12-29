@@ -8,7 +8,7 @@ import { discordHandle } from './discord';
 import { tx } from './l10n';
 import { assignBlockReason, type AccountRole } from './roles';
 import { consoleUsers, studyAuthor, type ConsoleUser } from './users';
-import { withCohortZone } from '@/proto/lib/club-zone';
+import { withUtc } from '@/proto/lib/club-zone';
 import { listFeedbacks, type FeedbackStatus, type FeedbackType } from '@/proto/lib/feedback';
 import { kindOf } from '@/proto/lib/study-kind';
 
@@ -125,13 +125,13 @@ function studyKindOf(study: Study): 'STUDY' | 'CLUB' {
   return kindOf(study) === 'club' || study.id === 'early-bird' ? 'CLUB' : 'STUDY';
 }
 
-function clubPeriod(month: Month, study?: Study): string {
-  return withCohortZone(`${isoDay(month, 1)} ~ ${isoDay(month, daysIn(month))}`, study);
+function clubPeriod(month: Month): string {
+  return withUtc(`${isoDay(month, 1)} ~ ${isoDay(month, daysIn(month))}`);
 }
 
 function clubPeriodOf(study: Study): string {
   const start = seoulDate(study.startAt ?? study.date);
-  return start ? clubPeriod(monthOf(start), study) : '—';
+  return start ? clubPeriod(monthOf(start)) : '—';
 }
 
 function studyPeriod(study: Study, joinedAt: string, status: UserParticipationStatus, endedAt?: string | null): string {

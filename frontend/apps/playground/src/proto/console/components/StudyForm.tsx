@@ -30,6 +30,7 @@ import { STUDY_CATEGORIES, categoriesOf, toISODate, zoneLabel } from '@studyclub
 import { RecruitmentTimeZoneField } from './RecruitmentTimeZoneField';
 import { firstCohortPeriod } from '../lib/club-period';
 import { canCopyStudy } from '../lib/reused-drafts';
+import { CLUB_ZONE_LABEL } from '@/proto/lib/club-zone';
 import { recruitmentDeadlineDate } from '@/proto/lib/recruitment-deadline';
 
 /**
@@ -452,7 +453,7 @@ export function StudyForm({
       )}
 
       <p data-anno='21' className='type-label-sm text-fg-muted'>
-        입력 일시 기준은 {zoneLabel(zone, 'ko')}입니다.
+        입력 일시 기준은 {value.kind === 'club' ? CLUB_ZONE_LABEL : zoneLabel(zone, 'ko')}입니다.
       </p>
 
       {value.kind === 'study' && (
@@ -713,7 +714,6 @@ function ProgramField({
   value: StudyFormValues;
   onChange: (next: StudyFormValues) => void;
 }) {
-  const zone = useDisplayTimeZone();
   const current = programs.find((p) => p.id === value.programId);
 
   if (mode === 'edit') {
@@ -761,7 +761,7 @@ function ProgramField({
             if (k === value.kind) return;
             const base = value.sourceId ? EMPTY_FORM : value;
             // 클럽은 다음 달 기간을 채우고, 스터디로 돌아오면 채운 날짜를 비운다
-            const period = k === 'club' ? firstCohortPeriod(zone) : { startAt: '', endAt: '' };
+            const period = k === 'club' ? firstCohortPeriod() : { startAt: '', endAt: '' };
             const recruitmentTimeZones = k === 'club' ? CLUB_RECRUITMENT_ZONES : EMPTY_FORM.recruitmentTimeZones;
             onChange({ ...base, ...period, recruitmentTimeZones, kind: k });
           }}

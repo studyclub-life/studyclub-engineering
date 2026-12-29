@@ -45,7 +45,7 @@ import { MEETING_SPEC, SPEC } from './spec';
 import { ScreenSpecRegistrar } from '@/proto/annotate';
 import { cohortMonthOf, cohortProgress, cohortScore, cohortSpan } from '@/proto/club/club-card';
 import { useClubSheet } from '@/proto/club/sheet';
-import { withCohortZone } from '@/proto/lib/club-zone';
+import { withUtc } from '@/proto/lib/club-zone';
 import { kindRules } from '@/proto/lib/study-kind';
 import { useMswStudies } from '@/proto/lib/use-msw-studies';
 
@@ -538,7 +538,7 @@ function StudyItem({ study, locale, wallTz }: { study: Study; locale: Locale; wa
                 )}
               </div>
               <p data-anno='4-5' className='mt-0.5 type-body-sm text-fg-muted'>
-                {club ? withCohortZone(cohortSpan(clubMonth), study, locale) : durationOf(study, locale, wallTz)}
+                {club ? withUtc(cohortSpan(clubMonth)) : durationOf(study, locale, wallTz)}
               </p>
             </div>
             <span className='flex shrink-0 items-center gap-0.5'>

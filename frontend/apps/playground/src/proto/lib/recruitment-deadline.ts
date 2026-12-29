@@ -2,6 +2,7 @@ import { wallParts } from '@core/lib/meetings';
 import { zoneAbbreviation } from '@core/lib/schedule-timezone';
 import type { RecruitState, Study } from '@studyclub/types';
 
+import { CLUB_ZONE, isClub } from './club-zone';
 import seed from './recruitment-deadlines.seed.json';
 
 /** 기존 날짜 전용 mock에 한해 KST 일말로 명시한 고정 표본. 실제 API의 UTC 순간은 그대로 쓴다. */
@@ -24,21 +25,22 @@ export function recruitState(study: Study, now = Date.now()): RecruitState {
 
 export function recruitmentDeadlineDate(study: Study, zone: string): string | undefined {
   const at = recruitmentDeadlineAt(study);
-  return at ? wallParts(new Date(at), zone).date : undefined;
+  return at ? wallParts(new Date(at), isClub(study) ? CLUB_ZONE : zone).date : undefined;
 }
 
 export function recruitmentDeadlineLabel(study: Study, zone: string): string | undefined {
   const at = recruitmentDeadlineAt(study);
   if (!at) return undefined;
   const date = new Date(at);
-  const wall = wallParts(date, zone);
-  return `${wall.date} ${wall.time} ${zoneAbbreviation(zone, date)}`;
+  const shown = isClub(study) ? CLUB_ZONE : zone;
+  const wall = wallParts(date, shown);
+  return `${wall.date} ${wall.time} ${zoneAbbreviation(shown, date)}`;
 }
 
 /** D-day는 현지 달력 날짜 차이. 신청 가능 여부 판정에 사용하지 않는다. */
 export function recruitmentDaysLeft(study: Study, zone: string, now = Date.now()): number | undefined {
   const deadline = recruitmentDeadlineDate(study, zone);
   if (!deadline) return undefined;
-  const today = wallParts(new Date(now), zone).date;
+  const today = wallParts(new Date(now), isClub(study) ? CLUB_ZONE : zone).date;
   return Math.round((Date.parse(`${deadline}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
 }

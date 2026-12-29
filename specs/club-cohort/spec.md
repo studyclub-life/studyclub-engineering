@@ -14,7 +14,7 @@
 출석은 **기존 출석 API 를 그대로** 쓴다 — 클럽 기수는 날마다 회차 하나라 출석부의 열이 곧 날짜다(구글 시트와 같은 모양). 새 테이블이 없다.
 시각은 따로 적지 않으면 한국 시간(KST)이다.
 
-> **2026-12-29 소유자 결정 (구현 전):** 클럽 진행 시작일 · 종료일은 헤더 시간대를 따른다. 기수마다 입력한 시간대를 저장해 판정하고, 기존 기수는 서울, 다음 기수는 이번 기수의 시간대를 이어받는다. 기수 시간대는 기본 반의 시간대 칸에 저장하고(비어 있으면 서울), 종료일만 고칠 때는 저장된 기수 시간대로 읽는다. 구현 전까지 아래 계약의 KST 가 지금 동작이고, 응답을 쓰는 화면은 환산하지 않고 입력한 날짜와 시간대 이름으로 보인다(예: 「3월 1일 (서울)」) — 응답에 기수 시간대가 필요하다. [POL-0012 「기수 날짜의 시간대」](../../01-planning/_registry/policies/POL-0012-club-cohort.md).
+> **클럽 날짜는 UTC+0 (2026-12-30 소유자 확정, 구현 전).** 진행 시작일 · 종료일, 모집 마감(그 날 23:59:59), 회차(하루 1개, 0시), 「오늘」, 기수의 달, 완료 전환, 다음 달 기수, 「다음 달」 기본값을 모두 UTC 로 판정한다. 하루는 서울 오전 9시에 시작한다. 헤더 · `displayTimeZone` 을 보지 않고 환산하지 않는다. **아래 본문의 KST 는 구현 전 현행이며 구현 때 UTC 로 바꾼다.** 이미 등록된 기수는 날짜를 그대로 두고 UTC 로 옮긴다(마이그레이션 — [study-create PRD 「기존 클럽 기수 마이그레이션」](../../01-planning/stories/study-create/PRD.md)). [POL-0012](../../01-planning/_registry/policies/POL-0012-club-cohort.md)
 
 ## 엔드포인트 목록
 
@@ -24,8 +24,8 @@
 |--------|------|------|------|------|
 | POST | /api/admin/studies/{studyId}/next-cohort | 다음 달 기수 만들기 — 복사 · 이어서 참여 · 미공개. **클럽 기수를 이어서 만드는 유일한 API** | O (ADMIN) | 스펙작성중 |
 | POST | /api/admin/studies | 스터디 등록 — `studyProgramId`(기존 클럽의 새 기수)를 받지 않는다. 새 클럽의 첫 기수만 만든다. 클럽이면 날마다 회차도 만든다(아래 「날마다 회차」, 구현완료) | O (ADMIN) | 구현완료 ([study](../study/spec.md) AC-7) |
-| GET | /api/admin/studies/club-period | 새 클럽 첫 기수의 기본 기간 — `{startDate, endDate}` (캡틴 헤더 시간대의 오늘 기준 다음 달. 구현 전에는 KST). 등록 폼이 채우고 캡틴이 고칠 수 있다. 선택 Query `displayTimeZone`(헤더)로 「오늘」을 센다 (2026-12-29 소유자 확정) | O (ADMIN) | 구현완료 |
-| GET | /api/admin/studies/{studyId}/next-cohort | 다음 달 기수 날짜 미리보기 — `{startDate, endDate, recruitDeadlineDate, cohortTimeZone}`. `cohortTimeZone` 은 이어받을 이번 기수의 시간대(IANA, 저장값 없으면 `Asia/Seoul`)이고 날짜는 그 시간대 기준이다(2026-12-29, 구현 전). 클럽이 아니면 400, 없으면 404 | O (ADMIN) | 구현완료 |
+| GET | /api/admin/studies/club-period | 새 클럽 첫 기수의 기본 기간 — `{startDate, endDate}` (UTC 오늘 기준 다음 달. 구현 전에는 KST). 등록 폼이 채우고 캡틴이 고칠 수 있다 | O (ADMIN) | 구현완료 |
+| GET | /api/admin/studies/{studyId}/next-cohort | 다음 달 기수 날짜 미리보기 — `{startDate, endDate, recruitDeadlineDate}` (UTC 날짜. 구현 전에는 KST). 클럽이 아니면 400, 없으면 404 | O (ADMIN) | 구현완료 |
 | POST | /api/admin/studies/{studyId}/publish | 모집 시작 — 기존 공개 그대로 | O (ADMIN) | 구현완료 |
 | GET · POST | /api/admin/studies/{studyId}/attendances | 캡틴 출석부 — 기존 출석 (클럽 차이는 아래) | O (ADMIN) | 구현완료 · `undoWithdrawals[]` 추가 |
 | GET | /api/me/studies/{studyId}/attendances | 크루 출석 판 — 기존 출석 명부 조회. 클럽 기수는 멤버 전원 · 보기만 | O (그 기수 참여자) | 구현완료 · 클럽 차이 |

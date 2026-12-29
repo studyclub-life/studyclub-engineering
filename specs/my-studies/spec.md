@@ -62,7 +62,6 @@ PRD 「API (예정)」의 `GET /api/me/studies/{id}/meetings` 는 두지 않는�
       "startAt": "2026-09-01T00:00:00Z",
       "endAt": "2026-11-10T15:00:00Z",
       "cohortMonth": null,
-      "cohortTimeZone": null,
       "relation": "ONGOING",
       "participantStatus": "ACTIVE",
       "participantRole": "LEADER",
@@ -104,7 +103,6 @@ PRD 「API (예정)」의 `GET /api/me/studies/{id}/meetings` 는 두지 않는�
 | items[].startAt | String (ISO 8601 UTC) | Y | `relation` 판정 기준 | STUDY.START_AT |
 | items[].endAt | String (ISO 8601 UTC) | Y | | STUDY.END_AT |
 | items[].cohortMonth | String | Y | 클럽 기수의 달 `YYYY-MM`. 시작일의 달보다 뒤일 수 있다([club-cohort](../club-cohort/spec.md#데이터)). 일반 스터디 · 달이 빈 옛 기수는 null | STUDY.COHORT_MONTH |
-| items[].cohortTimeZone | String | Y | 클럽 기수의 시간대(IANA). 저장값, 없으면 `Asia/Seoul`. 스터디는 null. 클럽 날짜를 환산 없이 「2027-03-01 (서울)」처럼 보인다 (2026-12-29, 구현 전) | 기본 반 `STUDY_GROUP.TIMEZONE` |
 | items[].relation | String | N | 나와의 관계 — 탭·배지. 아래 표 | 계산: `participantStatus` + `startAt` |
 | items[].participantStatus | String | Y | `ACTIVE` / `WITHDRAWN` / `COMPLETED` | STUDY_PARTICIPANT.STATUS |
 | items[].participantRole | String | Y | `MEMBER` / `LEADER`. 네비게이터 배지·스터디 관리 버튼 | STUDY_PARTICIPANT.PARTICIPANT_ROLE |

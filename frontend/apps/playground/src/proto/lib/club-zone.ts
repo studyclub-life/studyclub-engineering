@@ -1,10 +1,14 @@
-import { zoneLabel } from '@studyclub/utils';
+import type { Study } from '@studyclub/types';
 
-/**
- * 클럽 기수의 날짜는 보는 사람의 시간대로 환산하지 않는다 — 입력한 날짜에 기수 시간대 이름을 붙인다 (POL-0012 「기수 날짜의 시간대」).
- * 저장한 시간대가 없는 기수(이미 등록된 것)는 서울이다. TODO(api): 응답의 기수 시간대
- */
-export function withCohortZone(date: string, study?: object, locale: 'ko' | 'en' = 'ko'): string {
-  const zone = (study as { cohortTimeZone?: string } | undefined)?.cohortTimeZone ?? 'Asia/Seoul';
-  return `${date} (${zoneLabel(zone, locale).split(' · ').pop()})`;
+/** 클럽의 날짜는 모두 UTC+0 이다 — 하루는 서울 오전 9시에 시작한다 (POL-0012 「클럽 날짜는 UTC+0」). */
+export const CLUB_ZONE = 'UTC';
+export const CLUB_ZONE_LABEL = 'UTC+0';
+
+export function isClub(study: Study): boolean {
+  return study.kind === 'club' || study.program?.kind === 'club';
+}
+
+/** 클럽 날짜는 보는 사람의 시간대로 환산하지 않고 기준을 붙여 보인다. */
+export function withUtc(date: string): string {
+  return `${date} (${CLUB_ZONE_LABEL})`;
 }
