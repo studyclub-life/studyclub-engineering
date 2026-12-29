@@ -434,11 +434,6 @@ export function ApplyDialog({
     agreed,
   }: FormValues) {
     if (saving || submitting.current) return;
-    if (getApplication(study.id)) {
-      setDone(true);
-      return;
-    }
-
     submitting.current = true;
     setError(null);
     setInvalidKey(null);
@@ -597,13 +592,19 @@ export function ApplyDialog({
     }
   }
 
-  const submit = handleSubmit(submitValid, (errors) => {
+  const validateAndSubmit = handleSubmit(submitValid, (errors) => {
     // Schema issues follow the displayed card order, including dynamic questions.
     const first = Object.entries(errors)[0];
     if (!first) return;
     const [key, issue] = first;
     if (issue && 'message' in issue && typeof issue.message === 'string') markInvalid(key, issue.message);
   });
+
+  // 다른 탭에서 이미 신청했으면 이 탭의 입력이 비어 있어도 완료다
+  function submit() {
+    if (getApplication(study.id)) setDone(true);
+    else void validateAndSubmit();
+  }
 
   return (
     <Modal

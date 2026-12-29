@@ -646,6 +646,17 @@ describe('스터디 신청 — 다른 탭에서 먼저 신청한 뒤', () => {
     expect(view.posts()).toBe(0);
   });
 
+  it('필수 문항을 비워 둔 탭에서 「신청」을 눌러도 입력 오류 대신 완료 화면을 보인다', async () => {
+    const fetch = mount([{ ...form([], 'v1'), askAvailableDays: false }], []);
+    await screen.findByRole('textbox', { name: /지원 사유/ });
+    stored.application = { studyId: 'study-1' };
+    await userEvent.click(screen.getByRole('button', { name: '신청' }));
+
+    expect(await screen.findByRole('heading', { name: '스터디 신청 완료' })).toBeInTheDocument();
+    expect(screen.queryByText('필수 질문에 답해 주세요.')).not.toBeInTheDocument();
+    expect(fetch.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+  });
+
   it('「다시 시도」를 눌러도 요청 없이 완료 화면을 보인다', async () => {
     const view = await open([new TypeError('Failed to fetch')]);
     await userEvent.click(screen.getByRole('button', { name: '신청' }));
