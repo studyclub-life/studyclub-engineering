@@ -323,12 +323,22 @@ export function ApplyDialog({
     const previous = shownQuestions.current;
     shownQuestions.current = form.questions;
     if (!previous || sameQuestions(previous, form.questions)) return;
-    const answersBefore = getValues('answers') ?? {};
-    const answersAfter = keepUnchangedQuestions(previous, form.questions, answersBefore);
+    const answers = getValues('answers') ?? {};
+    const otherSelected = getValues('otherSelected') ?? {};
+    const otherTexts = getValues('otherTexts') ?? {};
+    const answersAfter = keepUnchangedQuestions(previous, form.questions, answers);
     setValue('answers', answersAfter);
-    setValue('otherSelected', keepUnchangedQuestions(previous, form.questions, getValues('otherSelected') ?? {}));
-    setValue('otherTexts', keepUnchangedQuestions(previous, form.questions, getValues('otherTexts') ?? {}));
-    if (Object.keys(answersAfter).length < Object.keys(answersBefore).length) setSubmitError(t(FORM_CHANGED, locale));
+    setValue('otherSelected', keepUnchangedQuestions(previous, form.questions, otherSelected));
+    setValue('otherTexts', keepUnchangedQuestions(previous, form.questions, otherTexts));
+    const unchanged = keepUnchangedQuestions(
+      previous,
+      form.questions,
+      Object.fromEntries(previous.map((q) => [q.id, true])),
+    );
+    const lostAnswer = previous.some(
+      (q) => !unchanged[q.id] && (answers[q.id]?.length || (otherSelected[q.id] && otherTexts[q.id]?.trim())),
+    );
+    if (lostAnswer) setSubmitError(t(FORM_CHANGED, locale));
   }, [open, form, getValues, setValue, locale]);
 
   function close(silent = false) {

@@ -456,6 +456,45 @@ describe('스터디 신청 — 제출 중 세션 끊김', () => {
     expect(screen.queryByText(CHANGED)).not.toBeInTheDocument();
   });
 
+  function keepLevel(level: { answers?: string[]; otherSelected?: boolean; otherText?: string }) {
+    window.sessionStorage.setItem(
+      'sc_apply_draft_7_1',
+      JSON.stringify({
+        agreed: false,
+        days: [],
+        answers: { reason: '함께해요', ...(level.answers && { level: level.answers }) },
+        otherSelected: level.otherSelected === undefined ? {} : { level: level.otherSelected },
+        otherTexts: level.otherText ? { level: level.otherText } : {},
+        questions: form(['초급'], 'v1').questions,
+      }),
+    );
+  }
+
+  const renamed = () => {
+    const next = form(['초급'], 'v2');
+    return { ...next, questions: next.questions.map((q) => (q.id === 'level' ? { ...q, label: '실력' } : q)) };
+  };
+
+  it('「기타」만 답한 질문이 바뀌어도 폼이 바뀌었다고 알린다', async () => {
+    keepLevel({ otherSelected: true, otherText: '독학' });
+    mount([renamed()], []);
+
+    expect(await screen.findByText(CHANGED)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['모두 해제한', { answers: [] }],
+    ['「기타」를 해제하고 글만 남은', { otherSelected: false, otherText: '독학' }],
+    ['「기타」만 체크하고 글이 없는', { otherSelected: true }],
+  ])('%s 질문이 바뀌면 지운 답이 없으므로 알리지 않는다', async (_, level) => {
+    keepLevel(level);
+    mount([renamed()], []);
+
+    expect(await screen.findByRole('textbox', { name: /지원 사유/ })).toHaveValue('함께해요');
+    expect(await screen.findByText('실력')).toBeInTheDocument();
+    expect(screen.queryByText(CHANGED)).not.toBeInTheDocument();
+  });
+
   it('로그인을 누르면 보던 질문을 함께 보관한다', async () => {
     await submitExpired();
     await userEvent.click(screen.getByRole('button', { name: '로그인' }));
