@@ -15,12 +15,12 @@ import {
   TimePicker,
   useImageUpload,
 } from '@studyclub/ui';
+import { zoneLabel } from '@studyclub/utils';
 import { useForm } from 'react-hook-form';
 
 import { RecruitmentTimeZoneField } from './RecruitmentTimeZoneField';
 import { ZoneValue } from '@/components/ZoneValue';
 import { MarkdownLite } from '@/features/application-form/ApplicationFormUi';
-import { TimezoneNote } from '@/features/notifications/components/TimezoneNote';
 import {
   FormMode,
   KIND_LABEL,
@@ -35,6 +35,7 @@ import {
 import { CATEGORY_OPTIONS } from '@/features/studies/types';
 import { ApiError } from '@/lib/http';
 import { uploadImage } from '@/lib/upload';
+import { useDisplayTimeZone } from '@/lib/use-display-timezone';
 
 /**
  * 스터디 입력 폼 — **등록 팝업과 정보 탭이 나눠 쓴다.**
@@ -92,6 +93,16 @@ function CharCount({ len, max }: { len: number; max: number }) {
   );
 }
 
+/** 날짜 · 시각 칸의 기준 시간대 (POL-0006). */
+function ZoneLine() {
+  const zone = useDisplayTimeZone();
+  return (
+    <p className='type-label-sm text-fg-muted'>
+      <ZoneValue>{`입력 일시 기준은 ${zoneLabel(zone, 'ko')}입니다.`}</ZoneValue>
+    </p>
+  );
+}
+
 /**
  * 프로그램 — 등록이면 종류(스터디 · 클럽)를 고르고, 수정이면 읽기 전용.
  *
@@ -102,12 +113,10 @@ function CharCount({ len, max }: { len: number; max: number }) {
 function ProgramField({
   mode,
   value,
-  error,
   onChange,
 }: {
   mode: FormMode;
   value: StudyFormValues;
-  error?: string;
   onChange: (next: StudyFormValues) => void;
 }) {
   if (mode === 'edit') {
@@ -143,21 +152,11 @@ function ProgramField({
         aria-label='스터디 종류'
         selectionRole='radio'
         size='sm'
+        fullWidth
         options={(['STUDY', 'CLUB'] as StudyKind[]).map((k) => ({ value: k, label: KIND_LABEL[k] }))}
         value={value.kind}
         onChange={(kind) => onChange({ ...value, kind })}
       />
-      {value.kind === 'CLUB' && (
-        <Input
-          label='프로그램 제목'
-          required
-          value={value.programTitle}
-          onChange={(ev) => onChange({ ...value, programTitle: ev.target.value })}
-          error={error}
-          help='클럽 이름입니다. 다음 달 기수의 제목이 되므로 연월을 빼고 적어 주세요.'
-          labelHint={<CharCount len={value.programTitle.trim().length} max={TITLE_MAX_LENGTH} />}
-        />
-      )}
     </div>
   );
 }
@@ -205,7 +204,7 @@ function ThumbnailField({
           <span className='mt-1 block'>카드에서는 가운데를 잘라 보여 주므로 정사각형을 권장합니다.</span>
         </HelpPopover>
       </span>
-      <div className='flex items-center gap-3'>
+      <div className='flex items-center gap-3' data-invalid={Boolean(shown)}>
         {value.thumbnailUrl ? (
           // eslint-disable-next-line @next/next/no-img-element -- 업로드 직후 URL 미리보기
           <img
@@ -280,7 +279,7 @@ function CategoryField({
         카테고리
         <span className='ml-0.5 text-error-600'>*</span>
       </span>
-      <div role='radiogroup' aria-label='카테고리' className='flex flex-wrap gap-1.5'>
+      <div role='radiogroup' aria-label='카테고리' aria-invalid={Boolean(error)} className='flex flex-wrap gap-1.5'>
         {CATEGORY_OPTIONS.map((c) => {
           const on = value === c.value;
           return (
@@ -329,24 +328,30 @@ export function StudyForm({
   return (
     <div className='flex flex-col gap-3'>
       {/* 종류부터 정한다 — 스터디면 아래에 킥오프 칸이 생긴다 */}
-      <ProgramField mode={mode} value={value} error={errors.programTitle} onChange={onChange} />
+      <ProgramField mode={mode} value={value} onChange={onChange} />
       {afterKind}
 
       <CategoryField value={value.category} error={errors.category} onChange={(next) => set('category', next)} />
 
+      {mode === 'create' && value.kind === 'CLUB' && (
+        <Input
+          label='프로그램 제목'
+          required
+          value={value.programTitle}
+          onChange={(ev) => set('programTitle', ev.target.value)}
+          error={errors.programTitle}
+          help='다음 달 기수에도 그대로 쓰는 클럽 이름입니다. 연월은 빼 주세요.'
+          labelHint={<CharCount len={value.programTitle.trim().length} max={TITLE_MAX_LENGTH} />}
+        />
+      )}
+
       <Input
-        label='제목'
+        label='스터디 제목'
         required
         value={value.title}
         onChange={(ev) => set('title', ev.target.value)}
         error={errors.title}
         labelHint={<CharCount len={value.title.trim().length} max={TITLE_MAX_LENGTH} />}
-      />
-
-      <RecruitmentTimeZoneField
-        value={value.recruitmentTimeZones}
-        error={errors.recruitmentTimeZones}
-        onChange={(next) => set('recruitmentTimeZones', next)}
       />
 
       <Input
@@ -367,10 +372,14 @@ export function StudyForm({
         help={value.kind === 'STUDY' ? '입력하면 신청 폼에 일정 참여 확인 문항이 자동으로 추가됩니다.' : undefined}
       />
 
-      {/* 클럽의 진행 시작일 · 종료일은 헤더와 무관하게 한국 날짜다 */}
-      <TimezoneNote
-        subject={value.kind === 'CLUB' ? '모집 마감일은' : '킥오프 일자, 모집 마감일, 진행 시작일 · 종료일은'}
+      <RecruitmentTimeZoneField
+        value={value.recruitmentTimeZones}
+        error={errors.recruitmentTimeZones}
+        onChange={(next) => set('recruitmentTimeZones', next)}
       />
+
+      <ZoneLine />
+
       {value.kind === 'STUDY' && (
         <div className='grid gap-3 sm:grid-cols-2'>
           <ZoneValue as='div' when={mode === 'edit' && Boolean(value.kickoffAt)}>
@@ -435,6 +444,7 @@ export function StudyForm({
             id='startAt'
             label='진행 시작일'
             required={value.kind === 'CLUB'}
+            min={value.kind === 'STUDY' ? value.kickoffAt || undefined : undefined}
             value={value.startAt}
             onChange={(value) => set('startAt', value)}
             error={errors.startAt}
