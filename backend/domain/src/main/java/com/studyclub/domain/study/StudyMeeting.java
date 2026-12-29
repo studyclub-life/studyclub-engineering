@@ -83,7 +83,7 @@ public class StudyMeeting extends BaseEntity {
     }
 
     /**
-     * 클럽 기수의 날마다 회차 — KST 로 본 기수 시작일부터 마지막 진행일까지, 하루 하나. 예정 시각은 그 날 0시(KST). 종료가 없거나 시작보다 앞서면 시작한
+     * 클럽 기수의 날마다 회차 — UTC 로 본 기수 시작일부터 마지막 진행일까지, 하루 하나. 예정 시각은 그 날 0시(KST). 종료가 없거나 시작보다 앞서면 시작한
      * 달의 말일까지다. 시작이 없으면 빈 목록. 출석 행은 만들지 않는다 — 입력하지 않은 날은 「기록 없음」이다 (POL-0012).
      *
      * <p>예정 시각 오름차순으로 돌려준다 — 저장도 이 순서로 한다(회차 추가와 같은 이유, 디스코드 출석 잠금과 교착하지 않게).
@@ -93,32 +93,26 @@ public class StudyMeeting extends BaseEntity {
         if (cohortStartAt == null) {
             return List.of();
         }
-        LocalDate first = LocalDate.ofInstant(cohortStartAt, MeetingSchedule.DEFAULT_ZONE);
+        LocalDate first = LocalDate.ofInstant(cohortStartAt, ClubPeriod.ZONE);
         LocalDate last =
                 cohortEndAt == null || !cohortEndAt.isAfter(cohortStartAt)
                         ? YearMonth.from(first).atEndOfMonth()
-                        : LocalDate.ofInstant(
-                                cohortEndAt.minusMillis(1), MeetingSchedule.DEFAULT_ZONE);
+                        : LocalDate.ofInstant(cohortEndAt.minusMillis(1), ClubPeriod.ZONE);
         List<StudyMeeting> meetings = new ArrayList<>();
         for (LocalDate day = first; !day.isAfter(last); day = day.plusDays(1)) {
             meetings.add(
-                    schedule(
-                            studyGroupId,
-                            day.atStartOfDay(MeetingSchedule.DEFAULT_ZONE).toInstant(),
-                            null));
+                    schedule(studyGroupId, day.atStartOfDay(ClubPeriod.ZONE).toInstant(), null));
         }
         return meetings;
     }
 
-    /** 클럽 기수의 달 — 기수 시작을 KST 로 본 달. 시작이 없으면 null. 날마다 회차는 이 달의 1일~말일이다. */
+    /** 클럽 기수의 달 — 기수 시작을 UTC 로 본 달. 시작이 없으면 null. 날마다 회차는 이 달의 1일~말일이다. */
     public static YearMonth clubMonthOf(Instant cohortStartAt) {
-        return cohortStartAt == null
-                ? null
-                : YearMonth.from(cohortStartAt.atZone(MeetingSchedule.DEFAULT_ZONE));
+        return cohortStartAt == null ? null : YearMonth.from(cohortStartAt.atZone(ClubPeriod.ZONE));
     }
 
     /**
-     * 클럽 기수의 시작 전 날 회차인지 — 기수 시작을 KST 로 본 날보다 앞선 날. 시작이 12/15 면 12/1~14. 출석률에서 빼고, 출석 저장은 400, 출석
+     * 클럽 기수의 시작 전 날 회차인지 — 기수 시작을 UTC 로 본 날보다 앞선 날. 시작이 12/15 면 12/1~14. 출석률에서 빼고, 출석 저장은 400, 출석
      * 판은 그 칸의 입력을 막는다. 시작이 없으면 false. 클럽 기수에만 쓴다 — 스터디 회차에는 이 개념이 없다.
      */
     public boolean isBeforeCohortStart(Instant cohortStartAt) {
@@ -126,8 +120,8 @@ public class StudyMeeting extends BaseEntity {
             return false;
         }
         Instant startDay =
-                LocalDate.ofInstant(cohortStartAt, MeetingSchedule.DEFAULT_ZONE)
-                        .atStartOfDay(MeetingSchedule.DEFAULT_ZONE)
+                LocalDate.ofInstant(cohortStartAt, ClubPeriod.ZONE)
+                        .atStartOfDay(ClubPeriod.ZONE)
                         .toInstant();
         return scheduledAt.isBefore(startDay);
     }

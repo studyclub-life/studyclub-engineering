@@ -169,10 +169,10 @@ class AdminStudyListIntegrationTest {
     @Test
     @DisplayName("성공 - 클럽 기수의 달은 표시 시간대와 무관하게 yyyy-MM 으로 준다")
     void clubCohortMonthIgnoresDisplayTimeZone() {
-        // 1월 기수는 KST 1월 1일 0시에 시작한다 — LA 로 바꾸면 전년 12월이다
+        // 1월 기수는 UTC 1월 1일 0시에 시작한다 — LA 로 바꾸면 전년 12월이다
         jdbcTemplate.update(
                 "UPDATE STUDY SET START_AT = ?, COHORT_MONTH = NULL WHERE ID = ?",
-                Timestamp.from(Instant.parse("2026-12-31T15:00:00Z")),
+                Timestamp.from(Instant.parse("2027-01-01T00:00:00Z")),
                 CLUB_STUDY_ID);
 
         var response =

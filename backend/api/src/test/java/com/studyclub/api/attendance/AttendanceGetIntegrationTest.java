@@ -321,7 +321,7 @@ class AttendanceGetIntegrationTest {
     }
 
     @Test
-    @DisplayName("성공 - 클럽 기수는 시작 전 날 회차에 beforeStart=true 를 주고 출석률에서 뺀다 (반 시간대가 비어도 날짜는 KST)")
+    @DisplayName("성공 - 클럽 기수는 시작 전 날 회차에 beforeStart=true 를 주고 출석률에서 뺀다 (반 시간대가 비어도 날짜는 UTC)")
     void clubBeforeStartDaysAreFlaggedAndExcluded() {
         jdbcTemplate.update(
                 "UPDATE STUDY_PROGRAM SET STUDY_KIND = 'CLUB' WHERE ID = ?", program.getId());
@@ -351,8 +351,7 @@ class AttendanceGetIntegrationTest {
         assertThat(m1.get("date"))
                 .isEqualTo(
                         java.time.LocalDate.ofInstant(
-                                        meeting1.getScheduledAt(),
-                                        java.time.ZoneId.of("Asia/Seoul"))
+                                        meeting1.getScheduledAt(), java.time.ZoneOffset.UTC)
                                 .toString());
 
         List<?> participants = (List<?>) response.getBody().get("participants");

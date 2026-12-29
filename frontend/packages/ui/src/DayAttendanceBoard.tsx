@@ -53,7 +53,7 @@ export interface DayAttendanceBoardProps {
   month: string;
   /** 열로 둘 날짜(오름차순). 기수 기간이 달력 한 달과 다를 때 넘긴다. */
   days?: string[];
-  /** 오늘 「YYYY-MM-DD」(KST). 뒤의 칸은 휴가만 미리 넣는다. 지난 달이면 말일보다 뒤다. */
+  /** 오늘 「YYYY-MM-DD」(UTC). 뒤의 칸은 휴가만 미리 넣는다. 지난 달이면 말일보다 뒤다. */
   today: string;
   members: DayBoardMember[];
   /** 저장된 기록. */

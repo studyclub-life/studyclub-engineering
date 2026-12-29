@@ -1,4 +1,4 @@
-import { seoulDay } from '@studyclub/ui';
+import { clubDay } from '@studyclub/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { getClubCohorts, getClubRoster, getStudyAttendance, saveClubRoster } from '@/features/attendance/repository';
@@ -56,7 +56,7 @@ export function useClubMonths(program: { id: number; title: string }, captain: b
     select: (items) =>
       items
         .flatMap((s) =>
-          s.startAt ? [{ studyId: s.studyId, month: s.cohortMonth ?? seoulDay(s.startAt).slice(0, 7) }] : [],
+          s.startAt ? [{ studyId: s.studyId, month: s.cohortMonth ?? clubDay(s.startAt).slice(0, 7) }] : [],
         )
         .sort(byMonth),
   });
@@ -64,6 +64,6 @@ export function useClubMonths(program: { id: number; title: string }, captain: b
   if (captain) return all.data;
   return mine.data?.items
     .filter((s) => s.studyKind === 'CLUB' && s.title === program.title && s.startAt)
-    .map((s) => ({ studyId: s.studyId, month: s.cohortMonth ?? seoulDay(s.startAt!).slice(0, 7) }))
+    .map((s) => ({ studyId: s.studyId, month: s.cohortMonth ?? clubDay(s.startAt!).slice(0, 7) }))
     .sort(byMonth);
 }

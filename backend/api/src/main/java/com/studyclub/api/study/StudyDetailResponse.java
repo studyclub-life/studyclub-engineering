@@ -2,10 +2,12 @@ package com.studyclub.api.study;
 
 import com.studyclub.common.time.FormattedInstant;
 import com.studyclub.common.time.TimeZoneFormatService;
+import com.studyclub.domain.study.ClubPeriod;
 import com.studyclub.domain.study.RecruitStatus;
 import com.studyclub.domain.study.RecruitmentTimeZones;
 import com.studyclub.domain.study.Study;
 import com.studyclub.domain.study.StudyCloseBlockedReason;
+import com.studyclub.domain.study.StudyKind;
 import com.studyclub.domain.study.StudyPhase;
 import com.studyclub.domain.study.StudyProgram;
 import java.time.Instant;
@@ -105,6 +107,11 @@ public record StudyDetailResponse(
                         ? null
                         : study.closeBlockedReason(latestStudyIdInProgram);
         boolean canClose = latestStudyIdInProgram != null && closeBlocked == null;
+        // 클럽의 날짜는 보는 사람 시간대로 환산하지 않고 UTC 날짜다 (POL-0012)
+        String dateZone =
+                program.getStudyKind() == StudyKind.CLUB
+                        ? ClubPeriod.ZONE.getId()
+                        : displayTimeZone;
         boolean canCreateNextCohort =
                 nextCohortExists != null
                         && study.canCreateNextCohort(program.getStudyKind(), nextCohortExists, now);
@@ -133,15 +140,15 @@ public record StudyDetailResponse(
                 recruitmentTimeZones.siteLabel(),
                 displayTimeZone,
                 recruitDeadlineAt,
-                TimeZoneFormatService.formatDeadline(recruitDeadlineAt, displayTimeZone, now),
+                TimeZoneFormatService.formatDeadline(recruitDeadlineAt, dateZone, now),
                 study.getStartAt(),
-                TimeZoneFormatService.format(study.getStartAt(), displayTimeZone),
+                TimeZoneFormatService.format(study.getStartAt(), dateZone),
                 Objects.toString(study.storedCohortMonth(), null),
                 study.getEndAt(),
                 // 종료일 칸과 같은 마지막 진행일 — 헤더가 종료 순간(다음 날 0시)을 보이면 하루 늦게 저장된 줄 안다
                 study.getEndAt() == null
                         ? null
-                        : StudyDateInput.lastDayOf(study.getEndAt(), displayTimeZone).toString(),
+                        : StudyDateInput.lastDayOf(study.getEndAt(), dateZone).toString(),
                 study.canChangeEndAt(now),
                 study.canCopy(program.getStudyKind(), now),
                 canClose,

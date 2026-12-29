@@ -226,7 +226,7 @@ describe('표시 시간대를 바꿨을 때', () => {
     ['study', '2026-12-31', true],
     ['club', '2027-01-01', false],
   ] as const)('%s 의 시작일: %s, 빛남 %s', (kind, date, flashes) => {
-    // 서울 1월 1일 0시에 시작한다. 로스앤젤레스에서는 아직 12월 31일이지만 클럽은 서울 날짜다
+    // UTC 1월 1일 0시에 시작한다. 로스앤젤레스에서는 아직 12월 31일이지만 클럽은 UTC 날짜다
     localStorage.setItem(
       USER_KEY,
       JSON.stringify({
@@ -239,7 +239,7 @@ describe('표시 시간대를 바꿨을 때', () => {
       }),
     );
     try {
-      render(<StudiesTable list={page([study(1, '얼리버드', { kind, startAt: '2026-12-31T15:00:00Z' })])} />);
+      render(<StudiesTable list={page([study(1, '얼리버드', { kind, startAt: '2027-01-01T00:00:00Z' })])} />);
 
       act(() => markZoneChange());
 
@@ -300,7 +300,7 @@ describe('클럽 기수의 달 배지', () => {
   });
 
   it('스터디 행에는 배지가 없다', () => {
-    render(<StudiesTable list={page([study(41, '스터디', { startAt: '2026-12-31T15:00:00Z' })])} />);
+    render(<StudiesTable list={page([study(41, '스터디', { startAt: '2027-01-01T00:00:00Z' })])} />);
     expect(screen.queryByText(/\d{4}년 \d{1,2}월/)).not.toBeInTheDocument();
   });
 });

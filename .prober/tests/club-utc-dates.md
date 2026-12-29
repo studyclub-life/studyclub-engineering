@@ -1,0 +1,17 @@
+# 클럽 날짜를 UTC+0 으로 판정 (study-create · study-edit · captain-view-attendees)
+
+대상: stage (`back-office-front-develop` · `core-front-develop`). 정책 [POL-0012](../../01-planning/_registry/policies/POL-0012-club-cohort.md) · [POL-0006](../../01-planning/_registry/policies/POL-0006-timezone.md). 스테이지의 테스트 계정만 쓰고, 만든 스터디는 지운다. UTC 0시는 서울 09시다.
+
+| ID | 절차 | 기대 결과 |
+|---|---|---|
+| CU-01 | 헤더를 뉴욕으로 두고 시작일 3/1, 종료일 3/31 인 클럽을 등록 | 상세·목록의 기간이 3/1~3/31. 회차는 날마다 UTC 0시 하나 |
+| CU-02 | 헤더를 서울로 바꿔 같은 클럽의 상세·스터디 목록·사용자 사이트 상세를 본다 | 날짜는 그대로 3/1~3/31 |
+| CU-03 | 등록·수정 폼의 「입력 일시 기준」 줄을 본다 | 클럽은 UTC+0, 스터디는 헤더 시간대 |
+| CU-04 | 클럽 등록·수정 폼에서 모집 시간대를 찾는다 | 고르는 칸이 없고, 저장된 값은 「한국 미국 동시」 |
+| CU-05 | API 로 클럽의 모집 시간대에 다른 값을 보내 저장, 추가 모집, 다음 달 기수 | 400 없이 저장되고 값은 「한국 미국 동시」 |
+| CU-06 | 「다음 달 기수 만들기」 | 시작·종료·모집 마감(마감일 23:59 UTC+0)이 UTC 날짜 |
+| CU-07 | 서울 00:00~09:00 사이에 출석을 확인한다 (앱 · 디스코드 `/출석`) | UTC 의 오늘(서울의 전날) 열에 기록된다 |
+| CU-08 | 클럽 기수에 API 로 반 추가 `POST …/groups`, 반 시간대 수정 `PATCH …/groups/{groupId}` | 둘 다 400. 스터디 종류는 그대로 된다 |
+| CU-09 | 마이그레이션 V85 적용 전후로 기존 클럽 기수를 연다 | 적힌 날짜와 출석 열이 같고 저장 시각만 9시간 뒤(UTC 0시)로 옮겨진다. 스터디는 그대로 |
+
+로컬 회귀 테스트: `ClubDatesUtcMigrationTest`, `ClubUtcDatesIntegrationTest`, `ClubPeriodTest`, `DiscordAttendanceServiceTest`, 백오피스 `StudyFormLayout.test.tsx`, core `ClubAttendanceSection.test.tsx`.

@@ -90,7 +90,7 @@ export function NextCohortDialog({
                 {fullDate(dates.startDate)} ~ {fullDate(dates.endDate)}
               </dd>
               <dt className='text-fg-muted'>모집 마감</dt>
-              <dd className='tnum text-fg'>{fullDate(dates.recruitDeadlineDate)} 23:59 (한국 시간)</dd>
+              <dd className='tnum text-fg'>{fullDate(dates.recruitDeadlineDate)} 23:59 (UTC+0)</dd>
             </>
           )}
           <dt className='text-fg-muted'>복사 항목</dt>
@@ -100,7 +100,7 @@ export function NextCohortDialog({
               <span className='block'>
                 한 줄 소개 · 상세 설명 · 카테고리 · 신청 폼 · 디스코드 · 자료실을 이번 기수에서 가져옵니다.
               </span>
-              <span className='mt-1.5 block'>썸네일 · 진행 일정 · 모집 시간대는 가져오지 않습니다.</span>
+              <span className='mt-1.5 block'>썸네일 · 진행 일정은 가져오지 않습니다.</span>
             </HelpPopover>
           </dd>
         </dl>

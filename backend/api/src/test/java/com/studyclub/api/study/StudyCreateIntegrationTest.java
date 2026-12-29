@@ -562,9 +562,9 @@ class StudyCreateIntegrationTest {
     @DisplayName("성공 - 클럽 기수는 시작하는 달의 날마다 회차를 기본 반에 함께 만들고, 출석 행은 넣지 않는다")
     void clubCohortCreatesDailyMeetings() {
         Map<String, Object> body = bodyWith("studyKind", "CLUB", "1월 클럽");
-        // 2027-01-01 0시 KST ~ 2027-02-01 0시 KST — 1월 한 달
-        body.put("startAt", "2026-12-31T15:00:00Z");
-        body.put("endAt", "2027-01-31T15:00:00Z");
+        // 2027-01-01 0시 UTC ~ 2027-02-01 0시 UTC — 1월 한 달
+        body.put("startAt", "2027-01-01T00:00:00Z");
+        body.put("endAt", "2027-02-01T00:00:00Z");
 
         Long studyId = createdStudyId(body);
 
@@ -579,8 +579,8 @@ class StudyCreateIntegrationTest {
                         .map(Timestamp::toInstant)
                         .toList();
         assertThat(scheduled).hasSize(31);
-        assertThat(scheduled.get(0)).isEqualTo(Instant.parse("2026-12-31T15:00:00Z"));
-        assertThat(scheduled.get(30)).isEqualTo(Instant.parse("2027-01-30T15:00:00Z"));
+        assertThat(scheduled.get(0)).isEqualTo(Instant.parse("2027-01-01T00:00:00Z"));
+        assertThat(scheduled.get(30)).isEqualTo(Instant.parse("2027-01-31T00:00:00Z"));
         assertThat(
                         jdbcTemplate.queryForObject(
                                 "SELECT COUNT(DISTINCT m.STUDY_GROUP_ID) FROM STUDY_MEETING m JOIN"
@@ -676,7 +676,7 @@ class StudyCreateIntegrationTest {
     @DisplayName("성공 - 시작 전 클럽 기수의 시작일을 다른 달로 옮기면 날마다 회차를 새 달로 다시 만든다")
     void clubMonthChangeBeforeStartRebuildsMeetings() {
         Map<String, Object> body = bodyWith("studyKind", "CLUB", "옮길 클럽");
-        body.put("startAt", "2026-12-31T15:00:00Z"); // 2027-01-01 KST
+        body.put("startAt", "2027-01-01T00:00:00Z"); // 2027-01-01 UTC
         body.put("endAt", "2027-01-31");
         Long studyId = createdStudyId(body);
 
@@ -685,21 +685,21 @@ class StudyCreateIntegrationTest {
                         studyId,
                         Map.of(
                                 "startAt",
-                                "2027-01-31T15:00:00Z",
+                                "2027-02-01T00:00:00Z",
                                 "endAt",
-                                "2027-02-28")); // 2/1 KST
+                                "2027-02-28")); // 2/1 UTC
 
         assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
         List<Instant> scheduled = clubMeetingTimes(studyId);
         assertThat(scheduled).hasSize(28);
-        assertThat(scheduled.get(0)).isEqualTo(Instant.parse("2027-01-31T15:00:00Z"));
+        assertThat(scheduled.get(0)).isEqualTo(Instant.parse("2027-02-01T00:00:00Z"));
     }
 
     @Test
     @DisplayName("성공 - 달을 옮기면서 디스코드 링크도 함께 고치면 둘 다 저장된다 (회차 다시 만들기가 수정을 잃지 않는다)")
     void clubMonthChangeKeepsOtherChangesInSameRequest() {
         Map<String, Object> body = bodyWith("studyKind", "CLUB", "링크도 고치는 클럽");
-        body.put("startAt", "2026-12-31T15:00:00Z");
+        body.put("startAt", "2027-01-01T00:00:00Z");
         body.put("endAt", "2027-01-31");
         Long studyId = createdStudyId(body);
 
@@ -707,7 +707,7 @@ class StudyCreateIntegrationTest {
                 patchStudy(
                         studyId,
                         Map.of(
-                                "startAt", "2027-01-31T15:00:00Z",
+                                "startAt", "2027-02-01T00:00:00Z",
                                 "endAt", "2027-02-28",
                                 "discordChannelUrl", "https://discord.gg/moved"));
 
@@ -721,12 +721,12 @@ class StudyCreateIntegrationTest {
     @DisplayName("성공 - 같은 달 안에서 시작일을 늦추면 시작 전 날 회차를 지우고 나머지는 그대로다")
     void clubSameMonthChangeKeepsMeetings() {
         Map<String, Object> body = bodyWith("studyKind", "CLUB", "같은 달 클럽");
-        body.put("startAt", "2026-12-31T15:00:00Z");
+        body.put("startAt", "2027-01-01T00:00:00Z");
         body.put("endAt", "2027-01-31");
         Long studyId = createdStudyId(body);
         List<Long> before = clubMeetingIds(studyId);
 
-        var response = patchStudy(studyId, Map.of("startAt", "2027-01-14T15:00:00Z")); // 1/15 KST
+        var response = patchStudy(studyId, Map.of("startAt", "2027-01-15T00:00:00Z")); // 1/15 UTC
 
         assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
         assertThat(clubMeetingIds(studyId)).isEqualTo(before.subList(14, 31));
@@ -743,10 +743,10 @@ class StudyCreateIntegrationTest {
                 studyId);
         jdbcTemplate.update(
                 "UPDATE STUDY SET START_AT = NULL, END_AT = ? WHERE ID = ?",
-                Timestamp.from(Instant.parse("2027-03-31T15:00:00Z")),
+                Timestamp.from(Instant.parse("2027-04-01T00:00:00Z")),
                 studyId);
 
-        var response = patchStudy(studyId, Map.of("startAt", "2027-02-28T15:00:00Z")); // 3/1 KST
+        var response = patchStudy(studyId, Map.of("startAt", "2027-03-01T00:00:00Z")); // 3/1 UTC
 
         assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
         assertThat(clubMeetingTimes(studyId)).hasSize(31);
@@ -756,7 +756,7 @@ class StudyCreateIntegrationTest {
     @DisplayName("실패 - 시작한 클럽 기수는 다른 달로 옮길 수 없다 (400) · 회차는 그대로")
     void clubMonthChangeAfterStartRejected() {
         Map<String, Object> body = bodyWith("studyKind", "CLUB", "시작한 클럽");
-        body.put("startAt", "2026-12-31T15:00:00Z");
+        body.put("startAt", "2027-01-01T00:00:00Z");
         body.put("endAt", "2027-01-31");
         Long studyId = createdStudyId(body);
         // 이미 시작한 기수로 만든다
@@ -766,7 +766,7 @@ class StudyCreateIntegrationTest {
                 studyId);
         List<Long> before = clubMeetingIds(studyId);
 
-        var response = patchStudy(studyId, Map.of("startAt", "2027-01-31T15:00:00Z"));
+        var response = patchStudy(studyId, Map.of("startAt", "2027-02-01T00:00:00Z"));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(response.getBody()).contains("startAt");
@@ -860,7 +860,7 @@ class StudyCreateIntegrationTest {
                         Timestamp.class,
                         groupId);
         assertThat(days).hasSize(35);
-        assertThat(days.getLast().toInstant()).isEqualTo(Instant.parse("2027-04-03T15:00:00Z"));
+        assertThat(days.getLast().toInstant()).isEqualTo(Instant.parse("2027-04-04T00:00:00Z"));
         // 출석은 시작한 기수만 받는다 — 시작일만 지난 날로 당긴다
         jdbcTemplate.update(
                 "UPDATE STUDY SET START_AT = ? WHERE ID = ?",

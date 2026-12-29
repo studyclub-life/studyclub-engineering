@@ -83,11 +83,11 @@ it('진행 일정 아래에 서버가 준 마지막 진행일을 보인다 — �
 });
 
 it.each([
-  ['STUDY', '2027-02-01까지', true],
-  ['CLUB', '2027-01-31까지', false],
-] as const)('%s 의 마지막 진행일: %s, 시간대를 바꾸면 빛남 %s', (studyKind, text, flashes) => {
-  // endDate 는 서버가 헤더 시간대로 준다(여기서는 서울보다 동쪽). 클럽은 서울 날짜를 보인다
-  renderConsole({ ...detail, studyKind, endAt: '2027-01-31T15:00:00Z', endDate: '2027-02-01' });
+  ['STUDY', '2027-02-01까지', '2027-02-01', true],
+  ['CLUB', '2027-01-31까지', '2027-01-31', false],
+] as const)('%s 의 마지막 진행일: %s (서버 endDate %s), 시간대를 바꾸면 빛남 %s', (studyKind, text, endDate, flashes) => {
+  // endDate 는 서버가 준다 — 스터디는 헤더 시간대, 클럽은 UTC 날짜
+  renderConsole({ ...detail, studyKind, endAt: '2027-02-01T00:00:00Z', endDate });
 
   act(() => markZoneChange());
 

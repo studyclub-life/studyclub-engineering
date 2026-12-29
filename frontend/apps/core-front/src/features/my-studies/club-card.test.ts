@@ -4,8 +4,8 @@ import { captainProgress, cohortScore, cohortSpan, crewProgress } from './club-c
 import type { JoinedStudy } from './types';
 
 const NOW = new Date('2026-12-16T03:00:00Z');
-// 클럽 회차는 그 날 0시(KST) = 전날 15:00Z
-const at = (month: number, day: number) => new Date(Date.UTC(2026, month - 1, day - 1, 15)).toISOString();
+// 클럽 회차는 그 날 0시(UTC)
+const at = (month: number, day: number) => new Date(Date.UTC(2026, month - 1, day)).toISOString();
 
 function club(marks: Record<number, 'present' | 'late' | 'absent' | 'excused'>, rate: number | null = 0.79) {
   const meetings = Array.from({ length: 31 }, (_, i) => ({
@@ -47,9 +47,9 @@ describe('내 스터디 클럽 카드', () => {
   });
 
   it.each([
-    ['첫 월요일 시작', '2027-01-03T15:00:00Z', '2027-01-31T15:00:00Z', '2027-01-04 ~ 2027-01-31', 28],
-    ['달 중간 시작', '2027-03-14T15:00:00Z', '2027-03-31T15:00:00Z', '2027-03-15 ~ 2027-03-31', 17],
-    ['달 중간 시작 · 종료 없음', '2027-03-14T15:00:00Z', null, '2027-03-15 ~ 2027-03-31', 17],
+    ['첫 월요일 시작', '2027-01-04T00:00:00Z', '2027-02-01T00:00:00Z', '2027-01-04 ~ 2027-01-31', 28],
+    ['달 중간 시작', '2027-03-15T00:00:00Z', '2027-04-01T00:00:00Z', '2027-03-15 ~ 2027-03-31', 17],
+    ['달 중간 시작 · 종료 없음', '2027-03-15T00:00:00Z', null, '2027-03-15 ~ 2027-03-31', 17],
   ])('저장된 시작일부터 센다 — %s', (_, startAt, endAt, span, total) => {
     const cohort = { startAt, endAt, meetings: [], myAttendance: {} } as unknown as JoinedStudy;
 
@@ -60,9 +60,9 @@ describe('내 스터디 클럽 카드', () => {
 
   it('기간이 다음 달로 넘어가는 기수는 종료 전날까지 센다', () => {
     const march = {
-      startAt: '2027-02-28T15:00:00Z',
-      endAt: '2027-04-04T15:00:00Z',
-      meetings: [{ id: '1', no: 1, date: '', scheduledAt: '2027-04-03T15:00:00Z' }],
+      startAt: '2027-03-01T00:00:00Z',
+      endAt: '2027-04-05T00:00:00Z',
+      meetings: [{ id: '1', no: 1, date: '', scheduledAt: '2027-04-04T00:00:00Z' }],
       myAttendance: { '1': 'present' },
       attendanceRate: 1,
     } as unknown as JoinedStudy;

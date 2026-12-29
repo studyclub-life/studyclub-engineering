@@ -1,4 +1,4 @@
-import { attendedDays, monthDays, seoulDay } from '@studyclub/ui';
+import { attendedDays, clubDay, monthDays } from '@studyclub/ui';
 
 import type { JoinedStudy } from '@/features/my-studies/types';
 
@@ -7,23 +7,23 @@ import type { JoinedStudy } from '@/features/my-studies/types';
  * 날짜는 시작일부터 종료 전날까지다 — 다음 달로 넘어갈 수 있다 (POL-0012).
  */
 
-/** 시작일(KST)의 달 「YYYY-MM」. 기수의 달(cohortMonth)과 다를 수 있다. 시작일이 없으면 undefined. */
+/** 시작일(UTC)의 달 「YYYY-MM」. 기수의 달(cohortMonth)과 다를 수 있다. 시작일이 없으면 undefined. */
 export function cohortMonthOf(study: Pick<JoinedStudy, 'startAt'>): string | undefined {
-  return study.startAt ? seoulDay(study.startAt).slice(0, 7) : undefined;
+  return study.startAt ? clubDay(study.startAt).slice(0, 7) : undefined;
 }
 
 type Period = Pick<JoinedStudy, 'startAt' | 'endAt'>;
 
-/** 기수의 날짜들(KST) — 시작일부터 종료 전날까지. 종료가 없거나 시작보다 앞서면 시작한 달의 말일까지다 (서버의 회차 생성과 같다). */
+/** 기수의 날짜들(UTC) — 시작일부터 종료 전날까지. 종료가 없거나 시작보다 앞서면 시작한 달의 말일까지다 (서버의 회차 생성과 같다). */
 function cohortDays(study: Period): string[] {
   const month = cohortMonthOf(study);
   if (!study.startAt || !month) return [];
   const last =
     study.endAt && Date.parse(study.endAt) > Date.parse(study.startAt)
-      ? seoulDay(new Date(Date.parse(study.endAt) - 1))
+      ? clubDay(new Date(Date.parse(study.endAt) - 1))
       : monthDays(month).at(-1)!;
   const days: string[] = [];
-  for (let at = Date.parse(`${seoulDay(study.startAt)}T00:00:00Z`); ; at += 86_400_000) {
+  for (let at = Date.parse(`${clubDay(study.startAt)}T00:00:00Z`); ; at += 86_400_000) {
     const day = new Date(at).toISOString().slice(0, 10);
     if (day > last) return days;
     days.push(day);
@@ -36,9 +36,9 @@ export function cohortSpan(study: Period): string | undefined {
   return days.length ? `${days[0]} ~ ${days[days.length - 1]}` : undefined;
 }
 
-/** 「16일째」 — 오늘(KST)이 기수의 몇째 날인가. 기간 밖이면 undefined. */
+/** 「16일째」 — 오늘(UTC)이 기수의 몇째 날인가. 기간 밖이면 undefined. */
 export function cohortDayOf(study: Period, now = new Date()): number | undefined {
-  const index = cohortDays(study).indexOf(seoulDay(now));
+  const index = cohortDays(study).indexOf(clubDay(now));
   return index < 0 ? undefined : index + 1;
 }
 
@@ -72,7 +72,7 @@ export function cohortScore(study: JoinedStudy): { attended: number; total: numb
   const attendedOn = new Set(
     study.meetings
       .filter((m) => ['present', 'late'].includes(study.myAttendance[m.id] ?? ''))
-      .map((m) => seoulDay(m.scheduledAt)),
+      .map((m) => clubDay(m.scheduledAt)),
   );
   const bars = days.map((d) => attendedOn.has(d));
   return { attended: bars.filter(Boolean).length, total: days.length, bars };

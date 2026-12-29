@@ -93,6 +93,7 @@ public class StudyRecruitment extends BaseEntity {
                         .recruitDeadlineAt(recruitDeadlineAt)
                         .build();
         recruitment.updateCapacity(capacity);
+        recruitment.changeTimeZones(RecruitmentTimeZones.CLUB);
         return recruitment;
     }
 

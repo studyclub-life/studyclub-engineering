@@ -58,7 +58,7 @@ describe('toJoinedStudy', () => {
 
 describe('toJoinedStudy — 클럽 카드', () => {
   it('종료일을 옮겨 카드가 저장된 기간을 센다', () => {
-    const card = toJoinedStudy({ ...base, studyKind: 'CLUB', startAt: '2027-02-28T15:00:00Z', endAt: '2027-04-04T15:00:00Z' });
+    const card = toJoinedStudy({ ...base, studyKind: 'CLUB', startAt: '2027-03-01T00:00:00Z', endAt: '2027-04-05T00:00:00Z' });
     expect(cohortSpan(card)).toBe('2027-03-01 ~ 2027-04-04');
   });
 });

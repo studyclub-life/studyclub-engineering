@@ -15,16 +15,16 @@ vi.mock('@/features/schedule/StudyManageShell', () => ({
       kind: 'club',
       title: { ko: '얼리버드', en: '얼리버드' },
       program: { id: '9', title: { ko: '얼리버드', en: '얼리버드' }, kind: 'club' },
-      startAt: '2026-11-30T15:00:00Z',
+      startAt: '2026-12-01T00:00:00Z',
     },
     captain: manage.captain,
     setDirty: manage.setDirty,
   }),
 }));
 
-// 오늘은 2026-12-03(KST). 클럽 회차는 그 날 0시(KST) = 전날 15:00Z
+// 오늘은 2026-12-03(UTC). 클럽 회차는 그 날 0시(UTC)
 const NOW = new Date('2026-12-03T03:00:00Z');
-const at = (month: number, day: number) => new Date(Date.UTC(2026, month - 1, day - 1, 15)).toISOString();
+const at = (month: number, day: number) => new Date(Date.UTC(2026, month - 1, day)).toISOString();
 
 function roster(studyId: number, month: number) {
   const base = studyId * 100;

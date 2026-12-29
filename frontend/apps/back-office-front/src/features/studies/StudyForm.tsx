@@ -93,9 +93,10 @@ function CharCount({ len, max }: { len: number; max: number }) {
   );
 }
 
-/** 날짜 · 시각 칸의 기준 시간대 (POL-0006). */
-function ZoneLine() {
+/** 날짜 · 시각 칸의 기준 시간대 (POL-0006). 클럽은 헤더와 상관없이 UTC+0 이다 (POL-0012). */
+function ZoneLine({ club }: { club: boolean }) {
   const zone = useDisplayTimeZone();
+  if (club) return <p className='type-label-sm text-fg-muted'>입력 일시 기준은 UTC+0입니다.</p>;
   return (
     <p className='type-label-sm text-fg-muted'>
       <ZoneValue>{`입력 일시 기준은 ${zoneLabel(zone, 'ko')}입니다.`}</ZoneValue>
@@ -322,7 +323,7 @@ export function StudyForm({
   afterKind?: ReactNode;
 }) {
   const set = <K extends keyof StudyFormValues>(key: K, v: StudyFormValues[K]) => onChange({ ...value, [key]: v });
-  // 클럽의 진행 시작일 · 종료일은 서울 날짜라 표시 시간대를 바꿔도 달라지지 않는다
+  // 클럽의 진행 시작일 · 종료일은 UTC 날짜라 표시 시간대를 바꿔도 달라지지 않는다
   const flashDates = mode === 'edit' && value.kind !== 'CLUB';
 
   return (
@@ -372,13 +373,15 @@ export function StudyForm({
         help={value.kind === 'STUDY' ? '입력하면 신청 폼에 일정 참여 확인 문항이 자동으로 추가됩니다.' : undefined}
       />
 
-      <RecruitmentTimeZoneField
-        value={value.recruitmentTimeZones}
-        error={errors.recruitmentTimeZones}
-        onChange={(next) => set('recruitmentTimeZones', next)}
-      />
+      {value.kind === 'STUDY' && (
+        <RecruitmentTimeZoneField
+          value={value.recruitmentTimeZones}
+          error={errors.recruitmentTimeZones}
+          onChange={(next) => set('recruitmentTimeZones', next)}
+        />
+      )}
 
-      <ZoneLine />
+      <ZoneLine club={value.kind === 'CLUB'} />
 
       {value.kind === 'STUDY' && (
         <div className='grid gap-3 sm:grid-cols-2'>
@@ -448,7 +451,7 @@ export function StudyForm({
             value={value.startAt}
             onChange={(value) => set('startAt', value)}
             error={errors.startAt}
-            help={value.kind === 'CLUB' ? '기본값은 다음 달 첫 월요일입니다. 클럽 날짜는 한국 시간입니다.' : undefined}
+            help={value.kind === 'CLUB' ? '기본값은 다음 달 첫 월요일입니다. 클럽 날짜는 UTC+0 기준입니다.' : undefined}
           />
         </ZoneValue>
 

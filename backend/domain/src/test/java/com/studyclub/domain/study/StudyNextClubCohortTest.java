@@ -15,7 +15,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 class StudyNextClubCohortTest {
 
-    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
+    private static final ZoneId UTC = ZoneId.of("UTC");
 
     @ParameterizedTest(name = "{0}~{1} 다음 기수는 {2}~{3}")
     @CsvSource({
@@ -34,7 +34,7 @@ class StudyNextClubCohortTest {
         assertThat(next.getEndAt()).isEqualTo(midnight(nextEnd.plusDays(1)));
         assertThat(next.getCohortMonth()).isEqualTo(nextStart.withDayOfMonth(1));
         assertThat(current.nextCohortRecruitDeadline())
-                .isEqualTo(end.atTime(23, 59, 59).atZone(KST).toInstant());
+                .isEqualTo(end.atTime(23, 59, 59).atZone(UTC).toInstant());
     }
 
     @Test
@@ -75,11 +75,11 @@ class StudyNextClubCohortTest {
     }
 
     private static Instant midnight(LocalDate day) {
-        return day.atStartOfDay(KST).toInstant();
+        return day.atStartOfDay(UTC).toInstant();
     }
 
     @Test
-    @DisplayName("다음 달 기수 - 다음 달 1일 0시(KST)부터 그다음 달 1일 0시까지, 작성 중, 복사 목록만 옮기고 담당 캡틴은 만든 사람")
+    @DisplayName("다음 달 기수 - 다음 달 1일 0시(UTC)부터 그다음 달 1일 0시까지, 작성 중, 복사 목록만 옮기고 담당 캡틴은 만든 사람")
     void nextClubCohort() {
         Study current =
                 Study.builder()
@@ -121,7 +121,7 @@ class StudyNextClubCohortTest {
     }
 
     @Test
-    @DisplayName("기수의 달 - COHORT_MONTH 가 없으면 시작일을 KST 로 본 달. 둘 다 없으면 다음 달 기수를 만들 수 없다(400)")
+    @DisplayName("기수의 달 - COHORT_MONTH 가 없으면 시작일을 UTC 로 본 달. 둘 다 없으면 다음 달 기수를 만들 수 없다(400)")
     void cohortMonthFallsBackToStart() {
         Study noMonth =
                 Study.builder()
@@ -155,7 +155,7 @@ class StudyNextClubCohortTest {
     }
 
     @Test
-    @DisplayName("다음 기수의 달 · 모집 마감 - 종료일 다음 날의 달, 마감은 종료일 23:59:59(KST). 종료일이 없으면 둘 다 null")
+    @DisplayName("다음 기수의 달 · 모집 마감 - 종료일 다음 날의 달, 마감은 종료일 23:59:59(UTC). 종료일이 없으면 둘 다 null")
     void nextCohortMonthAndDeadline() {
         Study december =
                 Study.builder()
@@ -167,7 +167,7 @@ class StudyNextClubCohortTest {
                         .build();
         assertThat(december.nextCohortMonth()).isEqualTo(YearMonth.of(2027, 1));
         assertThat(december.nextCohortRecruitDeadline())
-                .isEqualTo(Instant.parse("2026-12-31T14:59:59Z"));
+                .isEqualTo(Instant.parse("2026-12-31T23:59:59Z"));
 
         Study unknown = Study.builder().programId(3L).status(StudyStatus.DRAFT).build();
         assertThat(unknown.nextCohortMonth()).isNull();
@@ -227,6 +227,6 @@ class StudyNextClubCohortTest {
     }
 
     private static Instant at(int year, int month, int day) {
-        return LocalDate.of(year, month, day).atStartOfDay(KST).toInstant();
+        return LocalDate.of(year, month, day).atStartOfDay(UTC).toInstant();
     }
 }

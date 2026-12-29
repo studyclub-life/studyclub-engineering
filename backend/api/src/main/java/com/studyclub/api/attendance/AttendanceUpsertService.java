@@ -9,6 +9,7 @@ import com.studyclub.domain.attendance.StudyAttendanceRepository;
 import com.studyclub.domain.participant.ParticipantStatus;
 import com.studyclub.domain.participant.StudyParticipant;
 import com.studyclub.domain.participant.StudyParticipantRepository;
+import com.studyclub.domain.study.ClubPeriod;
 import com.studyclub.domain.study.GroupType;
 import com.studyclub.domain.study.Study;
 import com.studyclub.domain.study.StudyGroup;
@@ -18,7 +19,6 @@ import com.studyclub.domain.study.StudyMeetingRepository;
 import com.studyclub.domain.study.StudyRepository;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -142,8 +142,6 @@ public class AttendanceUpsertService {
         writeUpdates(studyId, studyGroupId, request.updates());
     }
 
-    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
-
     private void writeUpdates(
             Long studyId,
             Long studyGroupId,
@@ -202,14 +200,14 @@ public class AttendanceUpsertService {
             Map<Long, StudyMeeting> meetingById,
             Map<Long, StudyParticipant> participantById) {
         Instant now = Instant.now();
-        LocalDate today = LocalDate.ofInstant(now, KST);
+        LocalDate today = LocalDate.ofInstant(now, ClubPeriod.ZONE);
         for (int i = 0; i < items.size(); i++) {
             AttendanceUpsertRequest.AttendanceUpsertItem item = items.get(i);
             AttendanceStatus status = statuses.get(i);
             StudyMeeting meeting = meetingById.get(item.meetingId());
             StudyParticipant participant = participantById.get(item.participantId());
 
-            LocalDate meetingDate = LocalDate.ofInstant(meeting.getScheduledAt(), KST);
+            LocalDate meetingDate = LocalDate.ofInstant(meeting.getScheduledAt(), ClubPeriod.ZONE);
 
             // 기수가 시작하기 전에는 출석을 받지 않는다 — 미리 내는 휴가도 시작한 뒤부터. 시작 전에 달을 옮기면 회차를 다시 만드는데, 그때 지울
             // 출석이 생기지 않게 한다 (2026-12-13, specs/club-cohort/spec.md 「출석」)
@@ -224,7 +222,8 @@ public class AttendanceUpsertService {
             }
 
             if (participant.getLeftAt() != null) {
-                LocalDate withdrawalDate = LocalDate.ofInstant(participant.getLeftAt(), KST);
+                LocalDate withdrawalDate =
+                        LocalDate.ofInstant(participant.getLeftAt(), ClubPeriod.ZONE);
                 if (meetingDate.isAfter(withdrawalDate)) {
                     throw new BusinessException(
                             ErrorCode.INVALID_INPUT, "참여 중단 뒤의 회차는 출석을 저장할 수 없습니다.");

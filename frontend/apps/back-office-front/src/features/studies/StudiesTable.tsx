@@ -334,7 +334,7 @@ function StatusTooltip({
   );
 }
 
-/** 클럽 기수의 진행 날짜는 누가 보든 서울 날짜라, 표시 시간대를 따르지 않고 빛나지도 않는다. */
+/** 클럽 기수의 진행 날짜는 누가 보든 UTC 날짜라, 표시 시간대를 따르지 않고 빛나지도 않는다. */
 function isClub(study: Study) {
   return study.kind === 'club' || study.program?.kind === 'club';
 }
@@ -600,7 +600,7 @@ export function StudiesTable({ list }: { list: StudyListData }) {
                     </td>
                     <td className='tnum whitespace-nowrap type-label-sm text-fg-secondary'>
                       <ZoneValue when={!isClub(s) && Boolean(s.startAt)}>
-                        {zonedDate(s.startAt, isClub(s) ? 'Asia/Seoul' : displayTz) ?? toISODate(s.date) ?? '미정'}
+                        {zonedDate(s.startAt, isClub(s) ? 'UTC' : displayTz) ?? toISODate(s.date) ?? '미정'}
                       </ZoneValue>
                     </td>
                     <td

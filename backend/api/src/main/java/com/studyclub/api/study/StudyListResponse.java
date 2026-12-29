@@ -2,6 +2,7 @@ package com.studyclub.api.study;
 
 import com.studyclub.common.time.FormattedInstant;
 import com.studyclub.common.time.TimeZoneFormatService;
+import com.studyclub.domain.study.ClubPeriod;
 import com.studyclub.domain.study.RecruitStatus;
 import com.studyclub.domain.study.RecruitmentTimeZones;
 import com.studyclub.domain.study.Study;
@@ -60,6 +61,9 @@ public record StudyListResponse(
                 String displayTimeZone,
                 Instant now,
                 Instant kickoffAt) {
+            // 클럽의 날짜는 보는 사람 시간대로 환산하지 않고 UTC 날짜다 (POL-0012)
+            String dateZone =
+                    studyKind == StudyKind.CLUB ? ClubPeriod.ZONE.getId() : displayTimeZone;
             return new StudySummary(
                     study.getId(),
                     study.getProgramId(),
@@ -80,9 +84,9 @@ public record StudyListResponse(
                     recruitmentCapacity,
                     crewCount,
                     recruitDeadlineAt,
-                    TimeZoneFormatService.formatDeadline(recruitDeadlineAt, displayTimeZone, now),
+                    TimeZoneFormatService.formatDeadline(recruitDeadlineAt, dateZone, now),
                     study.getStartAt(),
-                    TimeZoneFormatService.format(study.getStartAt(), displayTimeZone),
+                    TimeZoneFormatService.format(study.getStartAt(), dateZone),
                     study.getEndAt(),
                     study.isClosingSoon(recruitDeadlineAt, now),
                     kickoffAt,

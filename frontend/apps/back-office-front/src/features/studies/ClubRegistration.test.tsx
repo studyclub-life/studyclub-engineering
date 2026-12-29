@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { detailToForm } from '@/features/studies/form-schema';
+import { detailToForm, EMPTY_FORM, formToCreatePayload } from '@/features/studies/form-schema';
 import { StudyCreateDialog } from '@/features/studies/StudyCreateDialog';
 import type { ApiStudyDetail } from '@/features/studies/types';
 
@@ -50,11 +50,11 @@ it('서식 단추는 고른 구간을 감싸고 줄 서식은 줄 머리에 붙�
   expect(applyMarkdown('', 0, 0, 'heading')).toEqual({ value: '## ', start: 3, end: 3 });
 });
 
-it('클럽 기수의 날짜는 운영자 시간대와 관계없이 한국 날짜다', () => {
+it('클럽 기수의 날짜는 운영자 시간대와 관계없이 UTC 날짜다', () => {
   const detail = {
     studyKind: 'CLUB',
-    startAt: '2027-01-03T15:00:00Z',
-    endAt: '2027-01-31T15:00:00Z',
+    startAt: '2027-01-04T00:00:00Z',
+    endAt: '2027-02-01T00:00:00Z',
     recruitDeadlineAt: null,
     kickoffAt: null,
     recruitmentTimeZones: { mode: 'unset', zones: [] },
@@ -76,4 +76,13 @@ it('출석 판은 넘겨받은 날짜를 열로 둔다 — 다음 달 날짜는 
   );
   expect(screen.getByText('4/1')).toBeInTheDocument();
   expect(screen.getByText('31')).toBeInTheDocument();
+});
+
+it('클럽은 고른 값과 상관없이 「한국 미국 동시」로 보낸다', () => {
+  const form = { ...EMPTY_FORM, kind: 'CLUB' as const, recruitmentTimeZones: { mode: 'unset' as const, zones: [] } };
+
+  expect(formToCreatePayload(form, 'Asia/Seoul').recruitmentTimeZones).toEqual({ mode: 'all', zones: [] });
+  expect(formToCreatePayload({ ...form, kind: 'STUDY' }, 'Asia/Seoul').recruitmentTimeZones).toEqual(
+    form.recruitmentTimeZones,
+  );
 });

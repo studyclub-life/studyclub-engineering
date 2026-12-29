@@ -4,15 +4,20 @@ import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.ZoneId;
 import java.time.temporal.TemporalAdjusters;
 
 /**
- * 클럽 기수의 기본 진행 기간 (POL-0012 「기수 기간」). 날짜는 KST 다. 기간 규칙이 다른 클럽이 생기면 여기에 규칙을 더한다.
+ * 클럽 기수의 기본 진행 기간 (POL-0012 「기수 기간」). 날짜는 UTC+0 이다 (하루는 서울 오전 9시에 시작한다). 기간 규칙이 다른 클럽이 생기면 여기에 규칙을
+ * 더한다.
  *
  * @param firstDay 첫 진행일
  * @param lastDay 마지막 진행일(포함)
  */
 public record ClubPeriod(LocalDate firstDay, LocalDate lastDay) {
+
+    /** 클럽의 모든 날짜 판정 — 진행 기간 · 회차 · 출석의 「오늘」 · 모집 마감 — 을 세는 시간대 (POL-0012). */
+    public static final ZoneId ZONE = ZoneId.of("UTC");
 
     /** 그 달의 첫 월요일부터 다음 달 첫 월요일 전날까지 — 이어지는 기수 사이에 빈 날이 없다. */
     public static ClubPeriod of(YearMonth month) {
@@ -24,18 +29,18 @@ public record ClubPeriod(LocalDate firstDay, LocalDate lastDay) {
         return new ClubPeriod(firstDay, of(cohortMonth).lastDay());
     }
 
-    /** 작성 시각의 KST 달 다음 달 기간. */
+    /** 작성 시각의 UTC 달 다음 달 기간. */
     public static ClubPeriod following(Instant writtenAt) {
-        return of(YearMonth.from(writtenAt.atZone(MeetingSchedule.DEFAULT_ZONE)).plusMonths(1));
+        return of(YearMonth.from(writtenAt.atZone(ZONE)).plusMonths(1));
     }
 
     public Instant startAt() {
-        return firstDay.atStartOfDay(MeetingSchedule.DEFAULT_ZONE).toInstant();
+        return firstDay.atStartOfDay(ZONE).toInstant();
     }
 
     /** 마지막 진행일 다음 날 0시. */
     public Instant endAt() {
-        return lastDay.plusDays(1).atStartOfDay(MeetingSchedule.DEFAULT_ZONE).toInstant();
+        return lastDay.plusDays(1).atStartOfDay(ZONE).toInstant();
     }
 
     private static LocalDate firstMonday(YearMonth month) {

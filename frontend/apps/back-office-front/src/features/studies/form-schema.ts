@@ -111,8 +111,8 @@ export function endAtToLastDay(iso: string | null, tz: string): string {
  * @param tz POL-0006 표시 시간대 — `useDisplayTimeZone()` 결과를 넘긴다.
  */
 export function detailToForm(d: ApiStudyDetail, tz: string): StudyFormValues {
-  // 클럽 기수의 날짜는 누가 보든 한국 날짜다 (POL-0012)
-  const periodZone = d.studyKind === 'CLUB' ? 'Asia/Seoul' : tz;
+  // 클럽 기수의 날짜(진행 기간 · 모집 마감일)는 누가 보든 UTC 날짜다 (POL-0012)
+  const periodZone = d.studyKind === 'CLUB' ? 'UTC' : tz;
   return {
     programMode: 'existing',
     kind: d.studyKind,
@@ -121,7 +121,7 @@ export function detailToForm(d: ApiStudyDetail, tz: string): StudyFormValues {
     summary: d.oneLineSummary,
     description: d.description ?? '',
     category: d.category,
-    deadline: toDisplayDate(d.recruitDeadlineAt, tz),
+    deadline: toDisplayDate(d.recruitDeadlineAt, periodZone),
     capacity: d.capacity == null ? '' : String(d.capacity),
     unlimited: d.capacity == null,
     schedule: d.schedule ?? '',
@@ -209,7 +209,8 @@ export function formToCreatePayload(form: StudyFormValues, tz: string): StudyCre
   if (form.kind === 'CLUB') payload.programTitle = form.programTitle.trim();
   if (form.description.trim()) payload.description = form.description;
   if (form.schedule.trim()) payload.schedule = form.schedule.trim();
-  payload.recruitmentTimeZones = form.recruitmentTimeZones;
+  // 클럽은 항상 「한국 미국 동시」다 — 고르는 칸이 없다 (POL-0012)
+  payload.recruitmentTimeZones = form.kind === 'CLUB' ? { mode: 'all', zones: [] } : form.recruitmentTimeZones;
   if (!form.unlimited) payload.capacity = Number(form.capacity.trim());
   if (form.startAt) payload.startAt = form.startAt;
   if (form.endAt) payload.endAt = form.endAt;
@@ -268,7 +269,7 @@ export const studyFormSchemaFor = (initial: StudyFormValues) =>
     if (!f.summary.trim()) e.summary = '한 줄 소개를 입력하세요.';
     else if (f.summary.trim().length > SUMMARY_MAX_LENGTH) e.summary = `${SUMMARY_MAX_LENGTH}자 이내로 입력하세요.`;
     if (!f.category) e.category = '카테고리를 선택하세요.';
-    if (f.recruitmentTimeZones.mode === 'selected' && !f.recruitmentTimeZones.zones.length)
+    if (f.kind === 'STUDY' && f.recruitmentTimeZones.mode === 'selected' && !f.recruitmentTimeZones.zones.length)
       e.recruitmentTimeZones = '지역을 하나 이상 선택해 주세요.';
     // 킥오프는 선택 — 일자 · 시각 중 하나만 채우면 나머지를 채우게 한다
     if (!f.kickoffAt && f.kickoffTime) e.kickoffAt = '킥오프 일자를 입력하세요.';

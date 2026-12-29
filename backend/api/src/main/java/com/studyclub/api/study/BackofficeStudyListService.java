@@ -9,6 +9,7 @@ import com.studyclub.domain.account.Account;
 import com.studyclub.domain.account.AccountRepository;
 import com.studyclub.domain.participant.ParticipantRole;
 import com.studyclub.domain.participant.StudyParticipantRepository;
+import com.studyclub.domain.study.ClubPeriod;
 import com.studyclub.domain.study.RecruitmentTimeZones;
 import com.studyclub.domain.study.Study;
 import com.studyclub.domain.study.StudyKind;
@@ -234,6 +235,10 @@ public class BackofficeStudyListService {
                                     recruitment != null
                                             ? recruitment.timeZones()
                                             : RecruitmentTimeZones.UNSET;
+                            String dateZone =
+                                    program.getStudyKind() == StudyKind.CLUB
+                                            ? ClubPeriod.ZONE.getId()
+                                            : displayTimeZone;
                             return new BackofficeStudyListResponse.StudySummary(
                                     study.getId(),
                                     study.getProgramId(),
@@ -247,11 +252,9 @@ public class BackofficeStudyListService {
                                             capacityHolderCount, deadline, capacity, asOf),
                                     recruitment != null ? recruitment.getStartAt() : null,
                                     deadline,
-                                    TimeZoneFormatService.formatDeadline(
-                                            deadline, displayTimeZone, asOf),
+                                    TimeZoneFormatService.formatDeadline(deadline, dateZone, asOf),
                                     study.getStartAt(),
-                                    TimeZoneFormatService.format(
-                                            study.getStartAt(), displayTimeZone),
+                                    TimeZoneFormatService.format(study.getStartAt(), dateZone),
                                     program.getStudyKind() == StudyKind.CLUB
                                             ? Objects.toString(study.clubCohortMonth(), null)
                                             : null,
