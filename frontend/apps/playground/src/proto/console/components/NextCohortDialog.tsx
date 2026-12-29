@@ -7,6 +7,7 @@ import { daysIn, fullDate, isoDay, monthOf } from '@console/lib/clubs';
 import { Button, HelpPopover, Input, Modal, toast } from '@studyclub/ui';
 
 import type { ClubSheet } from '@/proto/club/sheet';
+import { withCohortZone } from '@/proto/lib/club-zone';
 
 /**
  * 다음 달 기수 만들기 — 지금 「다음 달 시트를 복사해 새로 만드는 일」을 버튼 하나로.
@@ -87,10 +88,10 @@ export function NextCohortDialog({
           </dd>
           <dt className='text-fg-muted'>진행</dt>
           <dd className='tnum text-fg'>
-            {fullDate(period.startAt)} ~ {fullDate(period.endAt)}
+            {withCohortZone(`${fullDate(period.startAt)} ~ ${fullDate(period.endAt)}`)}
           </dd>
           <dt className='text-fg-muted'>모집 마감</dt>
-          <dd className='tnum text-fg'>{fullDate(period.deadline)}</dd>
+          <dd className='tnum text-fg'>{withCohortZone(fullDate(period.deadline))}</dd>
           <dt className='text-fg-muted'>기타</dt>
           <dd className='text-fg-secondary'>소개 · 신청 폼 · 디스코드 · 자료실을 이번 기수에서 그대로 가져옵니다</dd>
         </dl>

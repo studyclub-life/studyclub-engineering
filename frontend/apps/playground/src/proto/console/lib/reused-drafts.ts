@@ -85,6 +85,7 @@ export async function saveReusedDraft(form: StudyFormValues, source: Study | und
     id: `reused-draft-${number}`,
     study_id: number,
     kind: form.kind,
+    ...(form.kind === 'club' && { cohortTimeZone: zone }),
     format: 'online',
     program: {
       id: form.programId || String(number),

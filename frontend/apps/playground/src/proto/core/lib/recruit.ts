@@ -5,6 +5,7 @@ import { t } from '@core/lib/i18n';
 import { type RecruitState } from '@studyclub/types';
 import { toISODate } from '@studyclub/utils';
 
+import { withCohortZone } from '@/proto/lib/club-zone';
 import { recruitState, recruitmentDeadlineLabel, recruitmentDaysLeft } from '@/proto/lib/recruitment-deadline';
 
 export { recruitState, toISODate };
@@ -42,7 +43,9 @@ export function recruitDeadline(study: Study, locale: Locale, zone = 'Asia/Seoul
 
 /** 시작일 표시값 — `STUDY.START_AT` 이 없으면 「미정」. */
 export function studyStartValue(study: Study, locale: Locale): string {
-  return toISODate(study.startAt) ?? t({ ko: '미정', en: 'TBD' }, locale);
+  const date = toISODate(study.startAt);
+  if (!date) return t({ ko: '미정', en: 'TBD' }, locale);
+  return study.kind === 'club' || study.program?.kind === 'club' ? withCohortZone(date, study, locale) : date;
 }
 
 /** 킥오프 날짜(`YYYY-MM-DD`). 시간대 없는 벽시계 값은 적힌 날짜 그대로, `Z`·오프셋이 붙은 값은 표시 시간대의 날짜로. */
@@ -70,7 +73,9 @@ export function studyDateLine(study: Study, locale: Locale, zone = 'Asia/Seoul',
     ...(kickoff ? [[t({ ko: '킥오프', en: 'Kickoff' }, locale), kickoff]] : []),
     ...(start ? [[t({ ko: '시작', en: 'Starts' }, locale), start]] : []),
   ].map(([label, date]) => `${label} ${formatDate(date!)}`);
-  return parts.length ? parts.join(' · ') : undefined;
+  if (!parts.length) return undefined;
+  const line = parts.join(' · ');
+  return study.kind === 'club' || study.program?.kind === 'club' ? withCohortZone(line, study, locale) : line;
 }
 
 /**

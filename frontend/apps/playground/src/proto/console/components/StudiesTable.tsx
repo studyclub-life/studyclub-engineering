@@ -20,6 +20,7 @@ import { STUDY_CATEGORIES, applyFormUrl, categoriesOf, lifecycleState, publishSt
 import { ArrowDown, ArrowUp, Check, Minus, Search } from 'lucide-react';
 
 import { isReusedDraft, reusedDraftVisibility, updateReusedDraft } from '../lib/reused-drafts';
+import { withCohortZone } from '@/proto/lib/club-zone';
 import {
   recruitState,
   recruitmentDeadlineAt,
@@ -270,7 +271,11 @@ const COLUMNS: Column[] = [
     label: '스터디 시작일',
     cellClass: 'tnum whitespace-nowrap type-label-sm text-fg-secondary',
     anno: 'list:3',
-    render: ({ s }) => toISODate(s.startAt) ?? <span className='text-fg-muted'>미정</span>,
+    render: ({ s }) => {
+      const date = toISODate(s.startAt);
+      if (!date) return <span className='text-fg-muted'>미정</span>;
+      return s.kind === 'club' || s.program?.kind === 'club' ? withCohortZone(date, s) : date;
+    },
   },
   {
     key: 'form',
