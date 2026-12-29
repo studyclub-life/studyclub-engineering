@@ -92,6 +92,31 @@ class ClubUtcDatesIntegrationTest {
     }
 
     @Test
+    @DisplayName("성공 - 날짜만 보낸 클럽 모집 마감은 UTC 의 23:59:59 이고, 어느 헤더에서도 같은 날짜로 읽힌다")
+    void dateOnlyDeadline_isUtc() {
+        Long studyId = createClub("마감 날짜", "America/Los_Angeles");
+        LocalDate deadline = first.minusDays(5);
+
+        assertThat(
+                        patch(
+                                        studyId,
+                                        "America/Los_Angeles",
+                                        Map.of("recruitDeadline", deadline.toString()))
+                                .getStatusCode()
+                                .is2xxSuccessful())
+                .isTrue();
+
+        assertThat(
+                        instantOf(
+                                "SELECT RECRUIT_DEADLINE_AT FROM STUDY_RECRUITMENT WHERE STUDY_ID = ?",
+                                studyId))
+                .isEqualTo(deadline.atTime(23, 59, 59).atZone(UTC).toInstant());
+        Map<?, ?> detail = get("/api/admin/studies/" + studyId + "?displayTimeZone=Asia/Seoul");
+        assertThat(((Map<?, ?>) detail.get("recruitDeadlineFormatted")).get("localDate"))
+                .isEqualTo(deadline.toString());
+    }
+
+    @Test
     @DisplayName("성공 - 종료일만 고쳐도 UTC 날짜로 읽고 회차를 맞춘다")
     void patchEnd_readsUtcDate() {
         Long studyId = createClub("종료일 변경", "America/New_York");

@@ -575,12 +575,12 @@ export function StudiesTable({ list }: { list: StudyListData }) {
                       className='tnum whitespace-nowrap type-label-sm text-fg-secondary'
                       title={
                         s.recruitment?.deadline?.includes('T')
-                          ? formatInstant(s.recruitment.deadline, displayTz)
+                          ? formatInstant(s.recruitment.deadline, isClub(s) ? 'UTC' : displayTz)
                           : undefined
                       }
                     >
-                      <ZoneValue when={Boolean(s.recruitment?.deadline)}>
-                        {displayDate(s.recruitment?.deadline, displayTz)}
+                      <ZoneValue when={!isClub(s) && Boolean(s.recruitment?.deadline)}>
+                        {displayDate(s.recruitment?.deadline, isClub(s) ? 'UTC' : displayTz)}
                       </ZoneValue>
                     </td>
                     <td>

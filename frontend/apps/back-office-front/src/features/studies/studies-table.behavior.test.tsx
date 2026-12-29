@@ -248,6 +248,19 @@ describe('표시 시간대를 바꿨을 때', () => {
       localStorage.removeItem(USER_KEY);
     }
   });
+
+  it('클럽의 모집 마감은 헤더가 서울이어도 UTC 날짜다', () => {
+    render(
+      <StudiesTable
+        list={page([
+          study(1, '얼리버드', { kind: 'club', recruitment: { status: 'open', deadline: '2026-12-31T23:59:59Z' } }),
+        ])}
+      />,
+    );
+
+    expect(screen.getByText('2026-12-31')).toBeInTheDocument();
+    expect(screen.queryByText('2027-01-01')).not.toBeInTheDocument();
+  });
 });
 
 describe('담당 캡틴 열', () => {
