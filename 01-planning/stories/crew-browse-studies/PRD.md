@@ -190,7 +190,7 @@ flowchart LR
   - 페이지 번호를 주소에 둔다(?page=3). 1페이지면 주소에서 뺀다
   - 상세를 보고 뒤로 오면 보던 페이지가 그대로다
   - 검색어나 필터를 바꾸면 1페이지로 돌아간다
-  - page 는 숫자 형식의 1 이상 정수만 인정한다. 그 밖의 값과 없는 페이지는 1페이지를 보이고 주소에서 뺀다
+  - page 는 앞자리에 0 이 없는 1 이상의 정수만 인정한다(02 는 인정하지 않는다). 그 밖의 값과 없는 페이지는 1페이지를 보이고 주소에서 뺀다
   - 번호 창은 @studyclub/ui Pagination 이 정한다. 최대 7칸, 나머지는 접는다
 - **데이터**: filtered studies 의 건수
 
@@ -255,8 +255,8 @@ erDiagram
 | FE | core-front `/studies` (`StudyBrowser`) | 있음 — `GET /api/studies` 연결, 킥오프·날짜 줄·바로 검색 반영 | `features/studies/queries.ts` · `FeaturedStudies.tsx` · `lib/api.ts` 의 낡은 `TODO(api)` 지우기 |
 | FE | core-front 목록 카드 배치·시간대 필터 | 카테고리가 제목 위, 필터 첫 값 「시간대 전체」 | 스터디 제목만 썸네일 아래에 두고 카테고리는 썸네일과 높이가 겹치게. 첫 값 「모집 시간대 전체」 (2026-12-25 결정) |
 | FE | core-front 목록 카드의 시간대 문구 | `동시` · 지역 이름 | `한국 미국 동시 진행` · `한국 단독 진행` · `미국 단독 진행` ([상세 PRD §6](../crew-view-study-detail/PRD.md)) |
-| FE | core-front `/studies` 의 `page` 값 검사 (`StudyBrowser`) | `Number()` 로 검사해 `2.0` · `1e0` · `0x2` · 앞뒤 공백도 인정 (2026-12-27 확인) | 숫자 형식(`/^\d+$/`)만 인정. `StudyBrowser.test.tsx` 에 케이스 추가 |
-| FE | core-front 「스터디 목록」 링크 복원 (`StudyDetailView` · `ApplyDialog`) | 조건 없는 `/{locale}/studies` 로 고정 (2026-12-27 확인) | 마지막 목록 조건 저장·읽기 함수를 `features/studies/` 한 곳에 두고 `StudyBrowser` 가 저장, 두 화면의 링크가 읽는다. 테스트 추가 |
+| FE | core-front `/studies` 의 `page` 값 검사 (`StudyBrowser`) | 있음 — `/^[1-9]\d*$/` 만 인정 (`02` · `2.0` 은 1페이지, 2026-12-29 확인) | 없음 |
+| FE | core-front 「스터디 목록」 링크 복원 (`StudyDetailView` · `ApplyDialog`) | 상세는 마지막 목록 조건으로 간다. 신청 완료 창(`ApplyDialog`)은 조건 없는 `/{locale}/studies` 로 고정 (2026-12-29 확인) | 신청 완료 창의 링크도 저장한 조건(`features/studies/list-return.ts`)을 읽게 하고 테스트 추가. 완료 기준 13 의 남은 부분이며 후속 작업 (2026-12-29 소유자 승인) |
 | BE | `GET /api/studies` | 구현완료 (`kickoffAt` · `kickoffAtFormatted` 포함) | 사이트 목록의 정원 인원을 신청 API 와 같은 기준으로 ([POL-0004](../../_registry/policies/POL-0004-application.md) 「백엔드와 어긋난 것」) |
 
 ### 데이터
