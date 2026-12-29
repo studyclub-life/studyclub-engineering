@@ -365,7 +365,7 @@
 | timezone | String (IANA) | N | 지역 이름이 있는 모든 IANA ([timezone §3.1](../timezone/spec.md)). 오프셋만 있는 ID 는 400, deprecated 링크는 정본으로 저장 |
 | moveUpcomingMeetings | Boolean | N | 기본 false. true 이고 `timezone` 이나 `startTime` 을 보냈을 때만 시작 전 회차를 옮긴다 |
 
-클럽 기수의 반에 `timezone` 을 보내면 400 `INVALID_INPUT` — 기본 반의 시간대는 기수 시간대라 이 API 로 바꾸지 않는다 ([club-cohort](../club-cohort/spec.md)). **미확정(소유자 확인 중)** (2026-12-29, 구현 전)
+클럽 기수의 반에 `timezone` 을 보내면 400 `INVALID_INPUT` — 기본 반의 시간대는 기수 시간대라 이 API 로 바꾸지 않는다. 날짜 계산은 기수 시간대 하나로 고정하고, 동시 진행은 모집 시간대로 표시한다 ([club-cohort](../club-cohort/spec.md)). 2026-12-29 소유자 확정, 구현 전
 
 기간(시작일 · 종료일)은 받지 않는다. 반의 기간은 저장하지 않고 첫 회차 ~ 마지막 회차로 계산한다.
 
@@ -396,7 +396,7 @@
 
 | 상태 | errorCode | 조건 |
 |------|-----------|------|
-| 400 | INVALID_INPUT | 이름 길이 밖 · 요일 0개 · 요일 키 밖 · startTime HH:mm 형식 밖 · 시간대 목록 밖 · 회차를 옮기면 지난 시각이 되는 회차가 있음 · 클럽 기수에 `timezone` 을 보냄(미확정) |
+| 400 | INVALID_INPUT | 이름 길이 밖 · 요일 0개 · 요일 키 밖 · startTime HH:mm 형식 밖 · 시간대 목록 밖 · 회차를 옮기면 지난 시각이 되는 회차가 있음 · 클럽 기수에 `timezone` 을 보냄 |
 | 401 · 403 | UNAUTHORIZED · FORBIDDEN | |
 | 404 | NOT_FOUND | 없는 스터디 · 반 · 킥오프 반(`GROUP_TYPE = KICKOFF`) |
 | 400 | MEETING_AFTER_STUDY_END | 회차를 옮기면 종료일과 같거나 뒤가 되는 회차가 있음 |

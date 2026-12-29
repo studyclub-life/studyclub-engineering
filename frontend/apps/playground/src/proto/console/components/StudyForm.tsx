@@ -707,6 +707,7 @@ function ProgramField({
   value: StudyFormValues;
   onChange: (next: StudyFormValues) => void;
 }) {
+  const zone = useDisplayTimeZone();
   const current = programs.find((p) => p.id === value.programId);
 
   if (mode === 'edit') {
@@ -754,7 +755,7 @@ function ProgramField({
             if (k === value.kind) return;
             const base = value.sourceId ? EMPTY_FORM : value;
             // 클럽은 다음 달 기간을 채우고, 스터디로 돌아오면 채운 날짜를 비운다
-            const period = k === 'club' ? firstCohortPeriod() : { startAt: '', endAt: '' };
+            const period = k === 'club' ? firstCohortPeriod(zone) : { startAt: '', endAt: '' };
             onChange({ ...base, ...period, kind: k });
           }}
         />

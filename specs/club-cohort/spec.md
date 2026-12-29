@@ -24,7 +24,7 @@
 |--------|------|------|------|------|
 | POST | /api/admin/studies/{studyId}/next-cohort | 다음 달 기수 만들기 — 복사 · 이어서 참여 · 미공개. **클럽 기수를 이어서 만드는 유일한 API** | O (ADMIN) | 스펙작성중 |
 | POST | /api/admin/studies | 스터디 등록 — `studyProgramId`(기존 클럽의 새 기수)를 받지 않는다. 새 클럽의 첫 기수만 만든다. 클럽이면 날마다 회차도 만든다(아래 「날마다 회차」, 구현완료) | O (ADMIN) | 구현완료 ([study](../study/spec.md) AC-7) |
-| GET | /api/admin/studies/club-period | 새 클럽 첫 기수의 기본 기간 — `{startDate, endDate}` (작성 시각 KST 다음 달). 등록 폼이 채우고 캡틴이 고칠 수 있다. 선택 Query `displayTimeZone`(헤더) — **미확정(소유자 확인 중)**: 「작성 시각의 다음 달」을 헤더 시간대로 셀지. 구현은 헤더 시간대 (2026-12-29) | O (ADMIN) | 구현완료 |
+| GET | /api/admin/studies/club-period | 새 클럽 첫 기수의 기본 기간 — `{startDate, endDate}` (캡틴 헤더 시간대의 오늘 기준 다음 달. 구현 전에는 KST). 등록 폼이 채우고 캡틴이 고칠 수 있다. 선택 Query `displayTimeZone`(헤더)로 「오늘」을 센다 (2026-12-29 소유자 확정) | O (ADMIN) | 구현완료 |
 | GET | /api/admin/studies/{studyId}/next-cohort | 다음 달 기수 날짜 미리보기 — `{startDate, endDate, recruitDeadlineDate, cohortTimeZone}`. `cohortTimeZone` 은 이어받을 이번 기수의 시간대(IANA, 저장값 없으면 `Asia/Seoul`)이고 날짜는 그 시간대 기준이다(2026-12-29, 구현 전). 클럽이 아니면 400, 없으면 404 | O (ADMIN) | 구현완료 |
 | POST | /api/admin/studies/{studyId}/publish | 모집 시작 — 기존 공개 그대로 | O (ADMIN) | 구현완료 |
 | GET · POST | /api/admin/studies/{studyId}/attendances | 캡틴 출석부 — 기존 출석 (클럽 차이는 아래) | O (ADMIN) | 구현완료 · `undoWithdrawals[]` 추가 |
