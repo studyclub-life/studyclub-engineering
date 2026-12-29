@@ -27,8 +27,9 @@ vi.mock('@/features/profile/discord', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/features/profile/discord')>()),
   syncDiscordNickname: vi.fn(async () => '홍길동/SWE/서울/백엔드'),
 }));
+const stored = vi.hoisted(() => ({ application: undefined as object | undefined }));
 vi.mock('@/features/applications/storage', () => ({
-  getApplication: () => undefined,
+  getApplication: () => stored.application,
   addApplication: vi.fn(),
 }));
 vi.mock('@/lib/analytics', () => ({ track: vi.fn() }));
@@ -119,6 +120,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   push.mockClear();
   session.user = { id: 7 };
+  stored.application = undefined;
   window.sessionStorage.clear();
 });
 
@@ -608,5 +610,50 @@ describe('스터디 신청 — 제출 중 세션 끊김', () => {
 
     expect(onClose).toHaveBeenCalled();
     expect(window.sessionStorage.length).toBe(0);
+  });
+});
+
+describe('스터디 신청 — 다른 탭에서 먼저 신청한 뒤', () => {
+  async function open(replies: (Response | Error)[]) {
+    const onClose = vi.fn();
+    const onSubmitted = vi.fn();
+    const fetch = mount([{ ...form([], 'v1'), questions: [], askAvailableDays: false }], replies, {
+      onClose,
+      onSubmitted,
+    });
+    await screen.findByRole('textbox', { name: /디스코드 서버 별명/ });
+    const posts = () => fetch.mock.calls.filter(([, init]) => init?.method === 'POST').length;
+    return { onClose, onSubmitted, posts };
+  }
+
+  async function expectDone({ onClose, onSubmitted }: { onClose: () => void; onSubmitted: () => void }) {
+    expect(await screen.findByRole('heading', { name: '스터디 신청 완료' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '내 스터디 (새 창)' })).toBeInTheDocument();
+    expect(onSubmitted).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: '닫기' }));
+    expect(onSubmitted).toHaveBeenCalledOnce();
+    expect(onClose).toHaveBeenCalledOnce();
+  }
+
+  it('「신청」을 누르면 요청 없이 완료 화면을 보이고, 닫을 때 상세에 알린다', async () => {
+    const view = await open([]);
+    stored.application = { studyId: 'study-1' };
+    await userEvent.click(screen.getByRole('button', { name: '신청' }));
+
+    await expectDone(view);
+    expect(view.posts()).toBe(0);
+  });
+
+  it('「다시 시도」를 눌러도 요청 없이 완료 화면을 보인다', async () => {
+    const view = await open([new TypeError('Failed to fetch')]);
+    await userEvent.click(screen.getByRole('button', { name: '신청' }));
+    const retry = await screen.findByRole('button', { name: '다시 시도' });
+    stored.application = { studyId: 'study-1' };
+    await userEvent.click(retry);
+
+    await expectDone(view);
+    expect(view.posts()).toBe(1);
   });
 });

@@ -435,7 +435,7 @@ export function ApplyDialog({
   }: FormValues) {
     if (saving || submitting.current) return;
     if (getApplication(study.id)) {
-      onSubmitted();
+      setDone(true);
       return;
     }
 
