@@ -190,7 +190,7 @@ STUDY_ATTENDANCE {
 | meetings[].id | Long | N | 미팅 ID. 킥오프가 있으면 맨 앞이 킥오프 회차다(조회 로직 4-1) | STUDY_MEETING.ID |
 | meetings[].scheduledAt | String | N | 예정 시각 (ISO 8601) | STUDY_MEETING.SCHEDULED_AT |
 | meetings[].type | String | N | `KICKOFF` · `REGULAR`. 킥오프 반(`GROUP_TYPE = KICKOFF`) 소속 회차면 `KICKOFF` — 화면은 이 값으로 킥오프 칸을 그리고 미리보기 출석률에서 뺀다 (2026-12-11, core-front `features/attendance/AttendanceTabContent.tsx`. 이 값이 없는 옛 응답만 회차 목록과 시각을 맞춰 판정한다) | 계산: STUDY_GROUP.GROUP_TYPE |
-| meetings[].date | String | Y | 클럽 기수 전용 — 회차의 날짜 `YYYY-MM-DD` (UTC — 2026-12-30 확정, 구현완료). 일반 스터디는 null ([club-cohort](../club-cohort/spec.md) 「출석」) | 계산: STUDY_MEETING.SCHEDULED_AT |
+| meetings[].date | String | Y | 클럽 기수 전용 — 회차의 날짜 `YYYY-MM-DD` (UTC — 2026-12-30 확정, 구현중). 일반 스터디는 null ([club-cohort](../club-cohort/spec.md) 「출석」) | 계산: STUDY_MEETING.SCHEDULED_AT |
 | meetings[].beforeStart | Boolean | N | 클럽 기수의 시작 전 날이면 true — 화면은 그 칸의 입력을 막는다, 출석률에서 빠지고 저장은 400. 일반 스터디는 항상 false (2026-12-13, ZAPP #232) | 계산: STUDY.START_AT |
 | participants[].participantId | Long | N | | STUDY_PARTICIPANT.ID |
 | participants[].displayName | String | N | 사이트 닉네임 | ACCOUNT.NICKNAME |
