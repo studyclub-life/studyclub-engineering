@@ -183,7 +183,10 @@ export const APPLY_COMPLETE_SPEC: ScreenSpec = {
       title: '스터디 목록',
       display: ['「스터디 목록」'],
       behavior: ['같은 창에서 스터디 목록으로 간다. 완료 창은 닫힌다'],
-      policy: ['목록은 처음 상태로 연다. 신청 전에 걸어 둔 필터를 되살리지 않는다', '보조 행동이다 (POL-0008 버튼)'],
+      policy: [
+        '마지막으로 본 목록 조건(검색어·모집 상태·카테고리·시간대·페이지)으로 연다. 본 목록이 없으면 처음 상태다 (crew-browse-studies 비고)',
+        '보조 행동이다 (POL-0008 버튼)',
+      ],
     },
     {
       n: '3',

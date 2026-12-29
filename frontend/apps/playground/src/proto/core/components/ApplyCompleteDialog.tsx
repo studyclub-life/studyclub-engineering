@@ -8,6 +8,7 @@ import type { Locale, Study } from '@core/lib/content';
 import { t } from '@core/lib/i18n';
 import { lifeStatus } from '@core/lib/joined';
 import { getApplication } from '@core/lib/me';
+import { useStudyListHref } from '@core/lib/study-list-return';
 import { ButtonLink, Modal } from '@studyclub/ui';
 import { ExternalLink } from 'lucide-react';
 
@@ -35,6 +36,7 @@ export function ApplyCompleteDialog({
   onClose: () => void;
 }) {
   const router = useRouter();
+  const listHref = useStudyListHref(locale);
   // 참여 상태를 모르면(명부에 아직 없거나 종료) 「전체」 탭
   const life = open && getApplication(study.id) ? lifeStatus(study) : undefined;
   const tab = life === 'upcoming' || life === 'active' ? life : 'all';
@@ -58,7 +60,7 @@ export function ApplyCompleteDialog({
           <ButtonLink
             data-anno='complete:2'
             variant='secondary'
-            href={`/proto/core/${locale}/studies`}
+            href={listHref}
             linkAs={Link}
             onClick={onClose}
           >
