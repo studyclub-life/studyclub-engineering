@@ -292,6 +292,8 @@
 
 ## 반 만들기
 
+> **클럽 기수에는 반을 만들 수 없다** — 400 `INVALID_INPUT`. 클럽은 기본 반 한 개뿐이다 (2026-12-30 소유자 확정, 구현 전 — [POL-0012](../../01-planning/_registry/policies/POL-0012-club-cohort.md))
+
 ### 기본 정보
 
 - **Method**: POST

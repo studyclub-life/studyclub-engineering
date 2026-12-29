@@ -102,7 +102,7 @@
 ### 처리 — 한 트랜잭션
 
 1. 이번 기수에 `END_AT` 이 없으면 400 `INVALID_INPUT` (`endAt: …`). 같은 프로그램에 다음 기수 달의 기수가 있으면 409. **다음 기수 달**은 새 시작일이 속한 달이고, 종료일을 앞당겨 그 달이 이번 기수의 달과 같아지면 이번 기수의 다음 달이다
-2. `STUDY`(`STATUS = DRAFT`, 제목은 프로그램 제목 그대로, `START_AT` 은 이번 기수 마지막 진행일 다음 날 0시, `END_AT` 은 다음 기수 달의 다음 달 첫 월요일 0시(`ClubPeriod.startingOn`), `COHORT_MONTH` 는 다음 기수 달. 예: 3/1~3/20 다음은 3/21 시작 · 4월 기수 · 5/2 까지, 위 「기수 상태」) · `STUDY_RECRUITMENT`(`RECRUIT_DEADLINE_AT` 새 기수 시작 전날 23:59, `START_AT` NULL, `CAPACITY`) · 기본 반 · 날마다 회차
+2. `STUDY`(`STATUS = DRAFT`, 제목은 프로그램 제목 그대로, `START_AT` 은 이번 기수 마지막 진행일 다음 날 0시, `END_AT` 은 다음 기수 달의 다음 달 첫 월요일 0시(`ClubPeriod.startingOn`), `COHORT_MONTH` 는 다음 기수 달. 예: 3/1~3/20 다음은 3/21 시작 · 4월 기수 · 5/2 까지, 위 「기수 상태」) · `STUDY_RECRUITMENT`(`RECRUIT_DEADLINE_AT` 새 기수 시작 전날 23:59, `START_AT` NULL, `CAPACITY`, `RECRUITMENT_TZ_MODE` = `all` — 2026-12-30 확정, 구현 전. 지금은 `unset`) · 기본 반 · 날마다 회차
 3. 이번 기수의 소개 · 상세 설명 · 카테고리 · 디스코드 채널 · 드라이브 · 신청 폼(`showInRoster` 포함)을 복사한다
 4. 이번 기수의 `ACTIVE` · `COMPLETED` 참여자마다 다음 기수 `STUDY_PARTICIPANT`(`ACTIVE`, 기본 반, `CARRIED_FROM_ID`) — 신청 답 스냅샷 복사
 

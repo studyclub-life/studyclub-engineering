@@ -165,6 +165,9 @@ export const EMPTY_FORM: StudyFormValues = {
   endAt: '',
 };
 
+/** 클럽의 모집 시간대는 고정이다 (POL-0012) */
+const CLUB_RECRUITMENT_ZONES: RecruitmentTimeZones = { mode: 'all', zones: [] };
+
 /** 기존 스터디를 폼 값으로 되돌린다. 화면에 보이는 값과 폼 값이 같아야 편집이 성립한다. */
 export function studyToForm(study: Study, zone = 'Asia/Seoul'): StudyFormValues {
   const deadline = recruitmentDeadlineDate(study, zone) ?? '';
@@ -184,7 +187,7 @@ export function studyToForm(study: Study, zone = 'Asia/Seoul'): StudyFormValues 
     capacity: study.recruitment?.capacity ? String(study.recruitment.capacity) : '',
     unlimited: !study.recruitment?.capacity,
     schedule: tx(study.schedule),
-    recruitmentTimeZones: recruitmentTimeZones(study),
+    recruitmentTimeZones: study.program?.kind === 'club' || study.kind === 'club' ? CLUB_RECRUITMENT_ZONES : recruitmentTimeZones(study),
     thumbnail: study.image ?? '',
     startAt: toISODate(study.startAt) ?? '',
     discordUrl: study.discord_url ?? '',
@@ -437,13 +440,16 @@ export function StudyForm({
         />
       </div>
 
-      <div data-anno='16'>
-        <RecruitmentTimeZoneField
-          value={value.recruitmentTimeZones}
-          onChange={(next) => set('recruitmentTimeZones', next)}
-          error={errors.recruitmentTimeZones}
-        />
-      </div>
+      {/* 클럽은 늘 「한국 미국 동시」라 고르는 칸이 없다 (POL-0012) */}
+      {value.kind !== 'club' && (
+        <div data-anno='16'>
+          <RecruitmentTimeZoneField
+            value={value.recruitmentTimeZones}
+            onChange={(next) => set('recruitmentTimeZones', next)}
+            error={errors.recruitmentTimeZones}
+          />
+        </div>
+      )}
 
       <p data-anno='21' className='type-label-sm text-fg-muted'>
         입력 일시 기준은 {zoneLabel(zone, 'ko')}입니다.
@@ -756,7 +762,8 @@ function ProgramField({
             const base = value.sourceId ? EMPTY_FORM : value;
             // 클럽은 다음 달 기간을 채우고, 스터디로 돌아오면 채운 날짜를 비운다
             const period = k === 'club' ? firstCohortPeriod(zone) : { startAt: '', endAt: '' };
-            onChange({ ...base, ...period, kind: k });
+            const recruitmentTimeZones = k === 'club' ? CLUB_RECRUITMENT_ZONES : EMPTY_FORM.recruitmentTimeZones;
+            onChange({ ...base, ...period, recruitmentTimeZones, kind: k });
           }}
         />
       </div>
