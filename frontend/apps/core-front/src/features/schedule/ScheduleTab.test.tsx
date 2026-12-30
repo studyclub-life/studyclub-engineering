@@ -205,10 +205,10 @@ describe('google calendar link', () => {
 
   it('누르면 스터디 번호와 함께 계측한다', () => {
     setup(false);
-    fireEvent.click(screen.getByRole('link', { name: '다음 회차 구글 캘린더에 추가' }));
+    fireEvent.click(screen.getByRole('link', { name: '구글 캘린더에 추가' }));
     expect(track).toHaveBeenCalledWith({
       name: 'Calendar Event Add Clicked',
-      props: { surface: 'study_next_meeting', study_id: 20 },
+      props: { surface: 'study_next_meeting', study_id: '20' },
     });
   });
 
