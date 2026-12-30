@@ -14,6 +14,7 @@ import { bookScore, myAttendanceBook, type MyAttendanceBook } from '@/features/a
 import { useClubRoster } from '@/features/attendance/queries';
 import { getUser } from '@/features/auth/auth';
 import { IS_DEV, syncPreview } from '@/features/auth/preview';
+import { CalendarSubscription } from '@/features/calendar/CalendarSubscription';
 import { StudyFeedbackButton } from '@/features/feedback/StudyFeedbackButton';
 import { captainProgress, cohortScore, cohortSpan, crewProgress } from '@/features/my-studies/club-card';
 import {
@@ -35,6 +36,7 @@ import {
 } from '@/features/my-studies/model';
 import { useMyStudies } from '@/features/my-studies/queries';
 import { type JoinedStudy } from '@/features/my-studies/types';
+import { NotificationReadReceipt } from '@/features/notifications/components/NotificationReadReceipt';
 import { useDisplayTimeZone } from '@/features/profile/use-display-timezone';
 import { needsProfile } from '@/features/profile-fields/access';
 import { ProfileBackfillBanner } from '@/features/profile-fields/ProfileConsent';
@@ -153,6 +155,7 @@ function WeekStrip({
   locale,
   wallTz,
   studies,
+  accountId,
   onPrev,
   onNext,
 }: {
@@ -161,6 +164,7 @@ function WeekStrip({
   locale: Locale;
   wallTz: WallTz;
   studies: JoinedStudy[];
+  accountId: number | undefined;
   onPrev: () => void;
   onNext: () => void;
 }) {
@@ -174,8 +178,9 @@ function WeekStrip({
           {thisWeek ? '이번 주 일정 ' : '주간 일정 '}
           <span className='tnum font-semibold text-fg-muted'>{range}</span>
         </h2>
-        <div className='flex items-center gap-2'>
+        <div className='flex max-w-full flex-wrap items-center gap-x-2 gap-y-1'>
           <span className='type-label-sm text-fg-muted'>내 시간대: {scheduleZoneTitle(wallTz, locale)}</span>
+          <CalendarSubscription locale={locale} accountId={accountId} />
           <div className='flex items-center gap-3'>
             <IconButton variant='tertiary' size='sm' aria-label='이전 주' onClick={onPrev} icon={<ChevronLeft />} />
             <IconButton variant='tertiary' size='sm' aria-label='다음 주' onClick={onNext} icon={<ChevronRight />} />
@@ -454,7 +459,7 @@ function MyJoinedPageContent() {
     setReady(true);
   }, [locale, router]);
 
-  const { data: mine = [], isPending, isError, refetch } = useMyStudies(accountId);
+  const { data: mine = [], isPending, isError, fetchStatus, refetch } = useMyStudies(accountId);
 
   // 클럽은 날마다 회차가 있어 주간 일정에 넣지 않는다 — 카드의 「16일째」가 대신한다 (ST-044)
   const days = useMemo(
@@ -507,6 +512,7 @@ function MyJoinedPageContent() {
 
   return (
     <div className={`${PAGE} pb-16 pt-10`}>
+      {filter === 'ended' && fetchStatus === 'idle' && <NotificationReadReceipt />}
       <div className='flex items-center justify-between gap-3'>
         <h1 className='min-w-0 type-headline-lg'>내 스터디</h1>
         <StudyFeedbackButton locale={locale} />
@@ -520,6 +526,7 @@ function MyJoinedPageContent() {
         locale={locale}
         wallTz={wallTz}
         studies={mine}
+        accountId={accountId}
         onPrev={() => setWeekOffset((offset) => offset - 1)}
         onNext={() => setWeekOffset((offset) => offset + 1)}
       />

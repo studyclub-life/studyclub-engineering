@@ -18,6 +18,7 @@ import { useStudyAttendanceRate } from '@/features/attendance/api';
 import { AttendanceTab } from '@/features/attendance/AttendanceTab';
 import { ClubAttendanceTab } from '@/features/attendance/ClubAttendanceTab';
 import { RetroTab } from '@/features/meeting-retro/RetroTab';
+import { useMemberNotificationRead } from '@/features/notifications/member-read';
 import { DiscardGroupChangesDialog } from '@/features/participants/DiscardGroupChangesDialog';
 import { ParticipantsTab } from '@/features/participants/ParticipantsTab';
 import { participantKeys, useParticipants } from '@/features/participants/queries';
@@ -70,8 +71,9 @@ export function StudyConsole({
   const [{ tab: urlTab }, setUrl] = useUrlState(TAB_DEFAULTS, TAB_ALLOWED);
   // 클럽 기수는 날마다 회차가 저절로 있어 일정 탭이 없다 — 출석 탭의 날짜 판이 그 달 전체다 (ST-043)
   const club = detail.studyKind === 'CLUB';
-  const tabs = club ? TABS.filter((tb) => tb.key !== 'schedule') : TABS;
-  const tab = club && urlTab === 'schedule' ? 'attendance' : urlTab;
+  // 회고 탭도 클럽에는 두지 않는다 — 주소의 `tab=retro` 는 모르는 탭 값처럼 정보 탭으로 연다
+  const tabs = club ? TABS.filter((tb) => tb.key !== 'schedule' && tb.key !== 'retro') : TABS;
+  const tab = club && urlTab === 'schedule' ? 'attendance' : club && urlTab === 'retro' ? 'info' : urlTab;
   // 서버가 정한 마지막 진행일이다 — 클럽은 UTC 날짜로 온다
   const endDate = detail.endDate;
   const setTab = useCallback((key: TabKey) => setUrl({ tab: key }, { reset: true }), [setUrl]);
@@ -201,6 +203,13 @@ export function StudyConsole({
   }, [blocking]);
 
   const participantQuery = useParticipants(detail.id, tab === 'crew');
+  // 캐시 재조회 중에도 isSuccess가 참일 수 있고, 명단이 null이면 권한 없음 화면이다.
+  useMemberNotificationRead(
+    tab === 'crew' &&
+      participantQuery.isSuccess &&
+      participantQuery.fetchStatus === 'idle' &&
+      participantQuery.data?.studyId === detail.id,
+  );
   const participantCount = participantQuery.data?.participantCount;
   // 모든 반을 합친 출석률 — 서버가 출석 탭과 같은 산식으로 계산한다(specs/attendance 「스터디 출석률 요약」)
   const attendanceRate = useStudyAttendanceRate(detail.id).data;

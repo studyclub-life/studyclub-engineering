@@ -13,7 +13,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
 
-/** V85 — 클럽 기수의 저장 시각만 서울 0시 기준에서 UTC 0시 기준으로 옮긴다. */
+/** V86 — 클럽 기수의 저장 시각만 서울 0시 기준에서 UTC 0시 기준으로 옮긴다. */
 class ClubDatesUtcMigrationTest {
 
     private static final long CLUB = 1;
@@ -86,7 +86,7 @@ class ClubDatesUtcMigrationTest {
     private static void migrate(SingleConnectionDataSource dataSource) throws SQLException {
         Connection connection = dataSource.getConnection();
         ScriptUtils.executeSqlScript(
-                connection, new ClassPathResource("db/migration/V85__club_dates_to_utc.sql"));
+                connection, new ClassPathResource("db/migration/V86__club_dates_to_utc.sql"));
     }
 
     private static List<LocalDateTime> times(JdbcTemplate jdbc, String sql) {

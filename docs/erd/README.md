@@ -67,6 +67,9 @@ erDiagram
   NOTIFICATION_TEMPLATE |o..o{ EVENT_MAIL : "쓴 템플릿 (FK 없음)"
   EVENT_MAIL |o..o{ NOTIFICATION : "메일 (REFERENCE_ID, FK 없음)"
   CLUB_EVENT_REGISTRATION |o..o{ NOTIFICATION : "자동 메일 (REFERENCE_ID, FK 없음)"
+  ACCOUNT |o..o| CALENDAR_CONNECTION : "구글 캘린더 연동 (FK 없음)"
+  CALENDAR_CONNECTION ||--o{ CALENDAR_EVENT_LINK : "일정 대응"
+  STUDY_MEETING |o..o{ CALENDAR_EVENT_LINK : "회차 (FK 없음)"
   STUDY_PROGRAM ||--o{ STUDY : "기수"
   STUDY ||--o{ STUDY_GROUP : "분반"
   STUDY_GROUP ||--o{ STUDY_MEETING : "회차"
@@ -120,6 +123,9 @@ erDiagram
   NOTIFICATION_TEMPLATE |o..o{ EVENT_MAIL : "쓴 템플릿 (FK 없음)"
   EVENT_MAIL |o..o{ NOTIFICATION : "메일 (REFERENCE_ID, FK 없음)"
   CLUB_EVENT_REGISTRATION |o..o{ NOTIFICATION : "자동 메일 (REFERENCE_ID, FK 없음)"
+  ACCOUNT |o..o| CALENDAR_CONNECTION : "구글 캘린더 연동 (FK 없음)"
+  CALENDAR_CONNECTION ||--o{ CALENDAR_EVENT_LINK : "일정 대응"
+  STUDY_MEETING |o..o{ CALENDAR_EVENT_LINK : "회차 (FK 없음)"
   NOTIFICATION {
     bigint ID PK
     varchar EVENT_TYPE
@@ -332,6 +338,39 @@ erDiagram
     boolean  REQUIRED
     json     OPTIONS
     int      SORT_ORDER
+    datetime CREATED_AT
+    datetime UPDATED_AT
+  }
+
+  CALENDAR_CONNECTION {
+    bigint   ID                       PK
+    bigint   ACCOUNT_ID               "UK, FK 없음"
+    varchar  STATUS                   "PENDING / CONNECTED / DISCONNECTING / DISCONNECT_UNCONFIRMED / DISCONNECTED / REVOKED / FAILED"
+    varchar  GOOGLE_SUBJECT
+    varchar  GOOGLE_EMAIL             "연동 중에만 (PII)"
+    varchar  CALENDAR_ID
+    datetime CALENDAR_CREATING_SINCE  "캘린더 생성 선점"
+    varbinary REFRESH_TOKEN_ENC       "AES-256-GCM"
+    varchar  ENC_KEY_ID
+    datetime CONNECTED_AT
+    datetime DISCONNECTED_AT
+    int      CONNECT_COUNT
+    datetime CONNECT_STARTED_AT       "시도 식별자"
+    boolean  ATTEMPT_RECONNECT
+    datetime DISCONNECTING_SINCE
+    datetime LAST_SYNCED_AT
+    varchar  LAST_ERROR_CODE
+    datetime CREATED_AT
+    datetime UPDATED_AT
+  }
+
+  CALENDAR_EVENT_LINK {
+    bigint   ID                       PK
+    bigint   CALENDAR_CONNECTION_ID   FK
+    bigint   STUDY_MEETING_ID         "FK 없음"
+    varchar  GOOGLE_EVENT_ID          "scmtg(또는 scmtr+순번) + base32hex"
+    varchar  SYNC_HASH
+    datetime STARTS_AT
     datetime CREATED_AT
     datetime UPDATED_AT
   }
@@ -607,6 +646,10 @@ erDiagram
 | 알림 | [NOTIFICATION_TEMPLATE](./NOTIFICATION_TEMPLATE.md) | 이벤트별 메일 문구 | — |
 | 알림 | [STUDY_NOTICE](./STUDY_NOTICE.md) | 반 공지 발송 기록 (메일 결과는 NOTIFICATION, 디스코드 결과는 여기) | `DISCORD_STATUS` |
 | 알림 | [STUDY_NOTICE_RECIPIENT](./STUDY_NOTICE_RECIPIENT.md) | 반 공지를 받는 사람 (공지 한 건에 한 사람 한 행) | — |
+| 알림 | [WEB_NOTIFICATION](./WEB_NOTIFICATION.md) | 회원 웹 알림 한 건 (종 아이콘 목록) | `READ_AT` |
+| 알림 | [WEB_NOTIFICATION_DISPATCH](./WEB_NOTIFICATION_DISPATCH.md) | 웹 알림 발생 건 — 업무 트랜잭션 아웃박스 | `STATUS` |
+| 알림 | [WEB_NOTIFICATION_DISPATCH_RECIPIENT](./WEB_NOTIFICATION_DISPATCH_RECIPIENT.md) | 발생 건의 수신자 | — |
+| 알림 | [WEB_NOTIFICATION_READ_ALL](./WEB_NOTIFICATION_READ_ALL.md) | 전체 읽음 요청 멱등 기록 | — |
 | 공지 | [SITE_NOTICE](./SITE_NOTICE.md) | 사이트 전체 공지 — 콘솔이 쓰고 사이트가 읽는다 | `REMOVED_AT` (소프트 삭제) |
 | 문의 | [FEEDBACK](./FEEDBACK.md) | 문의·오류 신고 — 크루가 보내고 콘솔이 처리 · 회신 | `STATUS` |
 | 문의 | [FEEDBACK_IMAGE](./FEEDBACK_IMAGE.md) | 문의 첨부 이미지 (최대 3장) | — |
@@ -616,6 +659,8 @@ erDiagram
 | 행사 | [CLUB_EVENT_REGISTRATION](./CLUB_EVENT_REGISTRATION.md) | 행사 신청 — 크루 신청 · 본인 취소 · 운영진 처리가 함께 쓴다 (재신청은 새 행) | `STATUS`, `CANCEL_REASON` |
 | 행사 | [EVENT_MAIL](./EVENT_MAIL.md) | 행사 운영자 메일(안내 · 취소 안내) 발송 기록 — 메일 이력 탭 (메일 결과는 NOTIFICATION) | — |
 | 행사 | [EVENT_MAIL_RECIPIENT](./EVENT_MAIL_RECIPIENT.md) | 행사 메일을 받는 사람 (메일 한 건에 한 사람 한 행) | — |
+| 연동 | [CALENDAR_CONNECTION](./CALENDAR_CONNECTION.md) | 계정의 구글 캘린더 연동 — 전용 캘린더 ID · 암호화한 리프레시 토큰 · 진행 상태 | `STATUS` |
+| 연동 | [CALENDAR_EVENT_LINK](./CALENDAR_EVENT_LINK.md) | 연동별 회차 ↔ 구글 일정 대응 (보낸 내용의 해시) | — |
 
 
 ## ERD 추가·변경 절차

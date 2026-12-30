@@ -5,6 +5,7 @@ import static com.studyclub.domain.event.EventInputs.invalid;
 import com.studyclub.api.timezone.DisplayTimeZoneResolver;
 import com.studyclub.common.error.BusinessException;
 import com.studyclub.common.error.ErrorCode;
+import com.studyclub.common.validation.IdempotencyKeys;
 import com.studyclub.domain.account.Account;
 import com.studyclub.domain.account.AccountActivatedEvent;
 import com.studyclub.domain.account.AccountRepository;
@@ -203,7 +204,8 @@ public class ClubEventSiteService {
                         ? event.findChannel(EventChannel.ONLINE)
                                 .map(ClubEventChannel::getOnlineUrl)
                                 .orElse(null)
-                        : null);
+                        : null,
+                ClubEventApplication.canAddToCalendar(event, registration, now));
     }
 
     /** 내 신청서 — 이 행사의 내 최신 신청. 없는 행사와 신청 없음을 가르지 않고 404. */

@@ -15,6 +15,9 @@ import { StudyFeedbackButton } from '@/features/feedback/StudyFeedbackButton';
 import { pendingRetroCount } from '@/features/meeting-retro/model';
 import { useRetroStatus } from '@/features/meeting-retro/queries';
 import { useJoinedStudyMemberships } from '@/features/my-studies/queries';
+import { NotificationUnavailable } from '@/features/notifications/components/NotificationUnavailable';
+import { parseNotificationParam } from '@/features/notifications/notification-param';
+import { useNotificationRefresh } from '@/features/notifications/use-notification-refresh';
 import { currentPath, memberEntryPath, profileCompletionPath } from '@/features/profile-fields/access';
 import { ProfileBackfillBanner } from '@/features/profile-fields/ProfileConsent';
 import { useProfileCompleted } from '@/features/profile-fields/use-profile-completed';
@@ -31,7 +34,9 @@ type ManageCtx = {
   study: Study;
   group: NavigatorGroup;
   groupId: number;
-  locale: string;
+  locale: Locale;
+  notificationId: number | null;
+  checkingAccess: boolean;
   role: ScheduleRole;
   captain: boolean;
   canEdit: boolean;
@@ -100,7 +105,9 @@ export function StudyManageShell({ children }: { children: ReactNode }) {
       const el = (e.target as Element | null)?.closest?.('a[href]');
       if (!(el instanceof HTMLAnchorElement) || el.target === '_blank') return;
       const url = new URL(el.href, window.location.href);
-      if (url.origin !== window.location.origin || url.pathname === window.location.pathname) return;
+      if (url.origin !== window.location.origin) return;
+      const notification = parseNotificationParam(url.searchParams.get('notification'));
+      if (url.pathname === window.location.pathname && notification === null) return;
       e.preventDefault();
       e.stopPropagation();
       setLeaveTo(`${url.pathname}${url.search}`);
@@ -114,6 +121,8 @@ export function StudyManageShell({ children }: { children: ReactNode }) {
   const groupQuery = useStudyGroupInfo(Number(id));
   const { data: study, isPending } = studyQuery;
   const { data: groupInfo, isPending: groupPending } = groupQuery;
+  const notificationId = parseNotificationParam(searchParams.get('notification'));
+  const checking = useNotificationRefresh(notificationId, groupQuery.refetch);
   const club = study?.kind === 'club';
   // 클럽 기수의 첫 탭은 출석 판이다 — 보충 전에 열린 일정 읽기에 들지 않는다
   useEffect(() => {
@@ -148,12 +157,18 @@ export function StudyManageShell({ children }: { children: ReactNode }) {
     else router.push(to);
   }
 
-  if (!ready || isPending || groupPending || (viewingOther && otherGroupQuery.isPending)) {
+  if (!ready || (!profileCompleted && club) || isPending || groupPending || (viewingOther && otherGroupQuery.isPending)) {
     return <div className='px-6 py-16 text-center type-body-sm text-fg-secondary'>불러오는 중…</div>;
   }
 
+  // 알림에서 진입하면 이전에 받아 둔 정보만으로 읽음 처리하지 않는다 (PRD §2-7).
+  const queries = viewingOther ? [studyQuery, groupQuery, otherGroupQuery] : [studyQuery, groupQuery];
+  if (notificationId !== null && (!study || !groupInfo || !viewInfo || queries.some((q) => q.isError))) {
+    return <NotificationUnavailable kind='study' locale={locale} />;
+  }
+
   // 다시 받기만 실패하고 받아 둔 data 가 있으면 그대로 그린다 — 화면을 갈아엎으면 고치던 칸이 사라진다
-  const failed = [studyQuery, groupQuery, otherGroupQuery].filter((q) => q.isError && q.data === undefined);
+  const failed = queries.filter((q) => q.isError && q.data === undefined);
   if (failed.length > 0 && !failed.some((q) => isDenied(q.error))) {
     return (
       <div role='alert' className='mx-auto max-w-3xl px-6 py-16 text-center'>
@@ -191,6 +206,14 @@ export function StudyManageShell({ children }: { children: ReactNode }) {
     );
   }
 
+  // 캐시가 있으면 참여 권한을 다시 확인하는 동안에도 이전 분반 정보가 남아 있다.
+  const checkingAccess =
+    checking ||
+    studyQuery.isFetching ||
+    studyQuery.isPaused ||
+    groupQuery.isFetching ||
+    groupQuery.isPaused ||
+    (viewingOther && (otherGroupQuery.isFetching || otherGroupQuery.isPaused));
   const groupId = viewInfo.studyGroup.id;
   const group: NavigatorGroup = {
     id: String(viewInfo.studyGroup.id),
@@ -221,7 +244,21 @@ export function StudyManageShell({ children }: { children: ReactNode }) {
   const pendingRetros = pendingRetroCount(retroStatus);
 
   return (
-    <Ctx.Provider value={{ study, group, groupId, locale, role, captain, canEdit, ownGroup: !viewingOther, setDirty }}>
+    <Ctx.Provider
+      value={{
+        study,
+        group,
+        groupId,
+        locale,
+        notificationId,
+        checkingAccess,
+        role,
+        captain,
+        canEdit,
+        ownGroup: !viewingOther,
+        setDirty,
+      }}
+    >
       <div className='mx-auto max-w-6xl px-4 pb-16 pt-8 sm:px-6'>
         <Link
           href={`/${locale}/my/joined`}

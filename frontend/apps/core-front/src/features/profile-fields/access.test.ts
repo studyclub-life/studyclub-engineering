@@ -36,12 +36,20 @@ describe('memberEntryPath', () => {
     expect(memberEntryPath(stale, 'ko', '/ko/my/joined/3/schedule')).toBeNull();
   });
 
+  it.each(['ko', 'en'] as const)('최초 온보딩 후에는 프로필 보충 전에도 알림함을 연다 (%s)', (locale) => {
+    const path = `/${locale}/my/notifications`;
+    expect(memberEntryPath(incomplete, locale, path)).toBeNull();
+    expect(needsProfileLookup(stale, locale, path)).toBe(false);
+    expect(memberEntryPath(fresh, locale, path)).toBe(`/${locale}/onboarding?next=${encodeURIComponent(path)}`);
+  });
+
   it.each([
     '/ko/my',
     '/ko/my/leave',
     '/ko/my/joined',
     '/ko/my/joined/3',
     '/ko/my/joined/3/schedule',
+    '/ko/my/joined/3/schedule?notification=123',
     '/ko/my/feedbacks',
     '/ko/my/feedbacks/abc',
     '/ko/events/7',
@@ -55,6 +63,7 @@ describe('memberEntryPath', () => {
     '/ko/my/joined?feedback=idea',
     '/ko/studies/3?apply=1',
     '/ko/my/notifications-settings',
+    '/ko/my/joined/3/schedule/attendance?notification=123',
   ])('보충 입력 전에는 막힌다, 쿼리·해시를 next 에 담는다: %s', (path) => {
     expect(memberEntryPath(incomplete, 'ko', path)).toBe(`/ko/onboarding?step=profile&next=${encodeURIComponent(path)}`);
   });

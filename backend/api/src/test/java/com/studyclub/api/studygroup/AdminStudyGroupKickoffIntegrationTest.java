@@ -3,8 +3,11 @@ package com.studyclub.api.studygroup;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.studyclub.api.auth.JwtService;
+import com.studyclub.api.meeting.MeetingChangedCapture;
 import com.studyclub.domain.account.AccountRepository;
 import com.studyclub.domain.account.SystemRole;
+import com.studyclub.domain.attendance.AttendanceStatus;
+import com.studyclub.domain.attendance.StudyAttendance;
 import com.studyclub.domain.attendance.StudyAttendanceRepository;
 import com.studyclub.domain.study.GroupType;
 import com.studyclub.domain.study.StudyGroupRepository;
@@ -23,6 +26,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -38,6 +42,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureTestRestTemplate
+@Import(MeetingChangedCapture.class)
 class AdminStudyGroupKickoffIntegrationTest {
 
     private static final Long ADMIN_ID = 8607L;
@@ -50,6 +55,7 @@ class AdminStudyGroupKickoffIntegrationTest {
     @Autowired StudyGroupRepository studyGroupRepo;
     @Autowired StudyMeetingRepository studyMeetingRepo;
     @Autowired StudyAttendanceRepository studyAttendanceRepo;
+    @Autowired MeetingChangedCapture.Received meetingChanged;
 
     @BeforeEach
     void setUp() {
@@ -79,11 +85,51 @@ class AdminStudyGroupKickoffIntegrationTest {
     }
 
     @Test
+    @DisplayName("수정 - 킥오프 회차를 만들거나 옮기면 커밋 뒤 캘린더 동기화 신호를 낸다")
+    void publishesMeetingChanged() {
+        Long studyId = createStudy(null);
+        Long groupId =
+                studyGroupRepo
+                        .findByStudyIdAndGroupType(studyId, GroupType.KICKOFF)
+                        .orElseThrow()
+                        .getId();
+        Instant at = Instant.now().plus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+
+        assertThat(patch(studyId, Map.of("kickoffAt", at.toString()), ADMIN_ID).getStatusCode())
+                .isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(
+                        patch(
+                                        studyId,
+                                        Map.of("kickoffAt", at.plus(1, ChronoUnit.DAYS).toString()),
+                                        ADMIN_ID)
+                                .getStatusCode())
+                .isEqualTo(HttpStatus.NO_CONTENT);
+
+        assertThat(meetingChanged.forGroup(groupId))
+                .hasSize(2)
+                .allSatisfy(
+                        e -> {
+                            assertThat(e.studyId()).isEqualTo(studyId);
+                            assertThat(e.meta().actorId()).isNull();
+                        });
+    }
+
+    @Test
     @DisplayName("수정 - kickoffAt 으로 옮기면 같은 반·회차 ID 에서 시각만 바뀐다 — 찍은 출석이 따라온다")
     void movesExistingKickoff() {
         Instant first = Instant.now().plus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
         Long studyId = createStudy(first);
-        Long meetingId = kickoffs(studyId).get(0).getId();
+        StudyMeeting firstKickoff = kickoffs(studyId).get(0);
+        Long meetingId = firstKickoff.getId();
+        StudyAttendance attendance =
+                studyAttendanceRepo.save(
+                        StudyAttendance.builder()
+                                .accountId(MEMBER_ID)
+                                .studyId(studyId)
+                                .studyGroupId(firstKickoff.getStudyGroupId())
+                                .studyMeetingId(meetingId)
+                                .status(AttendanceStatus.PRESENT)
+                                .build());
 
         Instant moved = Instant.now().plus(5, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
         var response = patch(studyId, Map.of("kickoffAt", moved.toString()), ADMIN_ID);
@@ -92,6 +138,15 @@ class AdminStudyGroupKickoffIntegrationTest {
         List<StudyMeeting> kickoffs = kickoffs(studyId);
         assertThat(kickoffs).extracting(StudyMeeting::getId).containsExactly(meetingId);
         assertThat(kickoffs.get(0).getScheduledAt()).isEqualTo(moved);
+        assertThat(studyAttendanceRepo.findByStudyMeetingIdIn(List.of(meetingId)))
+                .singleElement()
+                .satisfies(
+                        saved -> {
+                            assertThat(saved.getId()).isEqualTo(attendance.getId());
+                            assertThat(saved.getStatus()).isEqualTo(AttendanceStatus.PRESENT);
+                            assertThat(saved.getStudyGroupId())
+                                    .isEqualTo(firstKickoff.getStudyGroupId());
+                        });
     }
 
     @Test
@@ -203,9 +258,9 @@ class AdminStudyGroupKickoffIntegrationTest {
         }
         Timestamp now = Timestamp.from(Instant.now());
         jdbcTemplate.update(
-                "INSERT INTO ACCOUNT (REAL_NAME, JOB_TITLE, COUNTRY_CODE, CITY, ID, EMAIL, NICKNAME, SYSTEM_ROLE, TIME_ZONE,"
-                        + " ONBOARDING_COMPLETED_AT, CREATED_AT, UPDATED_AT)"
-                        + " VALUES ('홍길동', 'BE', 'KR', 'Seoul', ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO ACCOUNT (REAL_NAME, JOB_TITLE, COUNTRY_CODE, CITY, ID, EMAIL,"
+                        + " NICKNAME, SYSTEM_ROLE, TIME_ZONE, ONBOARDING_COMPLETED_AT, CREATED_AT,"
+                        + " UPDATED_AT) VALUES ('홍길동', 'BE', 'KR', 'Seoul', ?, ?, ?, ?, ?, ?, ?, ?)",
                 id,
                 email,
                 nickname,
