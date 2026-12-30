@@ -1,5 +1,12 @@
 # 기획 변경 이력
 
+## 2026-12-31 · 클럽 디스코드 출석은 운영에서만 안 씀, 회고 탭 숨김 (ST-043)
+
+- 트리거: 소유자 답 (항목 35)
+- 대상: POL-0012 · study-create · study-detail · captain-view-attendees PRD · `specs/discord-attendance` · `specs/discord-study-link` · `specs/club-cohort` · CU-07 · playground
+- 결정: 클럽 디스코드 출석은 코드를 그대로 두고 운영에서만 쓰지 않는다. 서버 차단은 요구사항이 아니다. 2026-12-30 의 「서버에서 제외」 기재를 대체한다
+- 결정: 콘솔의 클럽 상세에서 「회고」 탭을 숨긴다
+
 ## 2026-12-30 · 클럽 화면의 남은 시간대 이름과 상태 표시 (ST-043)
 
 - 트리거: 개발 커밋 f48e968d0 확인

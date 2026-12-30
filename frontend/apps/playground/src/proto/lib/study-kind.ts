@@ -43,7 +43,7 @@ export const KIND_RULES: Record<StudyKind, KindRules> = {
     lead: '네비게이터',
   },
   club: {
-    hiddenTabs: ['schedule'],
+    hiddenTabs: ['schedule', 'retro'],
     grouping: false,
     rateScope: '이번 기수 · 지각 0.5일',
     reusable: false,
