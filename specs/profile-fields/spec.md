@@ -262,7 +262,7 @@ DISCORD_NICKNAME = realName + "/" + jobTitle + "/" + nicknameCity(countryCode, c
 | `POST /api/events/{eventId}/registrations` (행사 신청) | `allowIncompleteProfile = true` | **가드에서 막지 않는다.** 프로필 완성 여부는 행사 신청 조건(`ApplyBlockedReason`, 맨 뒤)에서 따로 판정한다. 가드가 먼저 막으면 기존 신청 · 마감 · 정원 판정보다 `PROFILE_REQUIRED` 가 앞서고, 상세 화면의 `applyBlockedReason` 과 제출 거절이 서로 다른 값을 쓰게 된다 (2026-12-19 리뷰) |
 | `GET /api/studies/{studyId}/applications/me` (내 신청 여부) | 가드 없음 (그대로) | 공개 상세 화면이 로그인 회원에게 그리는 값이다. 막으면 상세 조회가 깨진다 |
 | `GET /api/me/feedbacks` · `GET /api/me/feedbacks/{feedbackId}` · `GET /api/me/feedbacks/{feedbackId}/images/{imageId}` (내 문의 목록 · 상세 · 첨부 이미지) | `allowIncompleteProfile = true` | 기존 문의 답변 확인 (2026-12-18 리뷰). 새 문의 작성 `POST /api/feedbacks` 는 막힌다 |
-| `GET /api/me/notifications` · `…/unread-count` · `…/{notificationId}/content` · `PUT …/{notificationId}/read` · `POST …/read-all` (웹 알림 — BE 구현 전) | `allowIncompleteProfile = true` | 참여 중인 스터디 · 행사 알림 확인 (2026-12-18 리뷰). 알림을 눌러 가는 페이지는 그 페이지의 제한을 그대로 따른다 |
+| `GET /api/me/notifications` · `…/unread-count` · `…/{notificationId}/content` · `PUT …/{notificationId}/read` · `POST …/read-all` (웹 알림) | `allowIncompleteProfile = true` | 참여 중인 스터디 · 행사 알림 확인 (2026-12-18 리뷰). 알림을 눌러 가는 페이지는 그 페이지의 제한을 그대로 따른다 |
 | `GET /api/me/studies/{studyId}/retros/status` · `GET /api/studies/{studyId}/meetings/{meetingId}/retros` (회고 상태 · 목록) | `allowIncompleteProfileForAdmin = true` | 캡틴의 백오피스 회고 탭. 크루는 막힌다 (위 「가드」) |
 | 공개 조회(`/api/studies` · `/api/events` 목록 · 상세 · `/api/notices`) | 가드 없음 (그대로) | 공개 화면 |
 | `/api/admin/**` | `@RequireAdmin` (그대로) | 백오피스 운영 콘솔 |
