@@ -24,6 +24,7 @@ import com.studyclub.domain.study.StudyGroup;
 import com.studyclub.domain.study.StudyGroupRepository;
 import com.studyclub.domain.study.StudyKind;
 import com.studyclub.domain.study.StudyMeeting;
+import com.studyclub.domain.study.StudyMeetingChanged;
 import com.studyclub.domain.study.StudyMeetingRepository;
 import com.studyclub.domain.study.StudyProgram;
 import com.studyclub.domain.study.StudyProgramRepository;
@@ -42,6 +43,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -78,6 +80,7 @@ public class StudyService {
     private final StudyApplicationFormService studyApplicationFormService;
     private final UploadService uploadService;
     private final TransactionOperations registrationTransaction;
+    private final ApplicationEventPublisher eventPublisher;
 
     public StudyService(
             StudyRepository studyRepository,
@@ -98,7 +101,8 @@ public class StudyService {
             StudyNoticeRepository studyNoticeRepository,
             StudyApplicationFormService studyApplicationFormService,
             UploadService uploadService,
-            TransactionOperations registrationTransaction) {
+            TransactionOperations registrationTransaction,
+            ApplicationEventPublisher eventPublisher) {
         this.studyRepository = studyRepository;
         this.studyApplicationRepository = studyApplicationRepository;
         this.studyRecruitmentRepository = studyRecruitmentRepository;
@@ -118,6 +122,7 @@ public class StudyService {
         this.studyApplicationFormService = studyApplicationFormService;
         this.uploadService = uploadService;
         this.registrationTransaction = registrationTransaction;
+        this.eventPublisher = eventPublisher;
     }
 
     /**
@@ -469,6 +474,8 @@ public class StudyService {
                             } else {
                                 meetings.get(0).rescheduleKickoff(scheduledAt);
                             }
+                            eventPublisher.publishEvent(
+                                    StudyMeetingChanged.of(null, studyId, kickoffGroup.getId()));
                         });
     }
 
