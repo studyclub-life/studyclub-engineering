@@ -1,5 +1,12 @@
 # 기획 변경 이력
 
+## 2026-12-30 · 클럽 화면의 남은 시간대 이름과 상태 표시 (ST-043)
+
+- 트리거: 개발 커밋 f48e968d0 확인
+- 대상: POL-0006 · POL-0012 · study-create · study-edit · captain-list-all-studies · captain-reregister-cohort · captain-view-user-detail PRD · `specs/dashboard` · CU-07
+- 결정: 클럽에는 「생성일시」와 목록 「?」 설명에도 시간대 이름을 붙이지 않는다. 일반 스터디 안내는 유지
+- 상태: 코드에 있는 항목은 구현중. 클럽 디스코드 출석 제외는 미구현(소유자 답 대기, 항목 35)
+
 ## 2026-12-30 · 클럽은 수기 출석, 화면에 시간대 안내 없음 (ST-043 · ST-001)
 
 - 트리거: 소유자 답 3건

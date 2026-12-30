@@ -539,6 +539,7 @@ KST·ET·PT는 차트 그룹 코드다. 실제 날짜 계산에는 IANA 시간�
       "studyId": 103,
       "programId": 10,
       "title": "시스템 디자인 3기",
+      "studyKind": "STUDY",
       "recruitStatus": "RECRUITING",
       "recruitDeadlineAt": "2026-09-18T14:59:00Z",
       "deadlineBadge": "CLOSING_SOON"
@@ -547,6 +548,7 @@ KST·ET·PT는 차트 그룹 코드다. 실제 날짜 계산에는 IANA 시간�
       "studyId": 104,
       "programId": 11,
       "title": "데이터 분석 1기",
+      "studyKind": "STUDY",
       "recruitStatus": "RECRUIT_CLOSED",
       "recruitDeadlineAt": "2026-09-15T14:59:00Z",
       "deadlineBadge": "DEADLINE_PASSED"
@@ -566,6 +568,7 @@ KST·ET·PT는 차트 그룹 코드다. 실제 날짜 계산에는 IANA 시간�
 | items[].studyId | Long | N | 기수 ID인 STUDY.ID. 상세 화면 이동에 사용 |
 | items[].programId | Long | N | 상위 프로그램 ID인 STUDY.PROGRAM_ID. 기수를 합쳐 집계하는 키로 사용하지 않음 |
 | items[].title | String | N | 등록된 기수 제목 STUDY.TITLE |
+| items[].studyKind | Enum | N | `STUDY / CLUB`. 상위 프로그램의 STUDY_PROGRAM.STUDY_KIND. 두 view 모두 내려간다. 클럽이면 화면이 마감에 시간대 이름을 붙이지 않는다 |
 | items[].recruitStatus | Enum | Y | 화면 3-2의 모집 판정: `RECRUITING / RECRUIT_CLOSED`. ONGOING이면 null |
 | items[].recruitDeadlineAt | Datetime | Y | ID가 가장 큰 모집 회차의 RECRUIT_DEADLINE_AT. 미등록 또는 ONGOING이면 null |
 | items[].recruitDeadlineFormatted | Object | Y | 응답 `timeZone` 으로 포맷한 마감 — `FormattedInstant` + `dDay`(timezone §3.3). 마감 없음 · ONGOING 이면 null. 짧은 날짜 · D-N 표시에 쓴다 |
