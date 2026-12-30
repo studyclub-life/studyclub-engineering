@@ -13,7 +13,10 @@ const detailQuery: { data?: ApiEventDetail; isPlaceholderData: boolean; isFetchi
   isFetching: false,
 };
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: routerPush, replace: routerReplace }) }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: routerPush, replace: routerReplace }),
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock('@/lib/analytics', () => ({ track: vi.fn() }));
 vi.mock('./queries', () => ({
   useEventDetail: (_id: number, initial: ApiEventDetail) => ({

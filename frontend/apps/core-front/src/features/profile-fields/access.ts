@@ -57,6 +57,7 @@ const OPEN_WHEN_INCOMPLETE: { path: RegExp; blockedQuery?: [string, string][] }[
   // 마이페이지: 내 행사 · 신청 내역만 열린다. 프로필 카드는 보충 입력 안내로 바뀐다
   { path: /^my$/ },
   { path: /^my\/leave(\/.*)?$/ },
+  { path: /^my\/notifications$/ },
   { path: /^my\/joined$/, blockedQuery: [['feedback', 'idea']] },
   { path: /^my\/joined\/\d+$/ },
   { path: /^my\/joined\/\d+\/schedule$/, blockedQuery: [['feedback', 'idea']] },
@@ -91,7 +92,7 @@ export function memberEntryPath(user: SessionUser | null | undefined, locale: Lo
 
 /**
  * 보충 입력 판정 전에 서버에 한 번 물어봐야 하는 세션인가. 이 기능을 내보내기 전부터 로그인해 둔 세션은 `profileCompleted` 가 없어
- * 그대로 통과하고, 보충이 필요한 회원도 막힌 화면을 열었다가 403 에 걸린다. 보충 전에 열려 있는 화면(기존 일정 · 내 행사 · 문의 목록 · 탈퇴)은
+ * 그대로 통과하고, 보충이 필요한 회원도 막힌 화면을 열었다가 403 에 걸린다. 보충 전에 열려 있는 화면(기존 일정 · 내 행사 · 알림함 · 문의 목록 · 탈퇴)은
  * 묻지 않고 그대로 연다.
  */
 export function needsProfileLookup(user: SessionUser | null | undefined, locale: Locale, next: string): boolean {

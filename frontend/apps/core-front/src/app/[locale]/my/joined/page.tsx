@@ -36,6 +36,7 @@ import {
 } from '@/features/my-studies/model';
 import { useMyStudies } from '@/features/my-studies/queries';
 import { type JoinedStudy } from '@/features/my-studies/types';
+import { NotificationReadReceipt } from '@/features/notifications/components/NotificationReadReceipt';
 import { useDisplayTimeZone } from '@/features/profile/use-display-timezone';
 import { needsProfile } from '@/features/profile-fields/access';
 import { ProfileBackfillBanner } from '@/features/profile-fields/ProfileConsent';
@@ -458,7 +459,7 @@ function MyJoinedPageContent() {
     setReady(true);
   }, [locale, router]);
 
-  const { data: mine = [], isPending, isError, refetch } = useMyStudies(accountId);
+  const { data: mine = [], isPending, isError, fetchStatus, refetch } = useMyStudies(accountId);
 
   // 클럽은 날마다 회차가 있어 주간 일정에 넣지 않는다 — 카드의 「16일째」가 대신한다 (ST-044)
   const days = useMemo(
@@ -511,6 +512,7 @@ function MyJoinedPageContent() {
 
   return (
     <div className={`${PAGE} pb-16 pt-10`}>
+      {filter === 'ended' && fetchStatus === 'idle' && <NotificationReadReceipt />}
       <div className='flex items-center justify-between gap-3'>
         <h1 className='min-w-0 type-headline-lg'>내 스터디</h1>
         <StudyFeedbackButton locale={locale} />
