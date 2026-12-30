@@ -36,8 +36,8 @@ describe('nicknameIssue', () => {
 });
 
 describe('daysIssue', () => {
-  it('요일을 고르지 않아도 통과한다', () => {
-    expect(daysIssue([])).toBeNull();
+  it('요일을 하나도 고르지 않으면 empty를 반환한다', () => {
+    expect(daysIssue([])).toBe('empty');
   });
 
   it('허용되지 않은 요일 키가 있으면 enum을 반환한다', () => {
@@ -138,16 +138,6 @@ describe('makeApplySchema (Zod validation)', () => {
     }
   });
 
-  it('요일을 고르지 않아도 신청할 수 있다', () => {
-    const schema = makeApplySchema({ locale: 'ko' });
-    const result = schema.safeParse({
-      discordNickname: '테스트크루',
-      days: [],
-      answers: {},
-    });
-    expect(result.success).toBe(true);
-  });
-
   it('고정 일정 스터디에서 agreed가 false이면 schedule path에 에러를 반환한다', () => {
     const schema = makeApplySchema({ hasFixedSchedule: true, locale: 'ko' });
     const result = schema.safeParse({
@@ -206,5 +196,21 @@ describe('시각 질문', () => {
     expect(extraAnswerIssue(question, '')).toBe('empty');
     expect(extraAnswerIssue(question, '24:00')).toBe('format');
     expect(extraAnswerIssue(question, '5시')).toBe('format');
+  });
+});
+
+describe('makeApplySchema — 참여 가능한 요일', () => {
+  const input = { agreed: false, days: [], discordNickname: '크루', answers: {}, otherSelected: {}, otherTexts: {} };
+  const issues = (askDays: boolean) =>
+    makeApplySchema({ extraQuestions: [], hasFixedSchedule: false, askDays, locale: 'ko' })
+      .safeParse(input)
+      .error?.issues.map((i) => i.message);
+
+  it('요일을 묻는 폼은 비우면 거절한다', () => {
+    expect(issues(true)).toEqual(['참여 가능한 요일을 선택해 주세요.']);
+  });
+
+  it('요일을 묻지 않는 폼(클럽 · 끈 폼)은 비워도 통과한다', () => {
+    expect(issues(false)).toBeUndefined();
   });
 });

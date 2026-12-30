@@ -142,9 +142,10 @@ export function ApplyDialog({
       makeApplySchema({
         extraQuestions,
         hasFixedSchedule: Boolean(fixedSchedule),
+        askDays,
         locale,
       }),
-    [extraQuestions, fixedSchedule, locale],
+    [extraQuestions, fixedSchedule, askDays, locale],
   );
 
   const [myRegion, setMyRegion] = useState<MemberRegion>('KR');
@@ -177,9 +178,7 @@ export function ApplyDialog({
   const router = useRouter();
   const { data: myStudies } = useMyStudies(done ? getUser()?.id : undefined);
   const relation = myStudies?.find((s) => s.study_id === study.study_id)?.relation;
-  // 명부를 아직 못 읽었으면 스터디 단계로 고른다. 시작일이 없으면 서버 relation 도 ONGOING 이다
-  const notStarted = Boolean(study.startAt) && (study.status === 'recruiting' || study.status === 'upcoming');
-  const myStudiesTab = relation === 'UPCOMING' || (relation !== 'ONGOING' && notStarted) ? 'upcoming' : 'active';
+  const myStudiesTab = relation === 'UPCOMING' ? 'upcoming' : relation === 'ONGOING' ? 'active' : 'all';
   const myStudiesHref = `/${locale}/my/joined?status=${myStudiesTab}`;
   const [invalidKey, setInvalidKey] = useState<string | null>(null);
   const [attention, setAttention] = useState(0);
@@ -704,6 +703,9 @@ export function ApplyDialog({
                   <section ref={daysRef} tabIndex={-1} className={`${cardClass('days')} outline-none`}>
                     <p className='type-label-lg text-neutral-800'>
                       {t({ ko: '참여 가능한 요일', en: 'Days you can join' }, locale)}
+                      <span className='ml-0.5 text-error-600' aria-hidden='true'>
+                        *
+                      </span>
                     </p>
                     <div className='mt-2 flex flex-col gap-2'>
                       {AVAILABLE_DAYS.map((d) => (

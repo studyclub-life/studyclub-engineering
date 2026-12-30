@@ -1053,7 +1053,9 @@ class StudyApplicationSubmissionIntegrationTest {
                         "discordNickname: empty",
                         "answers: empty",
                         "availableDays: max",
-                        "availableDays: enum");
+                        "availableDays: enum",
+                        "availableDays: empty",
+                        "availableDays: empty");
         for (String missing : List.of("discordNickname", "answers")) {
             Map<String, Object> body = new HashMap<>(validRequest());
             body.remove(missing);
@@ -1065,6 +1067,12 @@ class StudyApplicationSubmissionIntegrationTest {
         Map<String, Object> nullDay = new HashMap<>(validRequest());
         nullDay.put("availableDays", java.util.Arrays.asList("mon", null));
         invalidBodies.add(nullDay);
+        Map<String, Object> noDays = new HashMap<>(validRequest());
+        noDays.put("availableDays", List.of());
+        invalidBodies.add(noDays);
+        Map<String, Object> missingDays = new HashMap<>(validRequest());
+        missingDays.remove("availableDays");
+        invalidBodies.add(missingDays);
         for (int i = 0; i < invalidBodies.size(); i++) {
             var response =
                     rest.postForEntity(

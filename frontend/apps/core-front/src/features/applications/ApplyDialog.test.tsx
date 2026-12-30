@@ -361,31 +361,14 @@ describe('스터디 신청 — 완료 창의 다음 길', () => {
     );
   });
 
-  const notStarted = { ...study, startAt: '2099-01-01T00:00:00Z' };
-
   it.each<[string, () => Promise<Response>]>([
     ['늦으면', () => new Promise<Response>(() => {})],
     ['500 이면', () => Promise.resolve(new Response('{}', { status: 500 }))],
     ['비어 있으면', () => Promise.resolve(new Response(JSON.stringify({ items: [] })))],
-  ])('내 스터디 조회가 %s 시작 전 스터디는 시작전 탭을 연다', async (_, myStudiesReply) => {
-    await submit({ target: notStarted, myStudiesReply });
+  ])('내 스터디 조회가 %s 시작 전 스터디여도 전체 탭을 연다', async (_, myStudiesReply) => {
+    await submit({ target: { ...study, startAt: '2099-01-01T00:00:00Z' }, myStudiesReply });
 
-    expect(screen.getByRole('link', { name: '내 스터디 (새 창)' })).toHaveAttribute(
-      'href',
-      '/ko/my/joined?status=upcoming',
-    );
-  });
-
-  it.each<[string, Study]>([
-    ['진행 중 추가 모집', { ...study, status: 'ongoing', startAt: '2020-01-01T00:00:00Z' }],
-    ['시작일 없는', study],
-  ])('참여 상태를 모를 때 %s 스터디는 참여중 탭을 연다', async (_, target) => {
-    await submit({ target });
-
-    expect(screen.getByRole('link', { name: '내 스터디 (새 창)' })).toHaveAttribute(
-      'href',
-      '/ko/my/joined?status=active',
-    );
+    expect(screen.getByRole('link', { name: '내 스터디 (새 창)' })).toHaveAttribute('href', '/ko/my/joined?status=all');
   });
 
   it('내 스터디를 새 창으로 열면 이 창과 완료 창은 그대로 남는다', async () => {
@@ -396,7 +379,7 @@ describe('스터디 신청 — 완료 창의 다음 길', () => {
 
     await userEvent.click(screen.getByRole('link', { name: '내 스터디 (새 창)' }));
 
-    expect(open).toHaveBeenCalledWith('/ko/my/joined?status=active', '_blank');
+    expect(open).toHaveBeenCalledWith('/ko/my/joined?status=all', '_blank');
     expect(opened.opener).toBeNull();
     expect(push).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
@@ -409,7 +392,7 @@ describe('스터디 신청 — 완료 창의 다음 길', () => {
 
     await userEvent.click(screen.getByRole('link', { name: '내 스터디 (새 창)' }));
 
-    expect(push).toHaveBeenCalledWith('/ko/my/joined?status=active');
+    expect(push).toHaveBeenCalledWith('/ko/my/joined?status=all');
   });
 });
 
@@ -666,5 +649,27 @@ describe('스터디 신청 — 다른 탭에서 먼저 신청한 뒤', () => {
 
     await expectDone(view);
     expect(view.posts()).toBe(1);
+  });
+});
+
+describe('스터디 신청 — 참여 가능한 요일 필수', () => {
+  it('고르지 않고 신청하면 문구를 보이고 보내지 않는다', async () => {
+    window.HTMLElement.prototype.scrollIntoView = vi.fn();
+    const fetch = mount([{ ...form([], 'v1'), questions: [] }], []);
+    await screen.findByRole('textbox', { name: /디스코드 서버 별명/ });
+    await userEvent.click(screen.getByRole('button', { name: '신청' }));
+
+    expect(await screen.findByText('참여 가능한 요일을 선택해 주세요.')).toBeInTheDocument();
+    expect(fetch.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+  });
+
+  it('하나를 고르면 그 요일을 보낸다', async () => {
+    const fetch = mount([{ ...form([], 'v1'), questions: [] }], [new Response(null, { status: 201 })]);
+    await userEvent.click(await screen.findByRole('checkbox', { name: '월요일' }));
+    await userEvent.click(screen.getByRole('button', { name: '신청' }));
+
+    expect(await screen.findByRole('heading', { name: '스터디 신청 완료' })).toBeInTheDocument();
+    const body = JSON.parse(fetch.mock.calls.find(([, init]) => init?.method === 'POST')![1]!.body as string);
+    expect(body.availableDays).toEqual(['mon']);
   });
 });
