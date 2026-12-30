@@ -44,7 +44,7 @@ public class WebNotificationController {
     @Operation(
             summary = "내 알림 목록",
             description = "발생 시각 최신순 커서 조회(기본 20건). 첫 요청이 스냅샷 경계를 정해 커서에 담는다. 온보딩을 마친 회원만.")
-    @RequireOnboarding
+    @RequireOnboarding(allowIncompleteProfile = true)
     @SecurityRequirement(name = "bearerAuth")
     @GetMapping
     public Page list(
@@ -58,7 +58,7 @@ public class WebNotificationController {
     }
 
     @Operation(summary = "미읽음 개수", description = "헤더 배지 · 탭 복귀용 가벼운 갱신.")
-    @RequireOnboarding
+    @RequireOnboarding(allowIncompleteProfile = true)
     @SecurityRequirement(name = "bearerAuth")
     @GetMapping("/unread-count")
     public UnreadCount unreadCount(Authentication authentication) {
@@ -68,7 +68,7 @@ public class WebNotificationController {
     @Operation(
             summary = "알림 원문",
             description = "공지 · 행사 안내/취소 메일 원문. 원본 수신 기록에 본인이 있어야 한다. 읽음은 바꾸지 않는다.")
-    @RequireOnboarding
+    @RequireOnboarding(allowIncompleteProfile = true)
     @SecurityRequirement(name = "bearerAuth")
     @GetMapping("/{notificationId}/content")
     public Content content(@PathVariable Long notificationId, Authentication authentication) {
@@ -76,7 +76,7 @@ public class WebNotificationController {
     }
 
     @Operation(summary = "개별 읽음", description = "멱등. 이미 읽었으면 최초 readAt 을 그대로 준다.")
-    @RequireOnboarding
+    @RequireOnboarding(allowIncompleteProfile = true)
     @SecurityRequirement(name = "bearerAuth")
     @PutMapping("/{notificationId}/read")
     public Read read(@PathVariable Long notificationId, Authentication authentication) {
@@ -87,7 +87,7 @@ public class WebNotificationController {
             summary = "모두 읽음",
             description =
                     "Idempotency-Key(UUID v4) 필수. 처리 범위를 먼저 따로 커밋해 고정하므로 같은 키 재시도는 첫 범위만 적용한다.")
-    @RequireOnboarding
+    @RequireOnboarding(allowIncompleteProfile = true)
     @SecurityRequirement(name = "bearerAuth")
     @PostMapping("/read-all")
     public ReadAll readAll(

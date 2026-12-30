@@ -16,6 +16,10 @@ import type { ApiStudyDetail } from '@/features/studies/types';
 
 const detail: ApiStudyDetail = {
   discordLinked: false,
+  canLinkDiscord: true,
+  closesOnPublish: false,
+  creatorNickname: null,
+  createdAtFormatted: null,
   id: 7,
   programId: 3,
   programTitle: 'AI 논문 스터디',
@@ -140,7 +144,14 @@ describe('validateStudyForm', () => {
     category: 'DATA',
     deadline: '2026-11-01',
     startAt: '2026-10-01',
+    endAt: '2026-12-31',
+    programTitle: '얼리버드',
   };
+
+  it('새 클럽은 프로그램 제목이 필수다 — 스터디는 보지 않는다', () => {
+    expect(validateStudyForm({ ...valid, programTitle: ' ' })).toEqual({ programTitle: '프로그램 제목을 입력하세요.' });
+    expect(validateStudyForm({ ...valid, kind: 'STUDY', programTitle: '' })).toEqual({});
+  });
 
   it('필수 칸이 차 있으면 통과한다', () => {
     expect(validateStudyForm(valid)).toEqual({});
@@ -155,6 +166,15 @@ describe('validateStudyForm', () => {
     expect(validateStudyForm({ ...valid, kind: 'STUDY', programMode: 'existing', startAt: '' })).toEqual(
       {},
     );
+  });
+
+  it('클럽은 진행 종료일도 필수다. 스터디는 비워도 된다', () => {
+    expect(validateStudyForm({ ...valid, endAt: '' })).toEqual({ endAt: '진행 종료일을 입력하세요.' });
+    expect(validateStudyForm({ ...valid, kind: 'STUDY', programMode: 'existing', endAt: '' })).toEqual({});
+  });
+
+  it('제목의 연월은 막지 않는다', () => {
+    expect(validateStudyForm({ ...valid, title: '얼리버드 2027년 1월', programTitle: '얼리버드 2027년 1월' })).toEqual({});
   });
 
   it('진행 시작일은 모집 마감일 앞이어도 된다 — 진행 중에도 모집할 수 있다 (ST-049)', () => {
@@ -223,6 +243,12 @@ describe('formToCreatePayload', () => {
     const payload = formToCreatePayload({ ...base, kind: 'CLUB' }, 'Asia/Seoul');
     expect(payload.studyKind).toBe('CLUB');
     expect(payload).not.toHaveProperty('studyProgramId');
+  });
+
+  it('프로그램 제목은 클럽만 따로 싣는다 — 기수 제목의 연월이 클럽 이름에 남지 않게', () => {
+    const club = { ...base, kind: 'CLUB' as const, title: '얼리버드 2027년 1월', programTitle: ' 얼리버드 ' };
+    expect(formToCreatePayload(club, 'Asia/Seoul')).toMatchObject({ programTitle: '얼리버드', title: '얼리버드 2027년 1월' });
+    expect(formToCreatePayload({ ...club, kind: 'STUDY' }, 'Asia/Seoul')).not.toHaveProperty('programTitle');
   });
 
   it('마감일은 달력 날짜로 보낸다', () => {
@@ -337,18 +363,26 @@ describe('킥오프 일시', () => {
     });
   });
 
-  it('스터디 등록에는 시각도 필수다', () => {
+  it('킥오프는 비워 둘 수 있고, 일자만 채우면 시각을 묻는다', () => {
+    const empty = { ...base, kickoffAt: '', kickoffTime: '' };
+    expect(validateStudyForm(empty).kickoffAt).toBeUndefined();
+    expect(validateStudyForm(empty).kickoffTime).toBeUndefined();
+    expect(formToCreatePayload(empty, 'Asia/Seoul').kickoffAt).toBeUndefined();
     expect(validateStudyForm({ ...base, kickoffTime: '' }).kickoffTime).toBe('킥오프 시각을 입력하세요.');
   });
 
   it('진행 시작일 당일까지만 잡고, 오류는 바꾼 칸에 붙인다', () => {
-    expect(validateStudyForm({ ...base, startAt: '2026-11-05' }).kickoffAt).toBeUndefined();
-    expect(validateStudyForm({ ...base, startAt: '2026-11-04' }).kickoffAt).toBe(
-      '킥오프는 진행 시작일보다 늦을 수 없어요.',
-    );
+    expect(validateStudyForm({ ...base, startAt: '2026-11-05' })).toEqual({});
+    // 등록처럼 둘 다 새로 넣었으면 시작일에 붙인다
+    expect(validateStudyForm({ ...base, startAt: '2026-11-04' })).toEqual({
+      startAt: '진행 시작일은 킥오프보다 빠를 수 없어요.',
+    });
     const saved = { ...base, startAt: '2026-11-10' };
     expect(validateStudyForm({ ...saved, startAt: '2026-11-04' }, saved).startAt).toBe(
       '진행 시작일은 킥오프보다 빠를 수 없어요.',
+    );
+    expect(validateStudyForm({ ...saved, kickoffAt: '2026-11-11' }, saved).kickoffAt).toBe(
+      '킥오프는 진행 시작일보다 늦을 수 없어요.',
     );
   });
 });

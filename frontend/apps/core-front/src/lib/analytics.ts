@@ -15,7 +15,7 @@ type StudyBaseProps = {
 
 type BookmarkSource = 'card_landing' | 'card_list' | 'detail' | 'saved_page';
 
-/** 디스코드 연동을 마친 화면 — 온보딩 디스코드 단계 · 신청 전 연동 창 · 마이페이지 디스코드 줄 */
+/** 디스코드 연동을 마친 화면 — 온보딩 디스코드 단계 · 신청 전 연동 창 · 마이페이지 디스코드 줄 · 신청 폼 별명 새로고침 */
 export type DiscordLinkSource = 'onboarding' | 'apply_gate' | 'my_page' | 'apply_nickname_refresh';
 
 /** 디스코드 연동 실패 사유 — 팝업 단계(cancelled·popup_blocked)와 연동 API 단계(나머지) */
@@ -84,6 +84,8 @@ export type AnalyticsEvent =
     }
   | { name: 'Onboarding Completed'; props: { time_to_complete_sec: number; marketing_agreed: boolean } }
   | { name: 'Onboarding Discord Skipped'; props: { after_not_in_guild: boolean } }
+  | { name: 'Profile Backfill Completed'; props: { discord_linked: boolean } }
+  | { name: 'Profile Backfill Redirected'; props: { source: 'login' | 'action' | 'gate' } }
 
   // ── Study exploration ────────────────────────────────────────────────────────
   | {
@@ -149,6 +151,15 @@ export type AnalyticsEvent =
   | {
       name: 'Meeting Retro Liked';
       props: { study_id: string; meeting_id: string; section: 'good' | 'improve' | 'feeling' };
+    }
+
+  // ── Calendar ─────────────────────────────────────────────────────────────────
+  // 이메일 · Google 계정 · 캘린더 ID 는 싣지 않는다. 연동 완료 · 해제는 서버가 보낸다
+  | { name: 'Calendar Connect Clicked'; props: { surface: 'my_joined' } }
+  | { name: 'Calendar Connect Failed'; props: { reason: 'cancelled' | 'denied' | 'error'; http_status?: number } }
+  | {
+      name: 'Calendar Event Add Clicked';
+      props: { surface: 'event'; event_id: string } | { surface: 'study_next_meeting'; study_id: string };
     }
 
   // ── My page ──────────────────────────────────────────────────────────────────

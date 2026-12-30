@@ -20,6 +20,7 @@ import com.studyclub.domain.study.Study;
 import com.studyclub.domain.study.StudyGroup;
 import com.studyclub.domain.study.StudyGroupRepository;
 import com.studyclub.domain.study.StudyMeeting;
+import com.studyclub.domain.study.StudyMeetingChanged;
 import com.studyclub.domain.study.StudyMeetingRepository;
 import com.studyclub.domain.study.StudyMeetingsAdded;
 import com.studyclub.domain.study.StudyMeetingsCancelled;
@@ -358,6 +359,9 @@ public class StudyMeetingService {
         }
         studyAttendanceRepository.saveAll(absences);
         publishAdded(studyId, group.getId(), created, now, actorAccountId);
+        // 캘린더 신호는 백오피스 행위자를 싣지 않는다. 웹 알림은 본인 제외에 실제 계정이 필요하다.
+        Long calendarActor = access == adminAccess ? null : actorAccountId;
+        eventPublisher.publishEvent(StudyMeetingChanged.of(calendarActor, studyId, groupId));
     }
 
     /** 새 미래 회차가 저장됐다 — 요청 1건에 이벤트 1건 (웹 알림 N08). 번호는 지금 분반 전체 회차 기준이다. */
@@ -388,14 +392,15 @@ public class StudyMeetingService {
     @Transactional
     public void update(
             Long accountId, Long studyId, Long meetingId, StudyMeetingRequests.Update request) {
-        updateMeeting(
+        LockedMeeting locked =
                 lockMeetingForEdit(
                         studyId,
                         null,
                         meetingId,
-                        site(accountId, EDIT_FORBIDDEN, this::meetingNotFound)),
-                request,
-                accountId);
+                        site(accountId, EDIT_FORBIDDEN, this::meetingNotFound));
+        updateMeeting(locked, request, accountId);
+        eventPublisher.publishEvent(
+                StudyMeetingChanged.of(accountId, studyId, locked.meeting().getStudyGroupId()));
     }
 
     /** 백오피스 회차 수정 — 캡틴이면 어느 반이든. 경로의 반 회차가 아니면 404. 킥오프는 「킥오프 정하기」로만 (사이트와 같다). */
@@ -410,6 +415,7 @@ public class StudyMeetingService {
                 lockMeetingForEdit(studyId, groupId, meetingId, adminAccess),
                 request,
                 actorAccountId);
+        eventPublisher.publishEvent(StudyMeetingChanged.of(null, studyId, groupId));
     }
 
     private void updateMeeting(
@@ -513,6 +519,7 @@ public class StudyMeetingService {
                 meetingIds,
                 site(accountId, EDIT_FORBIDDEN, this::meetingNotFound),
                 accountId);
+        eventPublisher.publishEvent(StudyMeetingChanged.of(accountId, studyId, studyGroupId));
     }
 
     /** 백오피스 회차 일괄 삭제 — 캡틴이면 어느 반이든. 반은 경로로 받는다. */
@@ -520,6 +527,7 @@ public class StudyMeetingService {
     public void adminDeleteAll(
             Long studyId, Long groupId, Collection<Long> meetingIds, Long actorAccountId) {
         deleteMeetings(studyId, groupId, meetingIds, adminAccess, actorAccountId);
+        eventPublisher.publishEvent(StudyMeetingChanged.of(null, studyId, groupId));
     }
 
     private void deleteMeetings(
@@ -725,8 +733,8 @@ public class StudyMeetingService {
     private Map<Long, String> discordNicknames(List<StudyParticipant> roster) {
         List<Long> accountIds = roster.stream().map(StudyParticipant::getAccountId).toList();
         return accountRepository.findAllById(accountIds).stream()
-                .filter(a -> a.getDiscordNickname() != null)
-                .collect(Collectors.toMap(Account::getId, Account::getDiscordNickname));
+                .filter(a -> a.visibleDiscordNickname() != null)
+                .collect(Collectors.toMap(Account::getId, Account::visibleDiscordNickname));
     }
 
     private StudyMeeting find(List<StudyMeeting> meetings, Long meetingId) {

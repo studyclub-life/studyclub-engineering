@@ -235,10 +235,14 @@ class AdminStudyRecruitmentIntegrationTest {
                                         "소개",
                                         "category",
                                         "DATA",
+                                        "programTitle",
+                                        title,
                                         "studyKind",
                                         "CLUB",
                                         "startAt",
-                                        "2099-01-01")),
+                                        "2099-01-01",
+                                        "endAt",
+                                        "2099-01-31")),
                         Void.class);
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         String path = response.getHeaders().getLocation().getPath();
@@ -322,9 +326,9 @@ class AdminStudyRecruitmentIntegrationTest {
         }
         Timestamp now = Timestamp.from(Instant.now());
         jdbcTemplate.update(
-                "INSERT INTO ACCOUNT (ID, EMAIL, NICKNAME, SYSTEM_ROLE, TIME_ZONE,"
+                "INSERT INTO ACCOUNT (REAL_NAME, JOB_TITLE, COUNTRY_CODE, CITY, ID, EMAIL, NICKNAME, SYSTEM_ROLE, TIME_ZONE,"
                         + " ONBOARDING_COMPLETED_AT, CREATED_AT, UPDATED_AT)"
-                        + " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        + " VALUES ('홍길동', 'BE', 'KR', 'Seoul', ?, ?, ?, ?, ?, ?, ?, ?)",
                 id,
                 email,
                 "recruit_" + id,

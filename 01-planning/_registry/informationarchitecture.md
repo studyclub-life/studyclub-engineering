@@ -24,7 +24,7 @@
 | IA-007 | 마이페이지 | `/my` | IA-001 | ST-012 | 내 정보 · 프로필 수정 |
 | IA-008 | 회원 탈퇴 | `/my/leave` | IA-007 | ST-013 | |
 | IA-009 | 내 스터디 | `/my/joined` | IA-007 | ST-009 | 주간 일정 · 정렬 · 역할 필터 |
-| IA-010 | 스터디 일정 — 일정 탭 | `/my/joined/{id}/schedule` | IA-009 | ST-015 · ST-011 | 정보 카드 · 규칙 · 회차 표(선택 · 일괄 삭제) · 발표 신청 |
+| IA-010 | 스터디 일정 — 일정 탭 | `/my/joined/{id}/schedule` | IA-009 | ST-015 · ST-011 | 반 칩(다른 반은 `?group=` 으로 보기만) · 정보 카드 · 규칙 · 회차 표(선택 · 일괄 삭제) · 발표 신청 |
 | IA-011 | 스터디 일정 — 출석 탭 | `/my/joined/{id}/schedule/attendance` | IA-010 | ST-017 · ST-010 · ST-018 | 고치기 · 참여 중단(캡틴·네비게이터) · 보기(크루). 옛 `/my/joined/{id}/attendance` 는 여기로 보낸다 |
 | IA-045 | 내 알림함 | `/my/notifications` | IA-007 | ST-056 | 헤더 알림에서 진입 |
 | IA-044 | 스터디 일정(클럽) — 출석 판 | `/my/joined/{id}/schedule` | IA-009 | ST-044 | 스터디 일정과 같은 껍데기, 클럽 기수일 때 탭이 「출석 · 공지」. 첫 탭이 멤버 전원의 출석 판(보기만) |
@@ -88,6 +88,7 @@
 | IA-008 | 회원 탈퇴 | ST-013 크루는 회원에서 탈퇴할 수 있다. | [crew-leave](../stories/crew-leave/PRD.md) |
 | IA-009 | 내 스터디 | ST-009 크루는 참여 중인 스터디를 모아 볼 수 있다. | [crew-joined-studies](../stories/crew-joined-studies/PRD.md) |
 | IA-045 | 내 알림함 · 헤더 알림 | ST-056 크루는 내 알림을 확인하고 관련 내용을 열어 볼 수 있다. | [crew-read-notifications](../stories/crew-read-notifications/PRD.md) |
+| 공통 헤더 | 프로필 메뉴 | ST-058 캡틴은 사이트 헤더 프로필 메뉴에서 백오피스를 새 탭으로 열 수 있다. | [captain-open-backoffice](../stories/captain-open-backoffice/PRD.md) |
 | IA-044 | 스터디 일정(클럽) | ST-044 크루는 클럽 기수의 출석 판을 볼 수 있다. | [crew-my-club](../stories/crew-my-club/PRD.md) |
 | IA-010 | 스터디 일정 — 일정 탭 | ST-015 네비게이터는 스터디 회차를 등록할 수 있다. | [navigator-register-sessions](../stories/navigator-register-sessions/PRD.md) |
 | | | ST-011 크루는 발표자를 신청할 수 있다. | [crew-apply-presenter](../stories/crew-apply-presenter/PRD.md) |

@@ -3,9 +3,28 @@
     {
       "story": "study-create",
       "name": "register-top",
-      "title": "등록 창: 종료 스터디 재활용, 스터디 종류",
+      "title": "등록 창: 스터디 종류, 복제할 스터디",
       "path": "/proto/console/studies?new=1",
       "viewport": "desktop"
+    },
+    {
+      "story": "study-create",
+      "name": "register-invalid",
+      "title": "모집 마감일만 비우고 「등록」 — 화면 밖의 오류 칸으로 옮기고 포커스",
+      "path": "/proto/console/studies?new=1",
+      "viewport": "desktop",
+      "click": [
+        "알고리즘"
+      ],
+      "fill": {
+        "스터디 제목*": "알고리즘 함께 풀기",
+        "한 줄 소개*": "매주 두 문제를 풀고 풀이를 나눕니다.",
+        "킥오프 일자": "2027-01-05",
+        "킥오프 시각": "20:00"
+      },
+      "clickAfter": [
+        "등록"
+      ]
     },
     {
       "story": "study-create",
@@ -20,15 +39,15 @@
     {
       "story": "study-create",
       "name": "register-middle",
-      "title": "폼 순서: 진행 일정, 킥오프 일자·시각, 정원, 날짜",
+      "title": "폼 순서: 진행 일정, 모집 시간대, 기준 시간대, 킥오프, 정원·마감일, 날짜",
       "path": "/proto/console/studies?new=1",
       "viewport": "desktop",
-      "scrollTo": "[data-anno=\"6\"]"
+      "scrollTo": "[data-anno=\"16\"]"
     },
     {
       "story": "study-create",
       "name": "register-bottom",
-      "title": "상세 설명 이하",
+      "title": "상세 설명 · 썸네일",
       "path": "/proto/console/studies?new=1",
       "viewport": "desktop",
       "scrollTo": "[data-anno=\"5\"]"
@@ -43,17 +62,17 @@
         "알고리즘"
       ],
       "fill": {
-        "제목*": "알고리즘 함께 풀기",
+        "스터디 제목*": "알고리즘 함께 풀기",
         "한 줄 소개*": "매주 두 문제를 풀고 풀이를 나눕니다.",
-        "킥오프 일자*": "2027-01-05",
-        "킥오프 시각*": "20:00",
+        "킥오프 일자": "2027-01-05",
+        "킥오프 시각": "20:00",
         "모집 마감일*": "2026-12-31",
         "진행 시작일": "2027-01-04"
       },
       "clickAfter": [
         "등록"
       ],
-      "scrollTo": "[data-anno=\"6\"]"
+      "scrollTo": "[data-anno=\"16\"]"
     },
     {
       "story": "study-create",
@@ -65,10 +84,10 @@
         "알고리즘"
       ],
       "fill": {
-        "제목*": "알고리즘 함께 풀기",
+        "스터디 제목*": "알고리즘 함께 풀기",
         "한 줄 소개*": "매주 두 문제를 풀고 풀이를 나눕니다.",
-        "킥오프 일자*": "2027-01-05",
-        "킥오프 시각*": "20:00",
+        "킥오프 일자": "2027-01-05",
+        "킥오프 시각": "20:00",
         "모집 마감일*": "2026-12-31"
       },
       "clickAfter": [
@@ -86,16 +105,58 @@
         "알고리즘"
       ],
       "fill": {
-        "제목*": "알고리즘 함께 풀기",
+        "스터디 제목*": "알고리즘 함께 풀기",
         "한 줄 소개*": "매주 두 문제를 풀고 풀이를 나눕니다.",
-        "킥오프 일자*": "2027-01-05",
-        "킥오프 시각*": "20:00",
+        "킥오프 일자": "2027-01-05",
+        "킥오프 시각": "20:00",
         "모집 마감일*": "2026-12-31"
       },
       "clickAfter": [
         "등록",
         "질문 추가",
         "저장"
+      ]
+    },
+    {
+      "story": "study-create",
+      "path": "/proto/console/studies?new=1",
+      "viewport": "desktop",
+      "name": "register-club",
+      "title": "클럽: 프로그램 제목을 따로 입력",
+      "click": [
+        "클럽"
+      ]
+    },
+    {
+      "story": "study-create",
+      "path": "/proto/console/studies?new=1",
+      "viewport": "desktop",
+      "name": "register-club-period",
+      "title": "클럽: 자동으로 채운 시작일 · 종료일",
+      "click": [
+        "클럽"
+      ],
+      "scrollTo": "[data-anno=\"13\"]"
+    },
+    {
+      "story": "study-create",
+      "path": "/proto/console/studies?new=1",
+      "viewport": "desktop",
+      "name": "register-markdown",
+      "title": "상세 설명 미리보기",
+      "click": [
+        "미리보기"
+      ],
+      "scrollTo": "[data-anno=\"5\"]"
+    },
+    {
+      "story": "study-create",
+      "path": "/proto/console/studies?new=1",
+      "viewport": "mobile",
+      "name": "register-mobile",
+      "title": "모바일: 클럽 등록",
+      "click": [
+        "클럽"
       ]
     }
   ]

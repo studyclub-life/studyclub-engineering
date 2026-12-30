@@ -6,20 +6,26 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { LIFECYCLE_LABEL, LIFECYCLE_ORDER } from '@console/components/lifecycle';
 import { LifecycleBadge } from '@console/components/LifecycleBadge';
+import { PublishFullWarning } from '@console/components/PublishFullWarning';
 import { tx } from '@console/lib/l10n';
 import { rememberStudiesListSearch } from '@console/lib/list-return';
 import { useTopScroll } from '@console/lib/use-top-scroll';
-import { studyAuthor } from '@console/lib/users';
+import { studyAuthor, studyOwnerCaptain } from '@console/lib/users';
 import { recruitmentZoneLabel } from '@core/lib/recruitment-timezones';
 import { useDisplayTimeZone } from '@core/lib/use-display-timezone';
 import { getStudyCrew, recruitCapacity } from '@studyclub/mock';
 import { type LifecycleState, type Study } from '@studyclub/types';
-import { Badge, Button, Input, Modal, Pagination, Select, cx } from '@studyclub/ui';
-import { STUDY_CATEGORIES, applyFormUrl, categoriesOf, lifecycleState, publishState, toISODate, todayISO } from '@studyclub/utils';
-import { Check, Minus, Search } from 'lucide-react';
+import { Badge, Button, HelpPopover, Input, Modal, Pagination, Select, cx } from '@studyclub/ui';
+import { STUDY_CATEGORIES, applyFormUrl, categoriesOf, lifecycleState, publishState, toISODate, todayISO, zoneLabel } from '@studyclub/utils';
+import { ArrowDown, ArrowUp, Check, Minus, Search } from 'lucide-react';
 
 import { isReusedDraft, reusedDraftVisibility, updateReusedDraft } from '../lib/reused-drafts';
-import { recruitState, recruitmentDeadlineAt, recruitmentDeadlineLabel } from '@/proto/lib/recruitment-deadline';
+import {
+  recruitState,
+  recruitmentDeadlineAt,
+  recruitmentDeadlineDate,
+  recruitmentDeadlineLabel,
+} from '@/proto/lib/recruitment-deadline';
 import { useRecruitmentClock } from '@/proto/lib/use-recruitment-clock';
 
 /**
@@ -63,7 +69,7 @@ const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
 ];
 
 const RECRUIT_OPTIONS: { value: RecruitFilter; label: string }[] = [
-  { value: 'apply', label: '모집중' },
+  { value: 'apply', label: '모집 중' },
   { value: 'closed', label: '마감' },
 ];
 
@@ -115,7 +121,7 @@ function FilterSelect<T extends string>({
   );
 }
 
-/** 카테고리 셀렉트. `STUDY.CATEGORY` 가 단일 값이라 단일 선택 드롭다운으로 고정한다. */
+/** 주제 셀렉트. `STUDY.CATEGORY` 가 단일 값이라 단일 선택 드롭다운으로 고정한다. */
 function CategorySelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
     <Select
@@ -158,6 +164,7 @@ function startedOn(s: Study): string | undefined {
 
 type ColumnKey =
   | 'status'
+  | 'owner'
   | 'category'
   | 'timezone'
   | 'recruitStart'
@@ -190,6 +197,13 @@ const COLUMNS: Column[] = [
     },
   },
   {
+    key: 'owner',
+    label: '담당 캡틴',
+    cellClass: 'whitespace-nowrap type-label-sm text-fg-secondary',
+    anno: 'list:11',
+    render: ({ s }) => studyOwnerCaptain(s).name,
+  },
+  {
     key: 'category',
     label: '카테고리',
     cellClass: 'whitespace-nowrap text-fg-secondary',
@@ -214,7 +228,14 @@ const COLUMNS: Column[] = [
     label: '모집 종료일',
     cellClass: 'tnum whitespace-nowrap type-label-sm text-fg-secondary',
     anno: 'list:2-1',
-    render: ({ s }, { zone }) => recruitmentDeadlineLabel(s, zone) ?? <span className='text-fg-muted'>—</span>,
+    render: ({ s }, { zone }) => {
+      const date = recruitmentDeadlineDate(s, zone);
+      return date ? (
+        <span title={recruitmentDeadlineLabel(s, zone)}>{date}</span>
+      ) : (
+        <span className='text-fg-muted'>—</span>
+      );
+    },
   },
   {
     key: 'recruit',
@@ -222,7 +243,7 @@ const COLUMNS: Column[] = [
     cellClass: 'whitespace-nowrap',
     render: ({ open }) => (
       <Badge tone={open ? 'recruiting' : 'closed'} dot className='px-2.5 py-1 font-semibold'>
-        {open ? '모집중' : '마감'}
+        {open ? '모집 중' : '마감'}
       </Badge>
     ),
   },
@@ -234,7 +255,13 @@ const COLUMNS: Column[] = [
     render: ({ s, crewStat }) => (
       <>
         {crewStat.active}
-        <span className='text-fg-muted'>{recruitCapacity(s) ? `/${recruitCapacity(s)}` : ' · 제한 없음'}</span>
+        {recruitCapacity(s) ? (
+          <span className='text-fg-muted'>/{recruitCapacity(s)}</span>
+        ) : (
+          <Badge tone='neutral' className='ml-1.5'>
+            제한 없음
+          </Badge>
+        )}
       </>
     ),
   },
@@ -267,7 +294,7 @@ const COLUMNS: Column[] = [
   },
   {
     key: 'author',
-    label: '작성자',
+    label: '생성자',
     cellClass: 'whitespace-nowrap type-label-sm text-fg-secondary',
     anno: 'list:10',
     render: ({ s }) => studyAuthor(s).name,
@@ -284,6 +311,7 @@ const SORT_VALUE: Record<SortKey, (s: Study) => string | number | undefined> = {
   program: (s) => (s.program ? Number(s.program.id) : undefined),
   title: (s) => tx(s.title),
   status: (s) => LIFECYCLE_ORDER.indexOf(lifecycleState(s)),
+  owner: (s) => studyOwnerCaptain(s).name,
   category: (s) => categoriesOf(s)[0],
   timezone: (s) => s.timezone,
   recruitStart: (s) => startedOn(s),
@@ -327,11 +355,20 @@ function SortLabel({
       data-anno={anno}
       onClick={() => onChange(active === 'asc' ? 'desc' : 'asc')}
       aria-label={`${label} ${active === 'asc' ? '내림차순으로' : '오름차순으로'} 정렬`}
-      className={`whitespace-nowrap rounded-sm text-left underline-offset-4 hover:underline ${active ? 'text-brand' : ''}`}
+      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-sm text-left underline-offset-4 hover:underline ${active ? 'text-brand' : ''}`}
     >
       {label}
+      {active === 'asc' && <ArrowUp size={13} aria-hidden='true' />}
+      {active === 'desc' && <ArrowDown size={13} aria-hidden='true' />}
     </button>
   );
+}
+
+/** 클럽 기수의 달. 달력 값이라 표시 시간대로 바꾸지 않는다. TODO(api): 응답의 `cohortMonth` */
+function cohortMonthLabel(study: Study): string | null {
+  if (study.kind !== 'club' && study.program?.kind !== 'club') return null;
+  const m = /^(\d{4})-(\d{2})/.exec(toISODate(study.startAt) ?? '');
+  return m ? `${m[1]}년 ${Number(m[2])}월` : null;
 }
 
 export function StudiesTable({ studies }: { studies: Study[] }) {
@@ -423,6 +460,9 @@ export function StudiesTable({ studies }: { studies: Study[] }) {
     setPage(1);
   }
 
+  const confirmStudy = confirm?.next ? studies.find((candidate) => candidate.id === confirm.id) : undefined;
+  const confirmSeats = confirmStudy && summarize(confirmStudy);
+
   function applyPublish() {
     if (!confirm) return;
     // 공개를 켜는 날이 모집 시작 일자다. 내리면 시작 일자가 사라진다(= 미공개).
@@ -464,7 +504,7 @@ export function StudiesTable({ studies }: { studies: Study[] }) {
         />
         <span data-anno='status:3' className='shrink-0'>
           <FilterSelect
-            label='상태'
+            label='스터디 상태'
             value={status}
             onChange={(v) => {
               setStatus(v);
@@ -474,7 +514,7 @@ export function StudiesTable({ studies }: { studies: Study[] }) {
           />
         </span>
         <FilterSelect
-          label='모집'
+          label='모집 상태'
           value={recruit}
           onChange={(v) => {
             setRecruit(v);
@@ -505,6 +545,20 @@ export function StudiesTable({ studies }: { studies: Study[] }) {
             options={FORM_OPTIONS}
           />
         </span>
+        <HelpPopover label='스터디 관리 도움말'>
+          <span className='block font-semibold text-fg'>종료 vs 운영 종료</span>
+          <span className='mt-1 block'>
+            <strong>종료</strong>: 스터디 활동 기간이 끝난 상태입니다.
+          </span>
+          <span className='mt-1 block'>
+            <strong>운영 종료</strong>: 디스코드 채널 삭제 등 운영 마무리까지 끝난 상태입니다.
+          </span>
+          <span className='mt-2 block border-t border-border pt-2'>제목 옆 월: 클럽 기수의 달</span>
+          <span className='mt-1 block'>담당 캡틴 변경: 스터디 상세 › 신청자 탭</span>
+          <span className='mt-2 block border-t border-border pt-2'>
+            {`모집·시작 날짜는 헤더 시간대 기준입니다 (${zoneLabel(zone, 'ko')})`}
+          </span>
+        </HelpPopover>
         <span className='ml-auto shrink-0 pl-2 type-label-sm text-fg-muted'>{rows.length}개</span>
       </div>
 
@@ -562,9 +616,14 @@ export function StudiesTable({ studies }: { studies: Study[] }) {
                     <td className='min-w-[24rem] max-w-[32rem]'>
                       <Link
                         href={`/proto/console/studies/${s.study_id}`}
-                        className='block truncate font-semibold underline-offset-4 hover:text-brand hover:underline'
+                        className='flex items-center gap-1.5 font-semibold underline-offset-4 hover:text-brand hover:underline'
                       >
-                        {tx(s.title)}
+                        <span className='truncate'>{tx(s.title)}</span>
+                        {cohortMonthLabel(s) && (
+                          <Badge tone='neutral' data-anno='list:12' className='shrink-0'>
+                            {cohortMonthLabel(s)}
+                          </Badge>
+                        )}
                       </Link>
                     </td>
                     {columns.map((c) => (
@@ -615,6 +674,7 @@ export function StudiesTable({ studies }: { studies: Study[] }) {
               ? '공개하면 오늘이 모집 시작일이 되고, 스터디 상태가 「시작 전」이 되어 사용자 사이트에 노출됩니다.'
               : '사용자 사이트에서 내려가고 스터디 상태가 「작성 중」으로 돌아갑니다.'}
           </p>
+          {confirmSeats && <PublishFullWarning count={confirmSeats.active} capacity={confirmSeats.capacity} />}
         </div>
       </Modal>
     </div>

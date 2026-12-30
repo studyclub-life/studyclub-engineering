@@ -41,11 +41,11 @@
 
 | Method | Path | 설명 | 인증 | 상태 |
 |--------|------|------|------|------|
-| GET | /api/me/notifications | 내 알림 목록: 커서 20건 · 읽음/종류 필터 · 첫 조회 스냅샷 경계(시각 + 생성 경계 ID) 고정 · `totalCount` · `unreadCount` · 판정 필드 | O (`@RequireOnboarding`) | 구현중 |
-| GET | /api/me/notifications/unread-count | 헤더 배지·탭 복귀용 미읽음 수와 판정 필드 | O (`@RequireOnboarding`) | 구현중 |
-| GET | /api/me/notifications/{notificationId}/content | 공지(`N01`)·행사 안내/취소 메일(`N19`·`N21`) 원문 | O (`@RequireOnboarding`) | 구현중 |
-| PUT | /api/me/notifications/{notificationId}/read | 개별 읽음 (멱등, 최초 `readAt` 유지). `back-office-front` 의 `N24` 읽음도 이 경로 | O (`@RequireOnboarding`) | 구현중 |
-| POST | /api/me/notifications/read-all | 모두 읽음: 처리 범위를 먼저 따로 커밋해 고정(시각 + 생성 경계 ID) · `Idempotency-Key` 재시도 멱등 | O (`@RequireOnboarding`) | 구현중 |
+| GET | /api/me/notifications | 내 알림 목록: 커서 20건 · 읽음/종류 필터 · 첫 조회 스냅샷 경계(시각 + 생성 경계 ID) 고정 · `totalCount` · `unreadCount` · 판정 필드 | O (`@RequireOnboarding(allowIncompleteProfile = true)`) | 구현중 |
+| GET | /api/me/notifications/unread-count | 헤더 배지·탭 복귀용 미읽음 수와 판정 필드 | O (`@RequireOnboarding(allowIncompleteProfile = true)`) | 구현중 |
+| GET | /api/me/notifications/{notificationId}/content | 공지(`N01`)·행사 안내/취소 메일(`N19`·`N21`) 원문 | O (`@RequireOnboarding(allowIncompleteProfile = true)`) | 구현중 |
+| PUT | /api/me/notifications/{notificationId}/read | 개별 읽음 (멱등, 최초 `readAt` 유지). `back-office-front` 의 `N24` 읽음도 이 경로 | O (`@RequireOnboarding(allowIncompleteProfile = true)`) | 구현중 |
+| POST | /api/me/notifications/read-all | 모두 읽음: 처리 범위를 먼저 따로 커밋해 고정(시각 + 생성 경계 ID) · `Idempotency-Key` 재시도 멱등 | O (`@RequireOnboarding(allowIncompleteProfile = true)`) | 구현중 |
 
 상태: `스펙작성중` → `스펙확정` → `구현중` → `구현완료`
 
@@ -62,7 +62,8 @@
 - **생성 경계(snapshot boundary)**: `DELIVER_AT` 은 원래 발생 시각이라, 장애 복구로 10:01 에 만든 행도 `DELIVER_AT = 09:50` 일 수 있다. 그래서 「그 순간 알림함에 실제로 있던 행」은 시각으로 가를 수 없고 **`ID ≤ snapshotMaxId`** 로 가른다. 목록 이어보기와 모두 읽음이 같은 방식으로 경계를 잡는다 ([스냅샷 경계](#스냅샷-경계-잡기))
 - **역할 범위(role scope)**: 현재 `ACCOUNT.SYSTEM_ROLE = ADMIN` 이면 모든 카테고리, 아니면 `MANAGEMENT` 를 제외한다. 요청마다 DB 에서 다시 본다(JWT 에 역할이 없다, `AdminGuardInterceptor` 와 같은 방식). 판정 메서드는 하나: `NotificationVisibility.of(role, now)` → `categories()` · `includesManagement()`. 목록·개수·원문·읽음·모두 읽음이 모두 같은 메서드를 쓴다
 - **조회 가능(visible)** = 본인 소유 + 노출 창 안 + 역할 범위 안. 아래 문서에서 「조회 가능한 알림」은 이 뜻이다
-- **401**: 토큰 없음·만료 → `401 UNAUTHORIZED`(시큐리티 필터). **403 `ONBOARDING_REQUIRED`**: 온보딩 미완료(`OnboardingGuardInterceptor`, ADMIN 예외 없음)
+- **401**: 토큰 없음·만료 → `401 UNAUTHORIZED`(시큐리티 필터). **403 `ONBOARDING_REQUIRED`**: 최초 온보딩 미완료(`OnboardingGuardInterceptor`, ADMIN 예외 없음)
+- **프로필 보충 전**: 최초 온보딩을 마친 기존 회원에게는 이름·직군·거주 지역을 보충하기 전에도 알림 종을 표시한다. 목록·미읽음 수·원문을 조회하고 개별 읽음·모두 읽음을 처리할 수 있다. 알림을 눌러 이동하는 화면은 [프로필 필수 항목](../profile-fields/spec.md)의 화면별 접근 조건을 그대로 따른다. 프로필 보충이 필요해 목적지 내용을 열지 못했다면 해당 알림은 읽음 처리하지 않는다.
 
 ### 에러 코드 (이 스펙이 추가)
 
@@ -86,7 +87,7 @@
 
 - **Method**: GET
 - **Path**: `/api/me/notifications`
-- **인증**: 필요 (`@RequireOnboarding`)
+- **인증**: 필요 (`@RequireOnboarding(allowIncompleteProfile = true)`)
 - **설명**: 조회 가능한 내 알림을 `deliverAt DESC, id DESC` 로 20건씩 커서 조회한다. 첫 요청이 스냅샷 경계(`snapshotAt` + `snapshotMaxId`)를 정해 커서에 담고, 같은 이어보기는 커서만 넘겨 90일 경계와 **첫 조회 때 실제로 있던 행**을 고정한다. 헤더 최근 알림 패널(첫 20건)과 내 알림함이 같은 API 를 쓴다
 
 ### Query Parameters
@@ -227,7 +228,7 @@ LIMIT :limit + 1        -- 1건 더 읽어 hasNext 판정
 
 - **Method**: GET
 - **Path**: `/api/me/notifications/unread-count`
-- **인증**: 필요 (`@RequireOnboarding`)
+- **인증**: 필요 (`@RequireOnboarding(allowIncompleteProfile = true)`)
 - **설명**: 헤더 배지 · 사이트 복귀 · 브라우저 탭 재활성화 때 쓰는 가벼운 갱신. 목록 행을 읽지 않는다
 
 ### Query Parameters
@@ -274,7 +275,7 @@ LIMIT :limit + 1        -- 1건 더 읽어 hasNext 판정
 
 - **Method**: GET
 - **Path**: `/api/me/notifications/{notificationId}/content`
-- **인증**: 필요 (`@RequireOnboarding`)
+- **인증**: 필요 (`@RequireOnboarding(allowIncompleteProfile = true)`)
 - **설명**: 원문 팝업 대상(`action.type` 이 `POPUP_NOTICE` · `POPUP_EVENT_MAIL`)의 발송 당시 원문을 준다. 본인 소유 + 조회 가능 + **원본 수신 기록에 본인이 있음**을 모두 확인한다. GET 은 읽음을 바꾸지 않는다(프론트가 본문 표시 뒤 `PUT …/read` 를 따로 부른다)
 
 ### Path Parameters
@@ -361,7 +362,7 @@ LIMIT :limit + 1        -- 1건 더 읽어 hasNext 판정
 
 - **Method**: PUT
 - **Path**: `/api/me/notifications/{notificationId}/read`
-- **인증**: 필요 (`@RequireOnboarding`)
+- **인증**: 필요 (`@RequireOnboarding(allowIncompleteProfile = true)`)
 - **설명**: 원문·목적지 화면이 정상 표시된 뒤 프론트가 부른다. 멱등: 이미 읽었으면 바꾸지 않고 기존 `readAt` 을 그대로 돌려준다(최초 `readAt` 유지). 안 읽음으로 되돌리는 API 는 없다
 
 ### Path Parameters
@@ -413,7 +414,7 @@ UPDATE WEB_NOTIFICATION SET READ_AT = :now
 | 필터 체인 | `SecurityConfig` 에 `/api/admin/**` 전용 체인이 없다. 기본 체인 하나가 `JwtAuthFilter` 로 인증한다 (`SecurityConfig.java:86-153`) | 새 체인·`permitAll` 없음 |
 | 어떤 쿠키를 읽나 | 경로가 아니라 **요청 `Origin`** 으로 고른다. `auth.back-office-origins`(`BACK_OFFICE_ORIGINS`) 에 든 Origin 이면 `bo_access_token`, 그 밖이면 `sc_access_token`. `Authorization: Bearer` 가 있으면 그것이 우선 (`JwtAuthFilter.java:81-112`) | 백오피스 화면은 브라우저에서 `NEXT_PUBLIC_API_BASE_URL` 로 직접 `credentials: 'include'` 호출(`back-office-front/src/lib/http.ts`). 따라서 `bo_access_token` 이 쓰인다 |
 | 계정 동일성 | JWT 는 `sub`(계정 ID) 만 담고 플랫폼·역할 클레임이 없다. principal 은 `Long accountId` (`JwtService.java:67-78`). 운영자는 같은 `ACCOUNT` 행의 `SYSTEM_ROLE = ADMIN` | `bo_` 토큰으로도 `/api/me/notifications/{id}/read` 가 같은 계정의 알림으로 처리된다. 백오피스에 다른 구글 계정으로 로그인했으면 404 → 미읽음 유지(정상) |
-| 온보딩 | `@RequireOnboarding` 는 ADMIN 예외가 없다 (`OnboardingGuardInterceptor.java:50-51`). 백오피스 로그인은 온보딩을 검사하지 않는다 (`AccountRegistrar.findAdmin`) | 읽음 API 도 `@RequireOnboarding` 를 유지한다. 온보딩 미완료 담당 캡틴에게도 `N24` 는 **생성**한다. 종·목록·읽음은 온보딩을 마친 뒤에만 되고, 마친 뒤 최근 90일 안의 `N24` 를 본다(A49). `N24` 는 core-front 알림함(온보딩 완료 필요)에서만 클릭되므로 정상 경로에서 403 은 나지 않는다. 403 이면 미읽음 유지 |
+| 온보딩 | `@RequireOnboarding` 는 ADMIN 예외가 없다 (`OnboardingGuardInterceptor`). 백오피스 로그인은 온보딩을 검사하지 않는다 (`AccountRegistrar.findAdmin`) | 읽음 API는 최초 온보딩을 마치면 프로필 보충 전에도 사용할 수 있다. 온보딩 미완료 담당 캡틴에게도 `N24` 는 **생성**한다. 종·목록·읽음은 온보딩을 마친 뒤에만 되고, 마친 뒤 최근 90일 안의 `N24` 를 본다(A49). `N24` 는 core-front 알림함(온보딩 완료 필요)에서만 클릭되므로 정상 경로에서 403 은 나지 않는다. 403 이면 미읽음 유지 |
 | CORS | `allowCredentials(true)`, 메서드에 `PUT` 포함, Origin 목록은 `cors.allowed-origins` env (`SecurityConfig.java:155-165`). 운영·stage 값은 레포에 없다 | 백오피스는 이미 같은 API 서버를 직접 부르고 있다. 스테이지의 CORS·`BACK_OFFICE_ORIGINS`·로그인 쿠키와 「알림 클릭 → 신청자 목록 로드 → 읽음 요청」은 **BE 구현자가 확인**하고, 환경설정 변경이나 추가 권한이 필요하면 기획 담당자에게 요청한다(A50, [plan 인수인계](./plan.md#be-담당)) |
 | 백오피스 주소 | 서버는 `BACK_OFFICE_BASE_URL` → `app.back-office-base-url`(`StudyApplicationLink`, 신청 알림 메일 링크), core-front 는 `NEXT_PUBLIC_BACKOFFICE_URL`(`features/schedule/StudyManageShell.tsx`)을 이미 쓴다 | 새 설정 키를 만들지 않고 core-front 의 `NEXT_PUBLIC_BACKOFFICE_URL` 을 재사용한다. 서버는 `N24` 응답에 주소를 싣지 않는다(프론트가 `action.target.studyId` 로 조립) |
 
@@ -442,7 +443,7 @@ UPDATE WEB_NOTIFICATION SET READ_AT = :now
 
 - **Method**: POST
 - **Path**: `/api/me/notifications/read-all`
-- **인증**: 필요 (`@RequireOnboarding`)
+- **인증**: 필요 (`@RequireOnboarding(allowIncompleteProfile = true)`)
 - **설명**: 선택 필터·불러온 개수와 무관하게 **최초 접수 시점에 알림함에 있던** 조회 가능한 미읽음 전체를 읽음으로 바꾼다. 처리 범위(`asOf` + 생성 경계 `snapshotMaxId` + 역할 범위)는 읽음 처리보다 **먼저 따로 커밋**해 두므로, 읽음 처리가 실패해도 같은 `Idempotency-Key` 재시도는 첫 범위만 다시 적용한다. 이후 도착한 알림(원래 발생 시각이 과거인 복구 생성분 포함), 90일 경과 알림은 건드리지 않고 아무것도 지우지 않는다
 
 ### Request Headers
@@ -656,7 +657,7 @@ UPDATE WEB_NOTIFICATION SET READ_AT = :asOf
 | STUDY_GROUP_ASSIGNED | 참여 분반이 {groupName}(으)로 배정되었어요. | You were assigned to {groupName}. |
 | STUDY_GROUP_CHANGED | 참여 분반이 {groupName}(으)로 변경되었어요. 일정을 확인해 주세요. | Your group changed to {groupName}. Check the schedule. |
 | NAVIGATOR_ASSIGNED | {groupName} 네비게이터로 지정되었어요. 일정과 출석을 관리할 수 있어요. | You were assigned as the {groupName} navigator. |
-| STUDY_COMPLETED | 스터디를 완주했어요! 내 스터디룸에서 참여 기록을 확인해 주세요. / 클럽 예시(`2026-08`) 2026년 8월 기수를 완주했어요. 내 스터디룸에서 참여 기록을 확인해 주세요. | You completed the study! View your participation history. / You completed the August 2026 cohort. View your history in My study room. |
+| STUDY_COMPLETED | 스터디를 완주했어요! 내 스터디에서 참여 기록을 확인해 주세요. / 클럽 예시(`2026-08`) 2026년 8월 기수를 완주했어요. 내 스터디에서 참여 기록을 확인해 주세요. | You completed the study! View your participation history. / You completed the August 2026 cohort. View your history in My study room. |
 | MEETINGS_ADDED | count=1: {label}가 새로 등록되었어요. 일정표를 확인해 주세요. (킥오프: 킥오프 일정이 새로 등록되었어요. 일정표를 확인해 주세요.) / count≥2: 새 회차 {count}개가 등록되었어요. | A new session ({label}) was added. Check the schedule. (킥오프: The kickoff was scheduled. Check the schedule.) / {count} new sessions were added. |
 | MEETINGS_RESCHEDULED | count=1: {label} 일정이 변경되었어요. 변경된 일시를 확인해 주세요. (킥오프: 킥오프 일정이 변경되었어요. 변경된 일시를 확인해 주세요.) / count≥2: 예정된 회차 {count}개의 일정이 변경되었어요. 변경된 일시를 확인해 주세요. | The schedule for {label} has changed. Check the updated date and time. (킥오프: The kickoff schedule changed. Check the new date and time.) / The schedule for {count} upcoming sessions has changed. |
 | MEETINGS_CANCELLED | count=1: {label}가 취소되었어요. 남은 일정을 확인해 주세요. / count≥2: 예정된 회차 {count}개가 취소되었어요. 남은 일정을 확인해 주세요. | {label} was cancelled. Check the remaining schedule. / {count} upcoming sessions were cancelled. |
@@ -885,7 +886,7 @@ PR #590 결정 2와 [12-04 결정](../../docs/share/2026-12-04-attendance-change
 - **이벤트**: 기존 `StudyParticipantCompleted`(`study_participant.completed`). 필드는 `meta`(`EventMeta`: `eventId` · `occurredAt` · `actorId`, 시스템 전환이라 `actorId` 는 null) · `studyId` · `participantId` · `accountId`
 - **연결 방식**: 이 스펙이 할 일은 구독자를 붙이는 것뿐이다. 웹 알림 `BEFORE_COMMIT` 구독자가 발생 건을 저장한다(다른 유형과 같은 아웃박스). 전환이 롤백되면 알림도 없고, 발생 건 저장이 실패하면 그 스터디의 전환도 함께 롤백돼 다음 실행에서 다시 시도한다. 전환 서비스와 이벤트는 바꾸지 않는다
 - **중복 방지**: `SOURCE_KEY = participant:{participantId}` 라 명부 행 하나에 생애 한 번이다. 배치 재실행·`COMPLETED → ACTIVE → COMPLETED` 정정·후속 출석 정정은 새 알림을 만들지 않는다(POL-0013 §5 「재실행·후속 출석 정정으로 재발송 없음」, A08)
-- **클럽**은 기수별 명부 행마다 한 건이다. `Study.clubCohortMonth()`가 반환한 기수 연월(`STUDY.COHORT_MONTH`, 이전 데이터에 값이 없으면 기존 시작일 기준)을 `payload.cohortMonth`에 `YYYY-MM` 형식으로 고정한다. 12월 기수의 완료 처리가 1월에 이뤄져도 해당 12월을 표시한다. 화면 언어를 바꿀 때 이 값으로 문구만 다시 그린다. 기수 연월이 없는 과거 알림은 현재 날짜를 추정하지 않고 「클럽을 완주했어요. 내 스터디룸에서 참여 기록을 확인해 주세요.」로 표시한다. 목적지는 스터디와 같은 `/my/joined?status=ended`다(A09·A44).
+- **클럽**은 기수별 명부 행마다 한 건이다. `Study.clubCohortMonth()`가 반환한 기수 연월(`STUDY.COHORT_MONTH`, 이전 데이터에 값이 없으면 기존 시작일 기준)을 `payload.cohortMonth`에 `YYYY-MM` 형식으로 고정한다. 12월 기수의 완료 처리가 1월에 이뤄져도 해당 12월을 표시한다. 화면 언어를 바꿀 때 이 값으로 문구만 다시 그린다. 기수 연월이 없는 과거 알림은 현재 날짜를 추정하지 않고 「클럽을 완주했어요. 내 스터디에서 참여 기록을 확인해 주세요.」로 표시한다. 목적지는 스터디와 같은 `/my/joined?status=ended`다(A09·A44).
 - **과거 완료는 소급하지 않는다**: 배포 때 `V75__complete_participants_of_ended_studies.sql` 이 이미 끝난 스터디의 명부를 한 번에 `COMPLETED` 로 바꾼 건은 이벤트를 내지 않았다. 그 사람들에게 `N06` 을 만들지 않고, 명부를 훑어 알림을 채우는 배치도 두지 않는다. 구독자는 [출시 기준](#출시-기준)도 따른다
 - **연동 검증**: 테스트용 이벤트 발행만으로 끝내지 않고, `StudyParticipantCompletionService` 실제 경로(종료일이 지난 스터디·클럽 기수)로 1건 생성, 재실행 0건, 중단자 0건을 확인한다(A08 · A09)
 

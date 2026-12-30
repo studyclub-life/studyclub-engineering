@@ -11,6 +11,7 @@ import com.studyclub.domain.study.Study;
 import com.studyclub.domain.study.StudyGroup;
 import com.studyclub.domain.study.StudyGroupRepository;
 import com.studyclub.domain.study.StudyMeeting;
+import com.studyclub.domain.study.StudyMeetingChanged;
 import com.studyclub.domain.study.StudyMeetingRepository;
 import com.studyclub.domain.study.StudyMeetingsRescheduled;
 import com.studyclub.domain.study.StudyRepository;
@@ -120,6 +121,7 @@ public class AdminStudyGroupService {
                 && (request.timezone() != null || request.startTime() != null)) {
             moveUpcomingMeetings(
                     study(studyId), group, oldZone, request.startTime(), actorAccountId);
+            eventPublisher.publishEvent(StudyMeetingChanged.of(null, studyId, groupId));
         }
 
         String startTime =

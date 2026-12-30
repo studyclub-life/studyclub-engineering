@@ -3,20 +3,20 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type { Locale, Study } from '@studyclub/types';
-import { Button, FilterChip, Segmented, TimeZonePicker } from '@studyclub/ui';
+import { Button, FilterChip, Pagination, Segmented, TimeZonePicker } from '@studyclub/ui';
 import { CATEGORY_DISPLAY, isNamedTimeZone, recruitmentLocationLabel } from '@studyclub/utils';
 import { Search, X } from 'lucide-react';
 
+import { saveStudyListConditions } from './list-return';
 import { StudyListCard } from './StudyListCard';
 import { StudyFeedbackButton } from '@/features/feedback/StudyFeedbackButton';
 import { useRecruitmentZones, useStudies } from '@/features/studies/queries';
-import type { StudyPhaseFilter, StudySearch, StudyTimezoneFilter } from '@/features/studies/types';
+import type { StudyPhaseFilter, StudySearch } from '@/features/studies/types';
 import { track, type AnalyticsEvent } from '@/lib/analytics';
 import { m, t } from '@/lib/i18n';
 import { useUrlState } from '@/lib/use-url-state';
 
 type RecruitmentFilter = 'all' | StudyPhaseFilter;
-type TimezoneFilter = 'all' | StudyTimezoneFilter;
 
 const RECRUITMENT_OPTIONS: { value: RecruitmentFilter; label: string }[] = [
   { value: 'all', label: '전체' },
@@ -46,12 +46,18 @@ function FilterOption({
   );
 }
 
-/** URL 쿼리 — `?q=react&status=recruiting&category=AI_ML&tz=KST`. 기본값은 싣지 않는다. */
-const URL_DEFAULTS = { q: '', status: 'all', category: 'all', tz: 'all' };
+/** URL 쿼리 — `?q=react&status=recruiting&category=AI_ML&tz=KST&page=2`. 기본값은 싣지 않는다. */
+const URL_DEFAULTS = { q: '', status: 'all', category: 'all', tz: 'all', page: '1' };
 const URL_ALLOWED = {
   status: RECRUITMENT_OPTIONS.map((o) => o.value),
   category: CATEGORY_OPTIONS.map((o) => o.value),
 };
+
+/** 3열·2열 모두로 나누어떨어져 어느 폭에서도 마지막 줄이 찬다 (POL-0008). */
+const PAGE_SIZE = 12;
+
+/** `Number()` 는 `2.0` · `02` · `0x2` · `1e0` · 앞뒤 공백도 숫자로 읽는다. */
+const PAGE_FORMAT = /^[1-9]\d*$/;
 
 /** 입력이 이만큼 멈추면 검색한다 — 글자마다 조회하지 않는다. */
 const SEARCH_DELAY_MS = 300;
@@ -89,7 +95,7 @@ export function StudyBrowser({
       filters.tz !== 'all' &&
       !candidates.data.items.some((item) => item.timeZone === filters.tz)
     )
-      setFilters({ tz: 'all' });
+      setFilters({ tz: 'all', page: '1' });
   }, [candidates.isSuccess, candidates.data, filters.tz, setFilters]);
   const zoneOptions = (candidates.data?.items ?? []).map((item) => ({
     value: item.timeZone,
@@ -111,6 +117,33 @@ export function StudyBrowser({
   const studies = data ?? initial ?? [];
   const loading = isFetching;
   const failed = isError;
+
+  const totalPages = Math.max(1, Math.ceil(studies.length / PAGE_SIZE));
+  const wellFormed = PAGE_FORMAT.test(filters.page);
+  const askedPage = Number(filters.page);
+  const validPage = wellFormed && askedPage <= totalPages;
+  const page = validPage ? askedPage : 1;
+  const pageStart = (page - 1) * PAGE_SIZE;
+  // 응답이 오기 전에는 전체 페이지 수를 몰라 주소의 page 를 지우지 않는다
+  const settled = data !== undefined && !loading && !failed;
+  useEffect(() => {
+    if (settled && !validPage) setFilters({ page: '1' });
+  }, [settled, validPage, setFilters]);
+  // 응답 전에는 전체 페이지 수를 몰라 형식이 맞는 page 를 그대로 남긴다
+  const savedPage = settled ? String(page) : wellFormed ? filters.page : '1';
+  useEffect(() => {
+    saveStudyListConditions(
+      { q: query, status: recruitment, category, tz: timezone, page: savedPage },
+      URL_DEFAULTS,
+    );
+  }, [query, recruitment, category, timezone, savedPage]);
+  const goPage = (next: number) => {
+    setFilters({ page: String(next) });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  /** 조건이 바뀌면 1페이지부터 다시 본다. */
+  const applyFilter = (key: 'q' | 'status' | 'category' | 'tz', value: string) =>
+    setFilters(value === filters[key] ? { [key]: value } : { [key]: value, page: '1' });
 
   // 결과 수는 새 조건의 응답이 와야 안다 — 클릭 순간의 studies 는 이전 조건의 목록이다.
   // 조건이 바뀌고 로딩이 끝나면 그때 보낸다. 실패한 조회는 보내지 않는다(결과 수가 없다).
@@ -136,7 +169,7 @@ export function StudyBrowser({
         props: { query_length: queryLength, result_count: count, has_results: count > 0 },
       }));
     }
-    setFilters({ q: value });
+    applyFilter('q', value);
   };
   // 타이머는 입력할 때의 조건을 붙잡지 않는다 — 기다리는 사이 바뀐 필터를 되돌리지 않게 최신 함수를 부른다
   const latestCommit = useRef(commitSearch);
@@ -152,7 +185,7 @@ export function StudyBrowser({
   const clearSearch = () => {
     clearTimeout(searchTimer.current);
     setInput('');
-    setFilters({ q: '' });
+    applyFilter('q', '');
   };
 
   return (
@@ -179,7 +212,7 @@ export function StudyBrowser({
                   },
                 }));
               }
-              setFilters({ status: value });
+              applyFilter('status', value);
             }}
             className='shrink-0'
           />
@@ -190,8 +223,8 @@ export function StudyBrowser({
               label='모집 시간대 필터'
               hideLabel
               value={timezone}
-              options={[{ value: 'all', label: '시간대 전체' }, ...zoneOptions]}
-              onChange={(tz) => setFilters({ tz: tz as TimezoneFilter })}
+              options={[{ value: 'all', label: '모집 시간대 전체' }, ...zoneOptions]}
+              onChange={(tz) => applyFilter('tz', tz)}
             />
             {candidates.isError && (
               <Button size='sm' variant='tertiary' onClick={() => void candidates.refetch()}>
@@ -239,7 +272,7 @@ export function StudyBrowser({
                     props: { category: option.value, tab: filters.status, result_count: count },
                   }));
                 }
-                setFilters({ category: option.value });
+                applyFilter('category', option.value);
               }}
             >
               {option.label}
@@ -266,8 +299,8 @@ export function StudyBrowser({
           aria-busy={loading}
           className={`grid grid-cols-2 gap-3 transition-opacity sm:gap-4 lg:grid-cols-3 ${loading ? 'opacity-60' : ''}`}
         >
-          {studies.map((s, i) => (
-            <StudyListCard key={s.id} study={s} locale={locale} index={i} />
+          {studies.slice(pageStart, pageStart + PAGE_SIZE).map((s, i) => (
+            <StudyListCard key={s.id} study={s} locale={locale} index={pageStart + i} />
           ))}
         </div>
       ) : hasQuery ? (
@@ -285,6 +318,8 @@ export function StudyBrowser({
           <p className='type-title-md text-[var(--color-fg-muted)]'>{m('filter.none', locale)}</p>
         </div>
       )}
+
+      {!failed && <Pagination className='mt-8' page={page} total={totalPages} onChange={goPage} />}
 
       <div className='mt-10 flex justify-center'>
         <StudyFeedbackButton locale={locale} />

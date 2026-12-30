@@ -40,6 +40,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -52,6 +53,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureTestRestTemplate
+@Import(MeetingChangedCapture.class)
 class StudyMeetingIntegrationTest {
     private static final Long ACTOR = 9_001L;
 
@@ -77,6 +79,7 @@ class StudyMeetingIntegrationTest {
     @Autowired StudyMeetingRepository studyMeetingRepo;
     @Autowired StudyParticipantRepository studyParticipantRepo;
     @Autowired StudyAttendanceRepository studyAttendanceRepo;
+    @Autowired MeetingChangedCapture.Received meetingChanged;
     @Autowired StudyMeetingService studyMeetingService;
     @Autowired TransactionTemplate transactionTemplate;
 
@@ -963,6 +966,10 @@ class StudyMeetingIntegrationTest {
                                 List.of(futureMeeting.getId(), another.getId())))
                 .isEmpty();
         assertThat(studyMeetingRepo.findById(pastMeeting.getId())).isPresent();
+        // 사이트에서 지운 사람이 행위자다 — 0 같은 가짜 계정 번호를 싣지 않는다
+        assertThat(meetingChanged.forGroup(group.getId()))
+                .extracting(e -> e.meta().actorId())
+                .containsExactly(String.valueOf(LEADER_ID));
     }
 
     @Test
@@ -1579,9 +1586,9 @@ class StudyMeetingIntegrationTest {
         }
         Timestamp now = Timestamp.from(Instant.now());
         jdbcTemplate.update(
-                "INSERT INTO ACCOUNT (ID, EMAIL, NICKNAME, SYSTEM_ROLE, TIME_ZONE,"
+                "INSERT INTO ACCOUNT (REAL_NAME, JOB_TITLE, COUNTRY_CODE, CITY, ID, EMAIL, NICKNAME, SYSTEM_ROLE, TIME_ZONE,"
                         + " ONBOARDING_COMPLETED_AT, CREATED_AT, UPDATED_AT)"
-                        + " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        + " VALUES ('홍길동', 'BE', 'KR', 'Seoul', ?, ?, ?, ?, ?, ?, ?, ?)",
                 id,
                 email,
                 nickname,

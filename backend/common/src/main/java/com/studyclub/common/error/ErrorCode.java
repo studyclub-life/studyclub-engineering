@@ -22,6 +22,8 @@ public enum ErrorCode {
     FORBIDDEN(403, "권한이 없습니다."),
     /** 온보딩(약관·닉네임·타임존)을 아직 완료하지 않은 회원이 회원 전용 기능을 호출함 */
     ONBOARDING_REQUIRED(403, "온보딩을 완료해야 합니다."),
+    /** 온보딩은 마쳤지만 이름 · 직군 · 거주 지역이 비어 있는 회원이 프로필 완성이 필요한 기능을 호출함 (보충 입력 화면으로 간다) */
+    PROFILE_REQUIRED(403, "프로필을 완성해야 합니다."),
     /** 백오피스 로그인인데 계정이 없음 → 만들지 않고 "먼저 서비스에서 로그인" 안내. FORBIDDEN 뒤에 둘 것 (fromStatus 는 첫 403 을 씀) */
     SIGNUP_REQUIRED(403, "먼저 서비스에서 로그인해 계정을 만들어 주세요."),
     /** 디스코드 연동인데 스터디클럽 디스코드 서버(길드) 멤버가 아님. 온보딩은 「나중에 연동하기」로, 신청은 가입 안내로 화면이 분기 */
@@ -177,6 +179,16 @@ public enum ErrorCode {
     TOO_MANY_REQUESTS(429, "잠시 후 다시 시도해 주세요."),
     STUDY_COPY_THUMBNAIL_CHANGED(409, "원본 썸네일이 변경되었습니다. 원본 썸네일을 다시 선택해 주세요."),
     STUDY_COPY_THUMBNAIL_FAILED(503, "원본 썸네일을 복사할 수 없습니다."),
+    /** 캘린더 OAuth state 가 만료·변조됐거나 로그인 계정과 다름 (specs/calendar) */
+    CALENDAR_AUTHORIZATION_INVALID(400, "캘린더 연동 인증이 유효하지 않습니다."),
+    /** 동의 화면에서 캘린더 권한을 끔 (specs/calendar) */
+    CALENDAR_SCOPE_MISSING(400, "캘린더 권한이 필요합니다."),
+    /** 이미 연동 완료 (specs/calendar) */
+    CALENDAR_ALREADY_CONNECTED(409, "이미 캘린더가 연동되어 있습니다."),
+    /** 연동·해제 작업이 진행 중 (specs/calendar) */
+    CALENDAR_OPERATION_IN_PROGRESS(409, "캘린더 연동 작업이 진행 중입니다."),
+    /** 해제 폐기 결과를 확인하지 못함 — 토큰은 남김 (specs/calendar) */
+    CALENDAR_DISCONNECT_UNCONFIRMED(503, "캘린더 연동 해제를 완료했는지 확인하지 못했습니다."),
     /** 외부 연동 실패 (구글 OAuth 미설정 등) */
     EXTERNAL_SERVICE_ERROR(503, "외부 서비스와 통신하지 못했습니다."),
     /** 회원 시간대 후보 집계 실패 — 빈 집계와 다르다. 화면은 이전 후보를 두고 재시도를 보인다 (specs/timezone §6) */

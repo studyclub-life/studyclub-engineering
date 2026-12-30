@@ -22,6 +22,7 @@
 > - [캡틴은 개별 스터디의 참석자를 볼 수 있다.](../../01-planning/stories/captain-view-attendees/PRD.md)
 > - [캡틴은 스터디 신청자를 보고 반을 결정할 수 있다.](../../01-planning/stories/captain-assign-classes/PRD.md)
 > - [캡틴은 신청자의 참여 가능 요일로 자동 제안된 반 편성안을 확인하고 적용할 수 있다.](../../01-planning/stories/captain-suggest-classes/PRD.md)
+> 갱신: 2026-12-23 — 백오피스 스터디 상세 담당 캡틴 후보 `captainCandidates` (구현 PR #682)
 
 ## 엔드포인트 목록
 
@@ -95,6 +96,9 @@
       "captain": false,
       "joinedAt": "2026-09-01T00:00:00Z"
     }
+  ],
+  "captainCandidates": [
+    { "accountId": 1, "nickname": "jamie", "onboarded": true }
   ]
 }
 ```
@@ -105,6 +109,9 @@
 | recruitmentCapacity | Int | Y | 정원. null 이면 제한 없음 | 최신 STUDY_RECRUITMENT.RECRUITMENT_CAPACITY |
 | ownerCaptain | Object | Y | 담당 캡틴 — 신청자 탭 맨 위 「담당 캡틴」 칸. 명부에 있는지와 상관없다. 없으면 null — 화면은 「없음 · 캡틴 누구나」 | STUDY.OWNER_CAPTAIN_ID |
 | ownerCaptain.accountId · nickname | Long · String | N | 계정 ID · 닉네임 | ACCOUNT.ID · ACCOUNT.NICKNAME |
+| captainCandidates[] | Array | N | 담당 캡틴 후보 — `SYSTEM_ROLE = ADMIN` 계정 전체, 닉네임순 | ACCOUNT |
+| captainCandidates[].accountId · nickname | Long · String | N | 계정 ID · 닉네임 전체. 가리지 않는다 | ACCOUNT.ID · ACCOUNT.NICKNAME |
+| captainCandidates[].onboarded | Boolean | N | false 면 `nickname` 은 가입 때 붙은 임시값(`account_…`) — 화면이 「온보딩 전」을 붙인다 | ACCOUNT.ONBOARDING_COMPLETED_AT |
 | groups[] | Array | N | 그 스터디의 분반. 만든 순서(`ID` 오름차순). 킥오프 반(`GROUP_TYPE = KICKOFF`)은 넣지 않는다 — 크루를 배정하는 반이 아니다 | STUDY_GROUP |
 | groups[].isDefault | Boolean | N | 기본 반(그 스터디에서 처음 만든 일반 반)이면 true — 「기본」 칩. 「반 삭제」의 `DEFAULT_GROUP_NOT_DELETABLE` 과 같은 판정 | 계산 |
 | groups[].daysOfWeek | String[] | N | 스터디 요일 `mon` ~ `sun`, 월 → 일 순서. 정하지 않았으면 `[]` — 반 편성안이 시각이 정해진 기존 반을 후보로 넣는다 (2026-12-02) | STUDY_GROUP.DAYS_OF_WEEK |
@@ -245,7 +252,7 @@
 |------|------|------|------|
 | accountId | Long | Y | 새 담당 캡틴. `SYSTEM_ROLE = ADMIN` 인 계정. 비우는 요청은 받지 않는다 — 담당 캡틴은 탈퇴 · 권한 해제로만 비워진다 |
 
-후보 목록은 새 API 를 두지 않고 [백오피스 회원 목록](../admin-users/spec.md#회원-목록-조회) `GET /api/admin/users?role=CAPTAIN&limit=100` 을 쓴다.
+후보 목록은 [참여 명단](#참여-명단) 응답의 `captainCandidates` 다. 백오피스는 캡틴만 들어오므로 온보딩 전 캡틴도 저장된 닉네임 전체를 보인다 (2026-12-22). 이메일은 싣지 않는다.
 
 ### 서버 동작
 
@@ -444,7 +451,7 @@
 - back-office-front 스터디 상세 · `/studies/{id}/applicants` — `features/participants/AvailabilitySection.tsx`: `participants[].availableDays` · `timeZone` 으로 「참여 가능 시간」 표를 그리고 칸을 고르면 명단을 거른다. 명단 「참여 가능 요일」 열. 응답에 `availableDays` 가 없으면 빈 배열로 읽는다
 - back-office-front 스터디 상세 · `/studies/{id}/applicants` — `features/participants/ParticipantsTab.tsx`: 명단 · 반 생성/제목 수정/삭제 · 개별/일괄 반 · 역할(크루 · 네비게이터) 변경 후 한 번에 저장 — 한 줄에 `groupId` · `participantRole` 중 바뀐 것만 싣는다. 참여 명단 GET · 일괄 PATCH는 위 계약에 연결했으며 BE 구현 후 실제 연동 검증이 필요하다.
 - back-office-front 일정 탭 — 스터디 시간 정하기 · 수정(`GroupTimeDialog`)이 이 PATCH 로 `daysOfWeek` · `startTime` · `timezone` 을 저장한다. 시각이나 시간대가 바뀌고 시작 전 회차(서버 `started` 가 false)가 있으면 「아직 시작 안 한 회차 N개도 새 시각으로 옮길까요?」 를 묻고 「옮기기」면 `moveUpcomingMeetings: true`, 「반 정보만 바꾸기」면 false 를 보낸다. 요일(`weekdays`)은 참여 명단 GET 응답에 없던 때부터 브라우저 저장소에도 함께 남긴다 — GET 이 `daysOfWeek` 를 돌려주게 되어(2026-12-08) 지울 수 있으나 아직 남아 있다
-- back-office-front 신청자 탭 「반 편성안 만들기」 — `features/participants/GroupSuggestDialog.tsx` · `group-suggest.ts` ([captain-suggest-classes PRD](../../01-planning/stories/captain-suggest-classes/PRD.md)): 창을 열 때 참여 명단 GET 을 받아 `@studyclub/utils` 의 `suggestGroupsByCount` 로 자동과 고를 수 있는 반 개수마다 편성안을 만들어 두고 `recommendedPlan` 의 추천 안으로 연다. 반 개수를 바꾸면(반 개수 표 「이 안으로」 · 다른 개수 칸) GET 을 다시 부르지 않고 계산해 둔 안을 꺼낸다. 명단을 못 받았거나 배정이 명단 변경으로 거절되면 「다시 불러오기」로 GET 을 다시 부른다. 편성 대상은 기본반의 `ACTIVE` 크루, 기존 반 후보는 `groups[].daysOfWeek` · `startTime` 이 모두 있는 반이다. 기본반이 아니고 시각이 없는 반에 `ACTIVE` 크루가 있으면 그 크루는 옮기지 않고, 편성안이 그 크루의 가능 시간으로 반 시간을 골라 후보 반으로 쓴다(2026-12-08). 기본반에 시각이 없으면 [반 회차 목록](../study-meeting/spec.md)(`GET …/groups/{groupId}/meetings`)으로 이미 있는 회차 수를 세어 적용 확인에 알린다. 적용은 반 만들기(`POST …/groups`) → 반별 스터디 시간(`PATCH …/groups/{groupId}`, `moveUpcomingMeetings: false`, 시각이 없던 기본반 · 기존 반 포함) → 일괄 배정(`PATCH …/participants`, 옮길 크루와 새로 고른 네비게이터) 순서다. 중간에 멈추면 만든 반 · 저장한 시간을 기억했다가 다시 적용할 때 남은 단계부터 잇는다. 멈춘 뒤 크루를 모두 뺀 새 반은 다시 적용할 때, 시간 저장 전에 멈춘 새 반은 명단을 다시 받기 전에 먼저 지운다(`DELETE …/groups/{groupId}`). 반 만들기가 409 면 편성안으로 돌아가 그 반 제목 칸에 「같은 이름의 반이 있습니다.」, 배정이 409 `PARTICIPANT_NOT_ACTIVE` · `NAVIGATOR_LIMIT_EXCEEDED` 면 「명단이 바뀌었습니다. 다시 불러와 바뀐 명단으로 편성안을 만들어 주세요.」와 「다시 불러오기」
+- back-office-front 신청자 탭 「반 편성안 만들기」 — `features/participants/GroupSuggestDialog.tsx` · `group-suggest.ts` ([captain-suggest-classes PRD](../../01-planning/stories/captain-suggest-classes/PRD.md)): 창을 열 때 참여 명단 GET 을 받아 `@studyclub/utils` 의 `suggestGroupsByCount` 로 자동과 고를 수 있는 반 개수마다 편성안을 만들어 두고 `recommendedPlan` 의 추천 안으로 연다. 반 개수를 바꾸면(반 개수 표 「이 안으로」 · 다른 개수 칸) GET 을 다시 부르지 않고 계산해 둔 안을 꺼낸다. 명단을 못 받았거나 배정이 명단 변경으로 거절되면 「다시 불러오기」로 GET 을 다시 부른다. 편성 대상은 기본반의 `ACTIVE` 크루, 기존 반 후보는 `groups[].daysOfWeek` · `startTime` 이 모두 있는 반이다. 기본반이 아니고 시각이 없는 반에 `ACTIVE` 크루가 있으면 그 크루는 옮기지 않고, 편성안이 그 크루의 가능 시간으로 반 시간을 골라 후보 반으로 쓴다(2026-12-08). 기본반에 시각이 없으면 [반 회차 목록](../study-meeting/spec.md)(`GET …/groups/{groupId}/meetings`)으로 이미 있는 회차 수를 세어 적용 확인에 알린다. 적용은 반 만들기(`POST …/groups`) → 반별 스터디 시간(`PATCH …/groups/{groupId}`, `moveUpcomingMeetings: false`, 시각이 없던 기본반 · 기존 반 포함) → 일괄 배정(`PATCH …/participants`, 옮길 크루와 새로 고른 네비게이터) 순서다. 중간에 멈추면 만든 반 · 저장한 시간을 기억했다가 다시 적용할 때 남은 단계부터 잇는다. 멈춘 뒤 크루를 모두 뺀 새 반은 다시 적용할 때, 시간 저장 전에 멈춘 새 반은 명단을 다시 받기 전에 먼저 지운다(`DELETE …/groups/{groupId}`). 반 만들기가 409 면 편성안으로 돌아가 그 반 제목 칸에 「같은 이름의 반이 있습니다.」, 배정이 409 `PARTICIPANT_NOT_ACTIVE` · `NAVIGATOR_LIMIT_EXCEEDED` 면 「명단이 바뀌었습니다. 다시 불러와 바뀐 명단으로 편성안을 만드세요.」와 「다시 불러오기」
 - 역할 변경 프로토: playground `console/studies/{id}` 신청자 탭
 
 ## 퍼널·계측

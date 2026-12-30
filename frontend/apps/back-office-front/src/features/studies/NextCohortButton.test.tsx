@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { NextCohortButton } from '@/features/studies/NextCohortButton';
-import { nextCohortDates } from '@/features/studies/NextCohortDialog';
 import type { ApiStudyDetail } from '@/features/studies/types';
 
 const push = vi.fn();
@@ -43,8 +42,13 @@ const roster = {
   participantCount: 3,
   recruitmentCapacity: 20,
   ownerCaptain: null,
+  captainCandidates: [],
   groups: [],
-  participants: [participant(1, '바다', 'ACTIVE'), participant(2, '노을', 'COMPLETED'), participant(3, '구름', 'WITHDRAWN')],
+  participants: [
+    participant(1, '바다', 'ACTIVE'),
+    participant(2, '노을', 'COMPLETED'),
+    participant(3, '구름', 'WITHDRAWN'),
+  ],
 };
 
 function renderButton(detail: ApiStudyDetail, onGoAttendance = vi.fn()) {
@@ -65,16 +69,6 @@ afterEach(() => {
 });
 
 describe('클럽 「다음 달 기수 만들기」 (ST-021)', () => {
-  it('기간은 다음 달 1일~말일, 모집 마감은 이번 달 말일 — 달은 시작 시각을 한국 시간으로 읽는다', () => {
-    // UTC 로는 11월 30일이지만 한국 시간으로 12월 기수다
-    expect(nextCohortDates('2026-11-30T15:00:00Z')).toEqual({
-      start: '2027/1/1(금)',
-      end: '2027/1/31(일)',
-      deadline: '2026/12/31(목)',
-    });
-    expect(nextCohortDates('2027-12-31T15:00:00Z').end).toBe('2028/2/29(화)');
-  });
-
   it('버튼은 서버 판정 canCreateNextCohort 를 따른다', () => {
     // 스터디에는 없다
     let view = renderButton(cohort({ studyKind: 'STUDY', canCreateNextCohort: false }));
@@ -99,7 +93,11 @@ describe('클럽 「다음 달 기수 만들기」 (ST-021)', () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
       .mockImplementation(async (_input, init) =>
-        init?.method === 'POST' ? json({ studyId: 10, carried: 2 }, 201) : json(roster),
+        init?.method === 'POST'
+          ? json({ studyId: 10, carried: 2 }, 201)
+          : String(_input).endsWith('/next-cohort')
+            ? json({ startDate: '2027-01-04', endDate: '2027-01-31', recruitDeadlineDate: '2026-12-31' })
+            : json(roster),
       );
     const user = userEvent.setup();
     renderButton(cohort());
@@ -107,7 +105,7 @@ describe('클럽 「다음 달 기수 만들기」 (ST-021)', () => {
 
     // 참여 중 · 완료만 넘어간다 — 참여 중단한 구름은 없다
     expect(await screen.findByText('바다 · 노을')).toBeInTheDocument();
-    expect(screen.getByText('2027/1/1(금) ~ 2027/1/31(일)')).toBeInTheDocument();
+    expect(await screen.findByText('2027/1/4(월) ~ 2027/1/31(일)')).toBeInTheDocument();
     const capacity = screen.getByLabelText('정원');
     expect(capacity).toHaveValue('20');
 
@@ -130,7 +128,11 @@ describe('클럽 「다음 달 기수 만들기」 (ST-021)', () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
       .mockImplementation(async (_input, init) =>
-        init?.method === 'POST' ? json({ studyId: 10, carried: 2 }, 201) : json(roster),
+        init?.method === 'POST'
+          ? json({ studyId: 10, carried: 2 }, 201)
+          : String(_input).endsWith('/next-cohort')
+            ? json({ startDate: '2027-01-04', endDate: '2027-01-31', recruitDeadlineDate: '2026-12-31' })
+            : json(roster),
       );
     const user = userEvent.setup();
     renderButton(cohort({ capacity: null }));
@@ -156,6 +158,22 @@ describe('클럽 「다음 달 기수 만들기」 (ST-021)', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('다음 달 기수가 이미 있습니다.');
     expect(push).not.toHaveBeenCalled();
+  });
+
+  it('복사 항목은 「?」를 눌러야 펼쳐진다', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json(roster));
+    const user = userEvent.setup();
+    renderButton(cohort());
+    await user.click(screen.getByRole('button', { name: '다음 달 기수 만들기' }));
+    expect(screen.queryByText(/한 줄 소개 · 상세 설명/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '복사 항목 설명' }));
+
+    const help = screen.getByRole('dialog', { name: '복사 항목 설명' });
+    expect(help).toHaveTextContent(
+      '한 줄 소개 · 상세 설명 · 카테고리 · 신청 폼 · 디스코드 · 자료실을 이번 기수에서 가져옵니다.',
+    );
+    expect(help).toHaveTextContent('썸네일 · 진행 일정 · 모집 시간대는 가져오지 않습니다.');
   });
 
   it('「출석 탭으로」는 창을 닫고 출석 탭으로 간다', async () => {

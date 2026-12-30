@@ -20,6 +20,7 @@
 | 일반 크루 참여 중단 | 감사 로그 `CREATED_AT` | 1년* | 해당 감사 로그 행 |
 | 캡틴↔크루, 네비게이터↔크루 권한 변경 | 감사 로그 `CREATED_AT` | 3년 | 해당 감사 로그 행 |
 | 네비게이터 참여 중단·계정 탈퇴로 인한 권한 말소 | 감사 로그 `CREATED_AT` | 3년 | 해당 감사 로그 행 |
+| 공고 열람 기록 ([POL-0007](../../01-planning/_registry/policies/POL-0007-account-data.md)) | `VIEW_DATE` (UTC) | 14개월 | `STUDY_VIEW` 행. 사라지는 사람 수는 `STUDY_VIEW_ARCHIVE` 에 더해 조회 수를 유지한다 |
 | 행사 전체 취소 ([event-status](../event-status/spec.md#행사-취소-감사-기록-s4)) | 감사 로그 `CREATED_AT` | 3년** | 해당 감사 로그 행 |
 | 웹 알림 ([web-notification](../web-notification/spec.md)) | `DELIVER_AT` | 1년(UTC 달력 `plusYears`) — 노출은 90일 | `WEB_NOTIFICATION`. 일 1회 정리가 100건 단위로 지운다 (`web-notification.retention.enabled`) |
 | 웹 알림 발생 건 | `UPDATED_AT` | `DONE`·`CANCELLED` 30일, `FAILED` 1년 | `WEB_NOTIFICATION_DISPATCH` (수신자 행은 FK 연쇄 삭제) |
@@ -53,6 +54,12 @@ UTC 달력의 `plusYears`로 계산하고 만료 시각 이상이면 지운다. 
 - 스키마는 새 `V55__persist_retention_policy_and_expiry.sql`로 추가한다. V54는 다른 작업에서 사용 중이다. 두 환경의 데이터 갱신 코드는 공통으로 사용한다: 서버 시작 및 각 일일 정리 직전, 규칙이 없는 행을 최대 100건씩 잠가 초기화한다. 스테이지의 Hibernate 스키마 갱신에서도 동일하게 동작하며 재실행해도 기존 규칙·만료일을 덮어쓰지 않는다. 초기화 실패 시 해당 실행의 삭제를 진행하지 않는다.
 - 아직 초기화하지 않은 행과 역할 미상 보류 행은 자동 삭제하지 않는다. 자동 생성·수정 시각과 만료일은 모두 DB 정밀도에 맞춘 UTC 마이크로초 단위다. DB 저장 시 반올림으로 기준일과 만료일이 어긋나지 않게 한다.
 - 앞으로 규칙을 바꿀 때는 기존 V1의 의미를 수정하지 않고 새 코드를 추가한다. `audit.retention.access-years` 변경은 **새 기록에만** 적용한다. 이미 저장된 기한의 소급 변경은 근거·대상·적용일을 검토한 별도 작업으로 진행한다. 이번에는 소급 변경 도구나 운영 화면을 만들지 않는다.
+
+## 공고 열람 기록 정리 (2026-12-23)
+
+- 매일 정리에서 `VIEW_DATE < 오늘(UTC) - 14개월` 인 `STUDY_VIEW` 행을 지운다. `study-view.retention.enabled`(기본 true)로 끈다. 지표의 `task` 태그는 `study-view`
+- 스터디마다 한 트랜잭션. 스터디 행을 잠그고, 이번에 **기록이 모두 사라지는** `VIEWER_KEY` 수를 `STUDY_VIEW_ARCHIVE.VIEWER_COUNT` 에 더한 뒤 지운다. 새 기록이 남은 사람은 더하지 않는다. 여러 서버가 함께 돌려도 두 번 더하지 않는다
+- 기간 근거: GA4 표준 속성의 사용자 데이터 보관 선택지 상한이 14개월([Google](https://support.google.com/analytics/answer/7667196)), CNIL 은 측정 쿠키 13개월 이하 · 데이터 최대 25개월([CNIL 권고](https://www.cnil.fr/sites/default/files/2026-01/recommandation_cookies_consolidee.pdf)). 쿠키(1년, [Amplitude 기본값](https://amplitude.com/docs/sdks/analytics/browser/cookies-and-consent-management) 365일 · [Matomo](https://matomo.org/faq/general/faq_146/) 13개월)보다 길어 비로그인 방문자가 다시 세이지 않는다
 
 ## 감사 로그 저장 계약
 
@@ -104,7 +111,7 @@ UTC 달력의 `plusYears`로 계산하고 만료 시각 이상이면 지운다. 
 - 공통 실행 환경 변수: `CLEANUP_ENABLED`, `CLEANUP_FIXED_DELAY_MS`(기본 86400000), `CLEANUP_INITIAL_DELAY_MS`(60000).
 - 감사 설정: `AUDIT_RETENTION_ENABLED`, `AUDIT_ACCESS_RETENTION_YEARS`(1 또는 2), `AUDIT_TRUSTED_PROXIES`(쉼표 구분 IP/CIDR). 잘못된 보관 연수는 시작 시 오류로 중단한다.
 - 기존 `upload.cleanup.enabled`, `feedback.retention.enabled`는 유지한다. 예전 도메인별 fixed-delay/initial-delay 설정은 공통 `cleanup.*`로 옮긴다.
-- 지표의 `task` 태그는 `feedback`, `storage`, `audit`만 사용한다. Prometheus의 수집 대상 `job` 라벨과 충돌시키지 않는다.
+- 지표의 `task` 태그는 `feedback`, `storage`, `audit`, `analytics`, `study-view` 를 사용한다. Prometheus의 수집 대상 `job` 라벨과 충돌시키지 않는다.
 
 | Micrometer 지표 | 의미 |
 |---|---|

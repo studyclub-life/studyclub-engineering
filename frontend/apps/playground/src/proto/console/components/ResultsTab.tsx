@@ -7,10 +7,9 @@ import { dummyDays } from '@console/lib/availability';
 import { crewTimeZone, crewZoneLabel, UNKNOWN_ZONE } from '@console/lib/crew-timezones';
 import { TYPE_LABEL } from '@core/components/ApplicationFormUi';
 import type { ApplicationQuestion, Crew, Study } from '@studyclub/types';
-import { Badge, Button, Segmented, TableCard } from '@studyclub/ui';
+import { Badge, Button, HelpPopover, Segmented, TableCard } from '@studyclub/ui';
 import { ArrowRight } from 'lucide-react';
 
-import { kindRules } from '@/proto/lib/study-kind';
 
 /**
  * 신청 결과 탭 — 캡틴이 설계한 신청 폼 추가 질문에 지원자들이 남긴 답을 모아본다.
@@ -34,7 +33,7 @@ function isChoice(q: ApplicationQuestion) {
 }
 
 function answerText(value: string | string[] | undefined): string {
-  if (value === undefined) return '—';
+  if (value === undefined) return '-';
   return Array.isArray(value) ? value.join(', ') : value;
 }
 
@@ -55,7 +54,10 @@ function resultColumns(form: ApplicationQuestion[], respondents: Crew[]): Result
   for (const c of [...respondents].reverse()) {
     for (const q of c.appliedQuestions ?? []) if (!current.has(q.id) && !removed.has(q.id)) removed.set(q.id, q);
   }
-  return [...form.map((q) => ({ ...q, removed: false })), ...[...removed.values()].map((q) => ({ ...q, removed: true }))];
+  return [
+    ...form.map((q) => ({ ...q, removed: false })),
+    ...[...removed.values()].map((q) => ({ ...q, removed: true })),
+  ];
 }
 
 /** 그 신청이 이 질문을 받지 않았으면 칸 글. 신청 목록 순서가 낸 순서다. */
@@ -67,7 +69,7 @@ function notAskedLabel(column: ResultColumn, index: number, respondents: Crew[],
 }
 
 /* ── 참여 가능한 요일 (기본 문항) — 프로토 더미 ─────────────────────────────
- * 신청 폼은 모든 신청서에 「참여 가능한 요일」을 받는다(`FORM_ANSWER.availableDays`). 그런데 콘솔 어디에도
+ * 스터디 신청 폼은 「참여 가능한 요일」을 받는다(`FORM_ANSWER.availableDays`). 그런데 콘솔 어디에도
  * 그 답을 보여 주는 자리가 없어서, 캡틴이 시간을 정할 근거를 볼 수 없다.
  * mock 크루에는 이 값이 없어 신청자 탭과 같은 더미(`dummyDays`)를 쓴다.
  * TODO(api): 신청 목록 응답의 availableDays
@@ -135,19 +137,31 @@ function AvailableDaysSummary({ crew, onGoCrew }: { crew: Crew[]; onGoCrew: () =
         data-anno='results:5-1'
         className='mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3'
       >
-        <p className='type-label-sm text-fg-muted'>크루 현지 요일 그대로 셉니다 — 시차는 반영하지 않습니다</p>
+        <HelpPopover label='참여 가능한 요일 설명'>
+          크루가 고른 현지 요일 그대로 셉니다. 시차는 반영하지 않습니다. 시차를 반영한 함께 모일 시간은 신청자 탭에서
+          봅니다.
+        </HelpPopover>
         <Button variant='tertiary' size='sm' trailingIcon={<ArrowRight aria-hidden />} onClick={onGoCrew}>
-          시차를 고려해 함께 모일 시간은 신청자 탭에서 보기
+          함께 모일 시간 보기
         </Button>
       </div>
     </Card>
   );
 }
 
-export function ResultsTab({ study, crew, onGoCrew }: { study: Study; crew: Crew[]; onGoCrew: () => void }) {
+export function ResultsTab({
+  study,
+  crew,
+  club,
+  onGoCrew,
+}: {
+  study: Study;
+  crew: Crew[];
+  /** 클럽 기수는 참여 가능한 요일을 받지 않는다 (POL-0012) */
+  club: boolean;
+  onGoCrew: () => void;
+}) {
   const [view, setView] = useState<ViewMode>('summary');
-  // 클럽은 신청 때 요일을 묻지 않는다 — 요일 요약 · 칸을 그리지 않는다
-  const { asksDays } = kindRules(study);
   const questions = study.applicationForm ?? [];
   const respondents = crew.filter((c) => c.answers);
   const columns = resultColumns(questions, respondents);
@@ -155,7 +169,7 @@ export function ResultsTab({ study, crew, onGoCrew }: { study: Study; crew: Crew
   if (columns.length === 0) {
     return (
       <div className='flex flex-col gap-4'>
-        {asksDays && crew.length > 0 && <AvailableDaysSummary crew={crew} onGoCrew={onGoCrew} />}
+        {!club && crew.length > 0 && <AvailableDaysSummary crew={crew} onGoCrew={onGoCrew} />}
         <p
           data-anno='results:2'
           className='rounded-card border border-dashed border-border px-4 py-6 text-center type-body-sm text-fg-muted'
@@ -183,7 +197,7 @@ export function ResultsTab({ study, crew, onGoCrew }: { study: Study; crew: Crew
         </p>
       ) : view === 'summary' ? (
         <div data-anno='results:3' className='flex flex-col gap-4'>
-          {asksDays && <AvailableDaysSummary crew={respondents} onGoCrew={onGoCrew} />}
+          {!club && <AvailableDaysSummary crew={respondents} onGoCrew={onGoCrew} />}
           {columns.map((q, qi) => (
             <QuestionSummary key={q.id} q={q} index={qi} respondents={respondents} form={questions} />
           ))}
@@ -196,7 +210,7 @@ export function ResultsTab({ study, crew, onGoCrew }: { study: Study; crew: Crew
                 <th className='whitespace-nowrap'>디스코드 별명</th>
                 <th>이메일</th>
                 <th className='whitespace-nowrap'>시간대</th>
-                {asksDays && <th className='whitespace-nowrap'>참여 가능한 요일</th>}
+                {!club && <th className='whitespace-nowrap'>참여 가능한 요일</th>}
                 {columns.map((q) => (
                   <th key={q.id} className='min-w-[10rem]'>
                     {q.label || '(제목 없음)'}
@@ -213,7 +227,7 @@ export function ResultsTab({ study, crew, onGoCrew }: { study: Study; crew: Crew
                   <td className='whitespace-nowrap text-fg-secondary'>
                     {crewZoneLabel(crewTimeZone(c) ?? UNKNOWN_ZONE)}
                   </td>
-                  {asksDays && <td className='whitespace-nowrap text-fg-secondary'>{daysText(dummyDays(c))}</td>}
+                  {!club && <td className='whitespace-nowrap text-fg-secondary'>{daysText(dummyDays(c))}</td>}
                   {columns.map((q) => {
                     const notAsked = notAskedLabel(q, ci, respondents, questions);
                     return (
@@ -272,7 +286,15 @@ function chose(c: Crew, q: ApplicationQuestion, option: string, form: Applicatio
   return Array.isArray(v) ? v.includes(option) : v === option;
 }
 
-function TallyRows({ tallies, max, muted }: { tallies: { option: string; count: number }[]; max: number; muted?: boolean }) {
+function TallyRows({
+  tallies,
+  max,
+  muted,
+}: {
+  tallies: { option: string; count: number }[];
+  max: number;
+  muted?: boolean;
+}) {
   return (
     <ul className='flex flex-col gap-1'>
       {tallies.map(({ option, count }) => (
@@ -297,7 +319,15 @@ function TallyRows({ tallies, max, muted }: { tallies: { option: string; count: 
  * 객관식·체크박스·드롭다운 — 옵션별 응답 수를 가로 막대로. 신청 당시 선택지였는데 지금 카드에 없는 답은 「삭제된 선택지」로 따로 센다.
  * 질문별 보기에서는 몇 명인지만 보여 주고, 누가 답했는지는 응답자별 표에서 본다.
  */
-function ChoiceTally({ q, respondents, form }: { q: ApplicationQuestion; respondents: Crew[]; form: ApplicationQuestion[] }) {
+function ChoiceTally({
+  q,
+  respondents,
+  form,
+}: {
+  q: ApplicationQuestion;
+  respondents: Crew[];
+  form: ApplicationQuestion[];
+}) {
   const options = q.options ?? [];
   const count = (option: string) => respondents.filter((c) => chose(c, q, option, form)).length;
   const tallies = options.map((option) => ({ option, count: count(option) }));

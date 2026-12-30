@@ -44,10 +44,27 @@ import {
   MonthStepper,
   DayAttendanceBoard,
   TableCard,
+  SearchCombobox,
+  Flash,
+  MarkdownEditor,
 } from '@studyclub/ui';
 import type { DayAttendanceBook, DayBoardMember, HeatGridCell } from '@studyclub/ui';
 import type { BadgeTone, ButtonSize, ButtonVariant } from '@studyclub/ui';
 import { BookOpen, CalendarClock, CalendarDays, Globe, LayoutDashboard, Rocket, Search, Users } from 'lucide-react';
+
+function FlashDemo() {
+  const [count, setCount] = useState(0);
+  return (
+    <div className='flex items-center gap-3'>
+      <Flash flashKey={count || null} className='tnum type-body-sm'>
+        2026-12-05 19:00 KST
+      </Flash>
+      <Button size='sm' variant='secondary' onClick={() => setCount((n) => n + 1)}>
+        다시 빛내기
+      </Button>
+    </div>
+  );
+}
 
 const VARIANTS: ButtonVariant[] = ['primary', 'secondary', 'tertiary', 'danger', 'destructive'];
 const SIZES: ButtonSize[] = ['sm', 'md', 'lg'];
@@ -729,7 +746,7 @@ export default function ComponentsCatalog() {
 
         <Case
           title='StudyCard · StudyThumb'
-          note='스터디 목록 카드. 이미지가 없으면 StudyThumb 가 카테고리 그라디언트를 그린다.'
+          note='스터디 목록 카드. 제목 모바일 1줄 · PC 2줄, 썸네일은 64px 정사각형(사진은 가운데를 잘라 채움). StudyThumb 는 이미지가 없으면 카테고리 그라디언트를 그린다.'
         >
           <div className='grid gap-4 sm:grid-cols-2'>
             <StudyCard
@@ -747,6 +764,21 @@ export default function ComponentsCatalog() {
             <div className='overflow-hidden rounded-card border border-[var(--color-border)]'>
               <StudyThumb category='AI · ML' />
             </div>
+            <StudyCard
+              href='#'
+              category='AI · ML'
+              badge={{ label: '모집중 D-3', dotClassName: 'bg-recruiting-dot' }}
+              title='타입스크립트로 배우는 Next.js 완전 정복 기초부터 최신'
+              summary='제목은 30자까지, 카드에서는 PC 2줄(모바일 1줄)까지 보이고 넘치면 말줄임이며, 마우스를 올리면 전체가 보입니다.'
+            />
+            <StudyCard
+              href='#'
+              category='커리어'
+              badge={{ label: '진행중', dotClassName: 'bg-inprogress-dot' }}
+              title='가로 사진도 정사각형으로'
+              summary='올린 사진은 가운데를 64px 정사각형으로 잘라 채웁니다.'
+              image="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='640' height='360'><rect width='640' height='360' fill='%23fcd34d'/><circle cx='320' cy='180' r='110' fill='%23f97316'/></svg>"
+            />
           </div>
         </Case>
 
@@ -898,7 +930,7 @@ export default function ComponentsCatalog() {
 
         <Case
           title='TableCard'
-          note='콘솔 표의 겉 상자. 가로로 넘치면 가려진 쪽 가장자리에 그늘, fitScreen 이면 높이를 화면에 맞추고 칸 제목 줄을 붙인다.'
+          note='콘솔 표의 겉 상자. 가로로 넘치면 가려진 쪽 가장자리에 그늘, fitScreen 이면 높이를 화면에 맞추고 칸 제목 줄을 붙인다. stickyFirstColumn 이면 가로로 밀어도 첫 칸이 왼쪽에 남는다.'
         >
           <div className='grid gap-4'>
             <div className='max-w-sm'>
@@ -924,6 +956,26 @@ export default function ComponentsCatalog() {
               </TableCard>
             </div>
             <div className='max-w-sm'>
+              <TableCard stickyFirstColumn tableClassName='min-w-[36rem]'>
+                <thead>
+                  <tr>
+                    <th>디스코드 별명</th>
+                    <th>이메일</th>
+                    <th>시간대</th>
+                    <th>지원 사유</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td className='font-semibold'>제이미/BE/서울</td>
+                    <td>jamie@example.com</td>
+                    <td>한국 · 서울</td>
+                    <td>논문을 같이 읽고 싶습니다.</td>
+                  </tr>
+                </tbody>
+              </TableCard>
+            </div>
+            <div className='max-w-sm'>
               <TableCard fitScreen>
                 <thead>
                   <tr>
@@ -944,6 +996,22 @@ export default function ComponentsCatalog() {
           </div>
         </Case>
 
+        <Case
+          title='SearchCombobox'
+          note='서버에서 찾아 고르는 칸(복제할 스터디). 치다 멈추면 찾아 목록 창을 띄우고, ↑↓ · Enter · 클릭으로 고른다. 「리액트」를 쳐 본다.'
+        >
+          <SearchComboboxDemo />
+        </Case>
+
+        <Case title='Flash' note='기준이 바뀌어 다시 적힌 값을 한 번 반짝인다. 백오피스 표시 시간대 변경.'>
+          <FlashDemo />
+        </Case>
+
+        <Case title='MarkdownEditor' note='마크다운을 받는 긴 글. 서식 단추와 작성 · 미리보기.'>
+          <MarkdownEditor label='상세 설명' value={'## 목표\n**매일** 참여해요.'} onChange={() => {}} />
+          <MarkdownEditor label='비활성' value='' onChange={() => {}} disabled rows={3} />
+        </Case>
+
         {/* new-component: pnpm --filter @studyclub/ui new-component 이 새 부품 칸을 이 줄 위에 넣는다 */}
       </div>
     </div>
@@ -956,6 +1024,34 @@ const HEAT_NAMES = ['지우', '민준', '서연', '하준', '도윤', '수아', 
 function heatSample(row: number, col: number): number {
   const evening = col >= 19 && col <= 22 ? 4 : col >= 9 && col <= 18 ? 2 : col >= 7 ? 1 : 0;
   return Math.max(0, evening + (row >= 5 ? 3 : 0) - (col < 7 ? 2 : 0));
+}
+
+const SEARCH_DEMO = ['리액트', '리액트 기초', '실전 리액트 프로젝트', '알고리즘 특강', '독일어'].map((title, i) => ({
+  value: String(40 - i),
+  label: `${title} · #${40 - i}`,
+}));
+
+function SearchComboboxDemo() {
+  const [keyword, setKeyword] = useState('');
+  const [picked, setPicked] = useState('');
+  const options = keyword ? SEARCH_DEMO.filter((o) => o.label.includes(keyword)) : [];
+  return (
+    <div className='grid max-w-3xl gap-4 sm:grid-cols-2'>
+      <div className='flex flex-col gap-2'>
+        <SearchCombobox
+          label='복제할 스터디'
+          placeholder='제목 · 한 줄 소개 검색'
+          size='sm'
+          options={options}
+          status={keyword && options.length === 0 ? '검색 결과가 없습니다.' : undefined}
+          onSearch={setKeyword}
+          onPick={setPicked}
+        />
+        {picked && <p className='type-label-sm text-fg-muted'>고른 값: {picked}</p>}
+      </div>
+      <SearchCombobox label='비활성' size='sm' disabled options={[]} onSearch={() => {}} onPick={() => {}} />
+    </div>
+  );
 }
 
 function HeatGridDemo() {
