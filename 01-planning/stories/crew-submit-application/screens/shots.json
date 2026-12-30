@@ -33,7 +33,8 @@
       "click": [
         "매주 목 20:00 · 8주 과정 참여 가능합니다",
         "평일 오전",
-        "입문"
+        "입문",
+        "월요일"
       ],
       "fill": {
         "input[placeholder=\"내 답변\"]": "함께 읽고 싶어서 지원합니다"
@@ -58,7 +59,8 @@
       "click": [
         "매주 목 20:00 · 8주 과정 참여 가능합니다",
         "평일 오전",
-        "입문"
+        "입문",
+        "월요일"
       ],
       "fill": {
         "input[placeholder=\"내 답변\"]": "함께 읽고 싶어서 지원합니다"
@@ -83,7 +85,8 @@
       "click": [
         "매주 목 20:00 · 8주 과정 참여 가능합니다",
         "평일 오전",
-        "입문"
+        "입문",
+        "월요일"
       ],
       "fill": {
         "input[placeholder=\"내 답변\"]": "함께 읽고 싶어서 지원합니다"
@@ -117,6 +120,64 @@
           }
         ]
       }
+    },
+    {
+      "story": "crew-submit-application",
+      "path": "/proto/core/ko/studies/1?apply=1",
+      "storage": {
+        "sc_discord": "crew_example",
+        "sc_discord_nickname": "홍길동/SWE/서울"
+      },
+      "click": [
+        "매주 목 20:00 · 8주 과정 참여 가능합니다",
+        "평일 오전",
+        "입문"
+      ],
+      "fill": {
+        "input[placeholder=\"내 답변\"]": "함께 읽고 싶어서 지원합니다"
+      },
+      "select": {
+        "select[required]": "예"
+      },
+      "name": "days-empty-submit",
+      "title": "요일을 고르지 않고 「신청」",
+      "viewport": "desktop",
+      "clickAfter": [
+        "신청"
+      ]
+    },
+    {
+      "story": "crew-submit-application",
+      "path": "/proto/core/ko/studies/1?apply=1",
+      "storage": {
+        "sc_discord": "crew_example",
+        "sc_discord_nickname": "홍길동/SWE/서울"
+      },
+      "click": [
+        "매주 목 20:00 · 8주 과정 참여 가능합니다",
+        "평일 오전",
+        "입문"
+      ],
+      "fill": {
+        "input[placeholder=\"내 답변\"]": "함께 읽고 싶어서 지원합니다"
+      },
+      "select": {
+        "select[required]": "예"
+      },
+      "name": "days-empty-submit-mobile",
+      "title": "요일을 고르지 않고 「신청」 (모바일)",
+      "viewport": "mobile",
+      "clickAfter": [
+        "신청"
+      ]
+    },
+    {
+      "story": "crew-submit-application",
+      "name": "days-form",
+      "title": "캡틴 신청 폼 탭의 요일 문항",
+      "path": "/proto/console/studies/1?tab=form",
+      "viewport": "desktop",
+      "scrollTo": "[data-anno=\"form:2-1\"]"
     }
   ]
 }
