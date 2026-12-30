@@ -673,3 +673,36 @@ describe('스터디 신청 — 참여 가능한 요일 필수', () => {
     expect(body.availableDays).toEqual(['mon']);
   });
 });
+
+describe('스터디 신청 — 창을 연 뒤 「요일 묻기」가 켜지면', () => {
+  it('폼을 다시 읽어 요일 문항과 안내를 보이고 쓰던 답은 남긴다', async () => {
+    window.HTMLElement.prototype.scrollIntoView = vi.fn();
+    const rejected = new Response(
+      JSON.stringify({ errorCode: 'INVALID_INPUT', errorMessage: 'availableDays: empty' }),
+      { status: 400 },
+    );
+    const onClose = vi.fn();
+    const fetch = mount(
+      [{ ...form([], 'v1'), askAvailableDays: false }, form([], 'v1')],
+      [rejected, new Response(null, { status: 201 })],
+      { onClose },
+    );
+    await userEvent.type(await screen.findByRole('textbox', { name: /지원 사유/ }), '함께해요');
+    await userEvent.click(screen.getByRole('button', { name: '신청' }));
+
+    expect(await screen.findByText('참여 가능한 요일을 선택해 주세요.')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: /지원 사유/ })).toHaveValue('함께해요');
+    expect(screen.queryByText('availableDays: empty')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '다시 시도' })).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('checkbox', { name: '월요일' }));
+    await userEvent.click(screen.getByRole('button', { name: '신청' }));
+    expect(await screen.findByRole('heading', { name: '스터디 신청 완료' })).toBeInTheDocument();
+    const bodies = fetch.mock.calls.filter(([, init]) => init?.method === 'POST');
+    expect(JSON.parse(bodies[1]![1]!.body as string)).toMatchObject({
+      availableDays: ['mon'],
+      answers: { reason: '함께해요' },
+    });
+  });
+});

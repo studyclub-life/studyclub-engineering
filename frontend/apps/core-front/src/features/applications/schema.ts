@@ -120,6 +120,8 @@ export function extraAnswerIssue(
   return null;
 }
 
+export const DAYS_EMPTY_MESSAGE = { ko: '참여 가능한 요일을 선택해 주세요.', en: 'Select at least one day.' };
+
 export interface MakeApplySchemaParams {
   extraQuestions?: ApplicationQuestion[];
   hasFixedSchedule?: boolean;
@@ -179,7 +181,7 @@ export function makeApplySchema({
           path: ['days'],
           message: t(
             dayProblem === 'empty'
-              ? { ko: '참여 가능한 요일을 선택해 주세요.', en: 'Select at least one day.' }
+              ? DAYS_EMPTY_MESSAGE
               : { ko: '참여 가능한 요일을 다시 선택해 주세요.', en: 'Select a valid weekday.' },
             locale,
           ),

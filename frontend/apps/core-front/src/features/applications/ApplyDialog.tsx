@@ -19,7 +19,7 @@ import { DiscordNicknameField } from '@/features/applications/DiscordNicknameFie
 import { canStoreApplyDraft, saveApplyDraft, takeApplyDraft } from '@/features/applications/draft';
 import { keepUnchangedQuestions, sameQuestions, type FormQuestion } from '@/features/applications/form-changes';
 import { useStudyApplicationForm, useSubmitApplication } from '@/features/applications/queries';
-import { AVAILABLE_DAYS, makeApplySchema, normalizeSingleLine } from '@/features/applications/schema';
+import { AVAILABLE_DAYS, DAYS_EMPTY_MESSAGE, makeApplySchema, normalizeSingleLine } from '@/features/applications/schema';
 import { addApplication, getApplication } from '@/features/applications/storage';
 import { StudyIntro } from '@/features/applications/StudyIntro';
 import { clearSession, getUser } from '@/features/auth/auth';
@@ -187,6 +187,8 @@ export function ApplyDialog({
   const nicknameRevision = useRef(0);
   const [nickError, setNickError] = useState<string | null>(null);
   const shownQuestions = useRef<FormQuestion[] | null>(null);
+  // 창을 연 뒤 캡틴이 「요일 묻기」를 켜면 질문 버전은 그대로라 서버가 빈 요일로만 알려 준다
+  const daysRejected = useRef(false);
 
   const dialogOpenTracked = useRef(false);
 
@@ -311,6 +313,7 @@ export function ApplyDialog({
     setSessionExpired(false);
     setDone(false);
     shownQuestions.current = restored?.questions ?? null;
+    daysRejected.current = false;
     // 로그인 전에 읽어 둔 폼과 비교하면 그 사이 바뀐 질문을 놓친다
     if (restored) void refetchForm();
     return () => {
@@ -341,6 +344,13 @@ export function ApplyDialog({
     );
     if (lostAnswer) setSubmitError(t(FORM_CHANGED, locale));
   }, [open, form, getValues, setValue, locale]);
+
+  useEffect(() => {
+    if (!daysRejected.current || formLoading || formError) return;
+    daysRejected.current = false;
+    if (askDays) markInvalid('days', t(DAYS_EMPTY_MESSAGE, locale));
+    else setSubmitError(t({ ko: '신청하지 못했습니다. 다시 시도해 주세요.', en: 'Application failed. Please try again.' }, locale));
+  }, [formLoading, formError, askDays, locale]);
 
   function close(silent = false) {
     if (!done && !silent) {
@@ -576,6 +586,11 @@ export function ApplyDialog({
           validation_field: null,
         },
       });
+      if (err instanceof ApiError && err.status === 400 && err.message === 'availableDays: empty') {
+        daysRejected.current = true;
+        void refetchForm();
+        return;
+      }
       if (err instanceof ApiError && err.status === 401) {
         setCanKeepDraft(canStoreApplyDraft());
         setSessionExpired(true);
