@@ -61,7 +61,7 @@ public class StudyDiscordLinkService {
 
     /**
      * 스터디 등록이 커밋된 뒤 부른다. 어떻게 실패해도 던지지 않는다 — 스터디는 이미 만들어졌고, 연결 없는 스터디는 정상 상태다. 봇이 설정되지 않은
-     * 환경(로컬·테스트)과, 기존 클럽에 붙인 새 기수처럼 프로그램이 이미 연결된 경우에는 부르지도 않는다.
+     * 환경(로컬·테스트)에서는 부르지도 않는다.
      */
     public void linkAfterCreate(Long accountId, Long studyId) {
         if (!discordBotClient.isConfigured()) {
@@ -91,16 +91,29 @@ public class StudyDiscordLinkService {
     }
 
     /**
+     * 운영자가 다시 만들 때와 등록 직후의 자동 연결({@link #linkAfterCreate})이 같이 쓴다. 채널 주소가 있으면 거절한다.
+     *
      * @param studyName 디스코드에 만들 이름. null 이면 스터디 제목
      */
     public StudyDiscordLinkResponse link(Long accountId, Long studyId, String studyName) {
-        Study study =
-                studyRepository
-                        .findById(studyId)
-                        .orElseThrow(
-                                () ->
-                                        new BusinessException(
-                                                ErrorCode.NOT_FOUND, "스터디를 찾을 수 없습니다."));
+        Study study = findStudy(studyId);
+        // 이미 연결됨은 create 가 따로 알린다 — 여기서는 주소만 본다
+        if (!study.canLinkDiscord(false)
+                && !studyDiscordLinkRepository.existsByProgramId(study.getProgramId())) {
+            throw new BusinessException(
+                    ErrorCode.CONFLICT, "디스코드 채널 주소가 이미 있습니다. 주소를 지우고 저장하면 만들 수 있습니다.");
+        }
+        return create(accountId, studyId, study, studyName);
+    }
+
+    private Study findStudy(Long studyId) {
+        return studyRepository
+                .findById(studyId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "스터디를 찾을 수 없습니다."));
+    }
+
+    private StudyDiscordLinkResponse create(
+            Long accountId, Long studyId, Study study, String studyName) {
         // 봇을 먼저 부르면 PROGRAM_ID UNIQUE 에 막혀 저장만 실패하고 디스코드에 고아 카테고리가 남는다
         if (studyDiscordLinkRepository.existsByProgramId(study.getProgramId())) {
             throw new BusinessException(ErrorCode.CONFLICT, "이미 디스코드에 연결된 스터디입니다.");

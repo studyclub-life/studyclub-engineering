@@ -27,7 +27,14 @@ public final class AdminApplicationResponses {
             @Schema(
                             description = "질문 타입",
                             example = "TEXT",
-                            allowableValues = {"TEXT", "TEXTAREA", "RADIO", "CHECKBOX", "SELECT"})
+                            allowableValues = {
+                                "TEXT",
+                                "TEXTAREA",
+                                "RADIO",
+                                "CHECKBOX",
+                                "SELECT",
+                                "TIME"
+                            })
                     String type,
             @Schema(description = "선택형 질문의 선택지. TEXT/TEXTAREA이면 null일 수 있습니다.")
                     List<String> options,
@@ -46,6 +53,10 @@ public final class AdminApplicationResponses {
                     String discordNickname,
             @Schema(description = "신청자 계정 이메일. 신청자가 탈퇴했으면 null", example = "gildong@example.com")
                     String email,
+            @Schema(
+                            description = "신청자 프로필 시간대(IANA). 설정하지 않았거나 신청자가 탈퇴했으면 null",
+                            example = "Australia/Sydney")
+                    String timeZone,
             @Schema(description = "신청서 제출 시각", example = "2026-09-20T12:00:00Z")
                     Instant submittedAt,
             @Schema(description = "현재 스터디를 제외한 이전 참여 횟수", example = "2")
@@ -70,7 +81,14 @@ public final class AdminApplicationResponses {
             @Schema(
                             description = "질문 타입",
                             example = "TEXT",
-                            allowableValues = {"TEXT", "TEXTAREA", "RADIO", "CHECKBOX", "SELECT"})
+                            allowableValues = {
+                                "TEXT",
+                                "TEXTAREA",
+                                "RADIO",
+                                "CHECKBOX",
+                                "SELECT",
+                                "TIME"
+                            })
                     String type,
             @Schema(description = "신청 당시 필수 여부") boolean required,
             @Schema(description = "신청 당시 선택지. TEXT/TEXTAREA면 빈 배열입니다.") List<String> options,

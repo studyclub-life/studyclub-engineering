@@ -9,6 +9,7 @@ import com.studyclub.domain.study.Study;
 import com.studyclub.domain.study.StudyGroup;
 import com.studyclub.domain.study.StudyGroupRepository;
 import com.studyclub.domain.study.StudyMeeting;
+import com.studyclub.domain.study.StudyMeetingChanged;
 import com.studyclub.domain.study.StudyMeetingRepository;
 import com.studyclub.domain.study.StudyRepository;
 import java.time.Instant;
@@ -19,6 +20,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,18 +37,21 @@ public class AdminStudyGroupService {
     private final StudyMeetingRepository studyMeetingRepository;
     private final StudyAttendanceRepository studyAttendanceRepository;
     private final StudyGroupDeletability studyGroupDeletability;
+    private final ApplicationEventPublisher eventPublisher;
 
     public AdminStudyGroupService(
             StudyRepository studyRepository,
             StudyGroupRepository studyGroupRepository,
             StudyMeetingRepository studyMeetingRepository,
             StudyAttendanceRepository studyAttendanceRepository,
-            StudyGroupDeletability studyGroupDeletability) {
+            StudyGroupDeletability studyGroupDeletability,
+            ApplicationEventPublisher eventPublisher) {
         this.studyRepository = studyRepository;
         this.studyGroupRepository = studyGroupRepository;
         this.studyMeetingRepository = studyMeetingRepository;
         this.studyAttendanceRepository = studyAttendanceRepository;
         this.studyGroupDeletability = studyGroupDeletability;
+        this.eventPublisher = eventPublisher;
     }
 
     /**
@@ -111,6 +116,7 @@ public class AdminStudyGroupService {
         if (request.moveUpcomingMeetings()
                 && (request.timezone() != null || request.startTime() != null)) {
             moveUpcomingMeetings(study(studyId), group, oldZone, request.startTime());
+            eventPublisher.publishEvent(StudyMeetingChanged.of(null, studyId, groupId));
         }
 
         String startTime =

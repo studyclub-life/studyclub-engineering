@@ -117,10 +117,15 @@ class StudyDeleteIntegrationTest {
                                 "소개",
                                 "category",
                                 "SOFTWARE",
-                                "studyProgramId",
-                                programId,
+                                "programTitle",
+                                "디스코드 클럽 2월",
+                                "studyKind",
+                                "CLUB",
                                 "startAt",
-                                "2099-02-01"));
+                                "2099-02-01",
+                                "endAt",
+                                "2099-02-28"));
+        jdbcTemplate.update("UPDATE STUDY SET PROGRAM_ID = ? WHERE ID = ?", programId, nextCohort);
         studyDiscordLinkRepository.save(
                 new StudyDiscordLink(programId, "1327394882193888030", "1327394882193888031"));
 
@@ -154,10 +159,14 @@ class StudyDeleteIntegrationTest {
                         oneLineSummary,
                         "category",
                         category,
+                        "programTitle",
+                        title,
                         "studyKind",
                         "CLUB",
                         "startAt",
-                        "2099-01-01"));
+                        "2099-01-01",
+                        "endAt",
+                        "2099-01-31"));
     }
 
     private Long createStudy(Map<String, Object> body) {
@@ -188,9 +197,9 @@ class StudyDeleteIntegrationTest {
             return;
         }
         jdbcTemplate.update(
-                "INSERT INTO ACCOUNT (ID, EMAIL, NICKNAME, SYSTEM_ROLE, TIME_ZONE,"
+                "INSERT INTO ACCOUNT (REAL_NAME, JOB_TITLE, COUNTRY_CODE, CITY, ID, EMAIL, NICKNAME, SYSTEM_ROLE, TIME_ZONE,"
                         + " ONBOARDING_COMPLETED_AT, CREATED_AT, UPDATED_AT)"
-                        + " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        + " VALUES ('홍길동', 'BE', 'KR', 'Seoul', ?, ?, ?, ?, ?, ?, ?, ?)",
                 id,
                 email,
                 "delete_study_" + id,

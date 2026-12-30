@@ -134,17 +134,17 @@ export function notificationMessage(item: NotificationItem, locale: Locale): str
         const { cohortMonth } = item.payload;
         if (!cohortMonth) {
           return ko
-            ? '클럽을 완주했어요. 내 스터디룸에서 참여 기록을 확인해 주세요.'
+            ? '클럽을 완주했어요. 내 스터디에서 참여 기록을 확인해 주세요.'
             : 'You completed the club. View your history in My study room.';
         }
         const [year, month] = cohortMonth.split('-');
-        if (ko) return `${year}년 ${Number(month)}월 기수를 완주했어요. 내 스터디룸에서 참여 기록을 확인해 주세요.`;
+        if (ko) return `${year}년 ${Number(month)}월 기수를 완주했어요. 내 스터디에서 참여 기록을 확인해 주세요.`;
         const label = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'long', timeZone: 'UTC' })
           .format(new Date(`${cohortMonth}-01T00:00:00Z`));
         return `You completed the ${label} cohort. View your history in My study room.`;
       }
       return ko
-        ? '스터디를 완주했어요! 내 스터디룸에서 참여 기록을 확인해 주세요.'
+        ? '스터디를 완주했어요! 내 스터디에서 참여 기록을 확인해 주세요.'
         : 'You completed the study! View your participation history.';
     }
     case 'MEETINGS_ADDED': {

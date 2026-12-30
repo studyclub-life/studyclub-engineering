@@ -1,4 +1,4 @@
-import { form, results, study } from './fixtures';
+import { cohortRoster, form, results, runningCohort, study } from './fixtures';
 import type { Recipe, ScreenStateDef, ScreenStep } from '../../types';
 
 const detailPath = '/api/admin/studies/20';
@@ -19,13 +19,16 @@ const resultsUrl = '/studies/20?tab=results';
 export const prdStudyStates: ScreenStateDef[] = [
   state('study-list--create', 'BO-ST-001-V01', '스터디 등록 기본', '/studies?new=1', '스터디 등록'),
   state('study-list--create-invalid', 'BO-ST-001-V02', '스터디 등록 필수값 오류', '/studies?new=1', '제목을 입력하세요.', [], [click(`${dialog} button:has-text("등록"):not(:has-text("프로그램"))`)]),
-  state('study-detail--delete-confirm', 'BO-ST-004-V05', '스터디 삭제 확인', '/studies/20', '크루 명단과 출석 기록도 함께 사라지며 되돌릴 수 없습니다.', [], [click('button:has-text("스터디 삭제")')]),
+  state('study-detail--delete-confirm', 'BO-ST-004-V05', '스터디 삭제 확인', '/studies/20', '크루 명단 · 신청서 · 반 · 일정 · 출석 기록 · 보낸 공지도 함께 사라지며 되돌릴 수 없습니다.', [], [click('button:has-text("스터디 삭제")')]),
   state('study-detail--edit-invalid', 'BO-ST-004-V02', '스터디 수정 필수값 오류', '/studies/20', '제목을 입력하세요.', [], [
     { action: 'fill', selector: 'role=textbox[name="제목" s]', value: '' }, click('button:has-text("저장")'),
   ]),
   state('study-detail--unpublished', 'BO-ST-003-V04', '미공개 상세 헤더', '/studies/20', '작성 중'),
   state('study-detail--closed', 'BO-ST-003-V03', '모집 마감 헤더', '/studies/20', '모집 마감', [{ path: detailPath, json: { ...study, status: 'OPEN', recruitStatus: 'RECRUIT_CLOSED' } }]),
-  state('study-detail--next-cohort', 'BO-ST-021-S01', '클럽 다음 기수 입력', '/studies/20', '다음 기수 만들기', [{ path: detailPath, json: { ...study, studyKind: 'CLUB' } }], [click('button:has-text("다음 기수 만들기")')]),
+  state('study-detail--next-cohort', 'BO-ST-021-S01', '클럽 다음 달 기수 만들기', '/studies/20', '이어서 참여', [
+    { path: detailPath, json: runningCohort },
+    { path: `${detailPath}/participants`, json: cohortRoster },
+  ], [click('button:has-text("다음 달 기수 만들기")')]),
   state('study-detail--publish-confirm', 'BO-ST-020-V04', '스터디 공개 확인', '/studies/20', '공개하시겠습니까?', [], [click('button:has-text("사이트 공개")')]),
   state('study-detail--unpublish-confirm', 'BO-ST-020-V05', '스터디 비공개 확인', '/studies/20', '비공개로 전환하시겠습니까?', [{ path: detailPath, json: { ...study, status: 'OPEN', recruitStatus: 'RECRUITING' } }], [click('button:has-text("비공개 전환")')]),
   state('study-detail--publish-blocked', 'BO-ST-020-V03', '신청 폼 없어 공개 불가', '/studies/20', '신청 폼을 먼저', [{ path: formPath, json: { ...form, questions: [] } }]),

@@ -6,7 +6,7 @@
 <!-- NUMBER LEDGER — 모든 ID의 단일 발급처. 수동 편집 금지(에이전트가 갱신). -->
 | prefix | next |
 |---|---|
-| ST | 58 |
+| ST | 59 |
 | EP | 1 |
 | FN | 1 |
 | IA | 47 |
@@ -32,12 +32,12 @@
 
 | ID | 정규문장 | Actor | PRD | 프로토 | Spec | 상태 | 비고 |
 |---|---|---|---|---|---|---|---|
-| ST-001 | 캡틴은 스터디를 등록할 수 있다. | 캡틴 | [PRD](../stories/study-create/PRD.md) | [콘솔 › 스터디](https://playground.studyclub.life/proto/console/studies) | [study](../../specs/study/spec.md) · [discord-study-link](../../specs/discord-study-link/spec.md) | | |
+| ST-001 | 캡틴은 스터디를 등록할 수 있다. | 캡틴 | [PRD](../stories/study-create/PRD.md) | [콘솔 › 스터디](https://playground.studyclub.life/proto/console/studies) | [study](../../specs/study/spec.md) · [discord-study-link](../../specs/discord-study-link/spec.md) | | ZAPP #224: 입력 순서 · 안내 문구 · 「제한 없음」 표시 |
 | ST-002 | 캡틴은 운영 현황을 한 화면에서 볼 수 있다. | 캡틴 | [PRD](../stories/console-dashboard/PRD.md) | [콘솔 › 대시보드](https://playground.studyclub.life/proto/console) | [dashboard](../../specs/dashboard/spec.md) · [attendance](../../specs/attendance/spec.md) | | 집계·API 는 주현님 명세(PR #90)와 맞춘다 |
 | ST-003 | 캡틴은 개별 스터디의 운영 현황을 볼 수 있다. | 캡틴 | [PRD](../stories/study-detail/PRD.md) | [콘솔 › 스터디 상세](https://playground.studyclub.life/proto/console/studies/1) | [study](../../specs/study/spec.md) | | |
 | ST-004 | 캡틴은 등록된 스터디를 수정·삭제할 수 있다. | 캡틴 | [PRD](../stories/study-edit/PRD.md) | [콘솔 › 정보 탭](https://playground.studyclub.life/proto/console/studies/1) | [study](../../specs/study/spec.md) | | 수정은 네비게이터도 가능 |
 | ST-005 | 크루는 Google 계정으로 로그인하고 온보딩을 마칠 수 있다. | 크루 | [PRD](../stories/crew-google-login-onboarding/PRD.md) | [로그인](https://playground.studyclub.life/proto/core/ko/login) | [auth-google-login](../../specs/auth-google-login/spec.md) · [user-onboarding](../../specs/user-onboarding/spec.md) | | |
-| ST-006 | 크루는 스터디를 키워드로 검색하고 카테고리별로 나눠 볼 수 있다. | 크루 | [PRD](../stories/crew-browse-studies/PRD.md) | [스터디 목록](https://playground.studyclub.life/proto/core/ko/studies) | [study](../../specs/study/spec.md) · [study-recruit-status](../../specs/study-recruit-status/spec.md) | | 노션 스토리 2건(키워드 검색 · 카테고리별 보기)을 한 PRD 로 |
+| ST-006 | 크루는 스터디를 키워드로 검색하고 카테고리별로 나눠 볼 수 있다. | 크루 | [PRD](../stories/crew-browse-studies/PRD.md) | [스터디 목록](https://playground.studyclub.life/proto/core/ko/studies) | [study](../../specs/study/spec.md) · [study-recruit-status](../../specs/study-recruit-status/spec.md) | | 노션 스토리 2건(키워드 검색 · 카테고리별 보기)을 한 PRD 로. ZAPP #225 — 목록을 한 페이지 12개로 나눈다 |
 | ST-007 | 크루는 스터디 상세 정보를 볼 수 있다. | 크루 | [PRD](../stories/crew-view-study-detail/PRD.md) | [스터디 상세](https://playground.studyclub.life/proto/core/ko/studies/1) | [study](../../specs/study/spec.md) | | |
 | ST-008 | 크루는 스터디 신청 폼을 제출할 수 있다. | 크루 | [PRD](../stories/crew-submit-application/PRD.md) | [스터디 상세 › 신청하기](https://playground.studyclub.life/proto/core/ko/studies/1) | [study-application](../../specs/study-application/spec.md) | | ZAPP #220 — 2026-11-21 회의 사용성 제보로 스터디 소개 접기와 완료 창의 다음 길 둘을 반영 |
 | ST-009 | 크루는 참여 중인 스터디를 모아 볼 수 있다. | 크루 | [PRD](../stories/crew-joined-studies/PRD.md) | [내 스터디](https://playground.studyclub.life/proto/core/ko/my/joined) | [my-studies](../../specs/my-studies/spec.md) | | |
@@ -87,5 +87,6 @@
 | ST-053 | 크루는 끝난 스터디에 전체 후기를 남기고 다른 크루의 후기를 볼 수 있다. | 크루 |  |  | | | R1 · ZAPP #106. 번호만 먼저 받았다 |
 | ST-054 | 크루는 관심 있는 스터디를 찜하고 모아 볼 수 있다. | 크루 |  |  | [study-bookmark](../../specs/study-bookmark/spec.md) | | R1 · ZAPP #105. 번호만 먼저 받았다. 화면은 IA-012 찜한 스터디 |
 | ST-055 | 크루는 하고 싶은 스터디를 제안하고 다른 제안에 관심을 더할 수 있다. | 크루 |  |  | | | R1 · ZAPP #150. 번호만 먼저 받았다. 수요 확인 목록 포함 — 범위는 작업 시작 때 문의 |
-| ST-056 | 크루는 내 알림을 확인하고 관련 내용을 열어 볼 수 있다. | 크루 | [PRD](../stories/crew-read-notifications/PRD.md) | 헤더 알림 · 내 알림함 | | | [POL-0013](policies/POL-0013-web-notification.md) · [인수 기준](../stories/crew-read-notifications/acceptance.md). Playground 프로토(35개 예시) 반영, N13은 담당자 수동 출결 변경만 안내. 실제 앱·서버 API 구현 대기 |
+| ST-056 | 크루는 내 알림을 확인하고 관련 내용을 열어 볼 수 있다. | 크루 | [PRD](../stories/crew-read-notifications/PRD.md) | 헤더 알림 · 내 알림함 | | | [POL-0013](policies/POL-0013-web-notification.md) · [인수 기준](../stories/crew-read-notifications/acceptance.md). Playground 프로토(39개 예시). 공통 킥오프·클럽 기수·오프라인 모두 읽음·필터 복귀 기준 반영 |
 | ST-057 | 캡틴은 개별 회원의 상세 정보와 활동 이력을 조회할 수 있다. | 캡틴 | [PRD](../stories/captain-view-user-detail/PRD.md) | [콘솔 › 유저 상세](https://playground.studyclub.life/proto/console/users/alex) | [admin-users](../../specs/admin-users/spec.md) | | 유저 목록 이름 클릭 → 상세(프로필 · 직군/지역 · 스터디/클럽 · 행사 · 문의 · 권한 변경). 회고는 익명 정책으로 제외, 알림 이력 · 타 화면 진입 연결은 2차 |
+| ST-058 | 캡틴은 사이트 헤더 프로필 메뉴에서 백오피스를 새 탭으로 열 수 있다. | 캡틴 | [PRD](../stories/captain-open-backoffice/PRD.md) | [사용자 사이트 › 헤더 프로필 메뉴](https://playground.studyclub.life/proto/core/ko/login?scenario=captain) | | | 접근 판정은 백오피스(POL-0001). 새 API 없음 |

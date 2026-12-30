@@ -12,12 +12,14 @@ import { IS_DEV, syncPreview } from '@/features/auth/preview';
 import { MyEventsSection } from '@/features/events/MyEventsSection';
 import { NotificationReadReceipt } from '@/features/notifications/components/NotificationReadReceipt';
 import { ProfileCard } from '@/features/profile/ProfileCard';
+import { needsProfile } from '@/features/profile-fields/access';
+import { ProfileBackfillBanner } from '@/features/profile-fields/ProfileConsent';
 import { PAGE } from '@/lib/layout';
 
 /**
  * 마이페이지 — 내 정보만 다룬다.
  *
- * 스터디 목록은 두지 않는다. 참여 중·참여 종료는 내 스터디룸(/my/joined)이 맡는다.
+ * 스터디 목록은 두지 않는다. 참여 중·참여 종료는 내 스터디(/my/joined)이 맡는다.
  * 신청에는 승인 대기가 없다 (POL-0004) — 신청하면 곧 참여라 따로 기다리는 목록이 필요 없다.
  *
  * 시간대는 내 정보에 있다: 일정 미정 스터디의 신청 폼이 "가능한 시간"을 이 시간대가 속한 지역의
@@ -53,7 +55,12 @@ export default function MyPage() {
 
       {/* 환영 알림(N23)의 목적지 */}
       <NotificationReadReceipt />
-      <ProfileCard user={user} locale={locale} onUserChange={setUser} />
+      {/* 프로필이 비어 있으면 저장 API(내 정보 · 사진 · 마케팅 동의)가 막혀 있다. 열려 있는 내 행사만 보이고 카드 자리에 안내를 둔다 */}
+      {needsProfile(user) ? (
+        <ProfileBackfillBanner locale={locale} next={`/${locale}/my`} />
+      ) : (
+        <ProfileCard user={user} locale={locale} onUserChange={setUser} />
+      )}
       <MyEventsSection locale={locale} />
     </div>
   );

@@ -49,8 +49,10 @@ export type DayBoardSubmit = {
 };
 
 export interface DayAttendanceBoardProps {
-  /** 「YYYY-MM」 — 열은 이 달의 1일~말일. */
+  /** 「YYYY-MM」 — `days` 가 없으면 열은 이 달의 1일~말일. */
   month: string;
+  /** 열로 둘 날짜(오름차순). 기수 기간이 달력 한 달과 다를 때 넘긴다. */
+  days?: string[];
   /** 오늘 「YYYY-MM-DD」(KST). 뒤의 칸은 휴가만 미리 넣는다. 지난 달이면 말일보다 뒤다. */
   today: string;
   members: DayBoardMember[];
@@ -166,6 +168,7 @@ function ApplyOnPick({
 
 export function DayAttendanceBoard({
   month,
+  days: periodDays,
   today,
   members,
   book,
@@ -192,7 +195,7 @@ export function DayAttendanceBoard({
   useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
-  const days = monthDays(month);
+  const days = periodDays ?? monthDays(month);
   const recordable = new Set(cellDays ?? days);
   const pastDays = days.filter((d) => d <= today && recordable.has(d));
   const rank = (m: DayBoardMember) => (m.id === meId ? 0 : m.leftOn ? 2 : 1);
@@ -255,7 +258,8 @@ export function DayAttendanceBoard({
             className='border-b border-border bg-surface-raised px-4'
             selection={
               <>
-                <SelectionCount count={selected.length} total={active.length} unit='명' />
+                {/* 전체 수는 제목 옆 「전체 N」 하나 — 작업 바는 고른 수만 (회차 출석부 · POL-0008 「표 맨 위 작업 바」) */}
+                <SelectionCount count={selected.length} unit='명' />
                 <Select
                   size='sm'
                   aria-label='바꿀 날짜'
@@ -345,7 +349,9 @@ export function DayAttendanceBoard({
                       d === today ? 'text-brand' : d > today ? 'text-fg-muted' : 'text-fg-secondary',
                     )}
                   >
-                    <span className='tnum block'>{Number(d.slice(8))}</span>
+                    <span className='tnum block'>
+                      {d.slice(0, 7) === month ? Number(d.slice(8)) : `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`}
+                    </span>
                     <span className='block text-fg-muted'>{d === today ? '오늘' : weekdayOf(d)}</span>
                   </th>
                 ))}

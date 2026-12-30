@@ -24,7 +24,7 @@ export type FormFilter = 'all' | 'has' | 'none';
 
 // "전체" 항목에 축 이름을 붙인다 — 필터가 한 줄에 나란히 서면 어떤 축인지 라벨 없이 알아야 한다.
 export const STATUS_OPTIONS: { value: StudyStatusFilter; label: string }[] = [
-  { value: 'all', label: '상태 전체' },
+  { value: 'all', label: '스터디 상태 전체' },
   { value: 'DRAFT', label: '작성 중' },
   { value: 'OPEN', label: '시작 전' },
   { value: 'ONGOING', label: '진행 중' },
@@ -33,8 +33,8 @@ export const STATUS_OPTIONS: { value: StudyStatusFilter; label: string }[] = [
 ];
 
 export const RECRUIT_OPTIONS: { value: RecruitFilter; label: string }[] = [
-  { value: 'all', label: '모집 전체' },
-  { value: 'apply', label: '모집중' },
+  { value: 'all', label: '모집 상태 전체' },
+  { value: 'apply', label: '모집 중' },
   { value: 'closed', label: '마감' },
 ];
 
@@ -63,6 +63,7 @@ export const SORT_COLUMNS = [
   'program',
   'title',
   'status',
+  'ownerCaptain',
   'category',
   'timezone',
   'recruitStart',
@@ -191,6 +192,7 @@ const COLUMN_SERVER_SORT: Record<SortColumn, string> = {
   startAt: 'START_AT',
   form: 'FORM',
   publish: 'VISIBILITY',
+  ownerCaptain: 'OWNER_CAPTAIN',
   author: 'AUTHOR',
 };
 

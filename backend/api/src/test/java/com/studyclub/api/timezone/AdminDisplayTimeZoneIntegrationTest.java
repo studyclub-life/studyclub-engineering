@@ -91,8 +91,10 @@ class AdminDisplayTimeZoneIntegrationTest {
         body.put("oneLineSummary", "소개");
         body.put("category", "DATA");
         body.put("recruitDeadline", deadline.toString());
+        body.put("programTitle", "클럽");
         body.put("studyKind", "CLUB");
         body.put("startAt", "2099-01-01");
+        body.put("endAt", "2099-01-31");
         var created =
                 rest.exchange(
                         "/api/admin/studies",
@@ -181,7 +183,8 @@ class AdminDisplayTimeZoneIntegrationTest {
                         "dz" + UUID.randomUUID().toString().replace("-", "").substring(0, 10),
                         null,
                         role);
-        account.completeOnboarding(account.getNickname(), timeZone, Instant.now());
+        account.completeOnboarding(
+                "홍길동", account.getNickname(), "BE", "KR", "Seoul", timeZone, Instant.now());
         return accountRepository.save(account);
     }
 }

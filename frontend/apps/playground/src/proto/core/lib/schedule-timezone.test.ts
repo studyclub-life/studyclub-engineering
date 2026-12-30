@@ -1,6 +1,11 @@
+import { createElement } from 'react';
+
+import { RecruitmentTimeZoneField } from '@console/components/RecruitmentTimeZoneField';
+import { classView, FIRST_CLASS } from '@console/lib/class-view';
 import { countCrewTimeZones, groupTimeZones, usedMemberTimeZones } from '@console/lib/crew-timezones';
 import { daysUntil, upcomingEvents } from '@console/lib/dashboard';
 import { formatConsoleTimestamp, getConsoleTimeZone, setConsoleTimeZone } from '@console/lib/display-timezone';
+import { seedClasses } from '@console/lib/seed-classes';
 import { latestStartedMeeting, meetingWindow, meetingsOf } from '@core/lib/attendance';
 import { weekDays, ymdInTz } from '@core/lib/joined';
 import { getRegion, getTimeZone, setRegion, setTimeZone } from '@core/lib/me';
@@ -19,11 +24,18 @@ import {
 } from '@core/lib/meetings';
 import { recruitBadge } from '@core/lib/recruit';
 import { regularScheduleDisplay } from '@core/lib/regular-schedule';
-import { classSource, studySource } from '@core/lib/schedule-source';
-import { resolveDisplayZone, SCHEDULE_ZONES, scheduleZoneTitle, zoneAbbreviation } from '@core/lib/schedule-timezone';
+import { classSource, dropPresenters, studySource } from '@core/lib/schedule-source';
+import {
+  resolveDisplayZone,
+  SCHEDULE_ZONES,
+  scheduleZoneTitle,
+  zoneAbbreviation,
+  zoneSymbol,
+} from '@core/lib/schedule-timezone';
 import { zoneOffset } from '@core/lib/time-zones';
-import { createEventPreviewState, studies } from '@studyclub/mock';
+import { createEventPreviewState, getStudyCrew, studies } from '@studyclub/mock';
 import assert from 'node:assert/strict';
+import { renderToStaticMarkup } from 'react-dom/server';
 
 import { snapToOnboardingZone, isOnboardingTimeZone } from './onboarding';
 import { matchesRecruitmentZone, recruitmentTimeZones, recruitmentZoneOptions, recruitmentZoneLabel } from './recruitment-timezones';
@@ -46,6 +58,13 @@ assert.equal(SCHEDULE_ZONES.length, 4);
 assert(SCHEDULE_ZONES.some((z) => z.iana === 'America/Vancouver'));
 assert.equal(scheduleZoneTitle(east), '뉴욕(ET)');
 assert.equal(scheduleZoneTitle(vancouver), '밴쿠버(PCT)');
+// 약칭이 없는 시간대는 「Sydney Time」 같은 긴 이름 대신 도시 이름 — 반 편성안의 반 시간대 칸에 다 보이게
+assert.equal(zoneSymbol('Australia/Sydney'), 'Sydney');
+assert.equal(zoneSymbol('Europe/London'), 'London');
+assert.equal(zoneSymbol('America/Chicago'), 'CT');
+assert.equal(zoneSymbol('UTC'), 'UTC');
+assert.equal(zoneSymbol('Asia/Calcutta'), 'Kolkata');
+assert.equal(scheduleZoneTitle('Australia/Sydney', 'en'), 'Australia · Sydney');
 
 const october = zonedInstant('2026-10-28', '20:30', seoul);
 const november = zonedInstant('2026-11-04', '20:30', seoul);
@@ -388,7 +407,53 @@ const attendanceMeetings = [
   { id: 'started', no: 1, date: '2026-11-21', scheduledAt: '2026-11-22T01:00:00Z' },
 ];
 assert.equal(latestStartedMeeting(attendanceMeetings, (m) => new Date(m.scheduledAt), auditNow)?.id, 'started');
+// 반 날짜로 오늘이어도 저녁 회차가 아직 시작 전이면 지난 회차가 기본이다 (KST 19:15, 오늘 회차 20:00).
+const eveningMeetings = [
+  { id: 'last-week', no: 5, date: '2026-12-10', scheduledAt: '2026-12-10T11:00:00Z' },
+  { id: 'tonight', no: 6, date: '2026-12-17', scheduledAt: '2026-12-17T11:00:00Z' },
+];
+const beforeTonight = Date.parse('2026-12-17T10:15:00Z');
+assert.equal(latestStartedMeeting(eveningMeetings, (m) => new Date(m.scheduledAt), beforeTonight)?.id, 'last-week');
+assert.equal(
+  latestStartedMeeting(eveningMeetings, (m) => new Date(m.scheduledAt), Date.parse('2026-12-17T11:00:00Z'))?.id,
+  'tonight',
+);
 console.log('대시보드 행사 날짜·D-day·출석 기본 회차 경계 검사 통과');
+
+// 프로토 예시 발표자 — 앞의 세 회차에 깔고, 일정 탭에서 비우면 그 값이 덮는다.
+const demoStudy = studies.find((s) => s.id === 'claude-code-source-study')!;
+const demoRegular = meetingsOf(demoStudy).filter((m) => m.kind !== 'kickoff');
+assert(demoRegular[0]!.presenter1 && demoRegular[0]!.presenter2, '1회차는 발표자 둘');
+assert(demoRegular[1]!.presenter1 && !demoRegular[1]!.presenter2, '2회차는 발표자 하나');
+assert(!demoRegular[3]?.presenter1, '4회차부터는 비어 있다');
+patchMeeting(demoStudy.id, demoRegular[0]!.id, { presenter1: null }, seoul);
+const cleared = meetingsOf(demoStudy).find((m) => m.id === demoRegular[0]!.id)!;
+assert.equal(cleared.presenter1, undefined, '비운 발표자는 예시로 돌아오지 않는다');
+assert.equal(cleared.presenter2, demoRegular[0]!.presenter2, '건드리지 않은 발표자2는 그대로');
+// 백오피스 첫 반은 사용자 사이트의 그 분반과 같은 회차를 본다 — 예시 발표자도 같아야 하고, 백오피스에서 참여 중단하면 양쪽에서 빠진다
+const demoCrew = getStudyCrew(demoStudy);
+const demoSeed = seedClasses(demoStudy, demoCrew, FIRST_CLASS);
+const firstClass = classView({
+  study: demoStudy,
+  cls: demoSeed.classes[0],
+  base: demoSeed.meetings[FIRST_CLASS] ?? [],
+  crew: demoCrew.crew,
+  navigators: [],
+})!;
+const presenterRows = (list: { id: string; presenter1?: string; presenter2?: string }[]) =>
+  list.map((m) => [m.id, m.presenter1 ?? null, m.presenter2 ?? null]);
+assert.deepEqual(
+  presenterRows(firstClass.source.meetings()),
+  presenterRows(meetingsOf(demoStudy)),
+  '백오피스 첫 반과 사용자 사이트는 같은 발표자를 본다',
+);
+const leaving = demoRegular[0]!.presenter2!;
+dropPresenters(firstClass.source, [leaving], new Date(0));
+assert(
+  meetingsOf(demoStudy).every((m) => m.presenter1 !== leaving && m.presenter2 !== leaving),
+  '백오피스에서 참여 중단한 예시 발표자는 사용자 사이트에서도 빠진다',
+);
+console.log('프로토 예시 발표자 · 비우기 · 백오피스 첫 반 검사 통과');
 
 // 모집 범위는 반의 시각과 독립적이며, 전체/선택/미정을 구분한다.
 const selectedRecruit = { ...studies[0]!, recruitmentTimeZones: { mode: 'selected' as const, zones: [seoul, west] } };
@@ -408,7 +473,7 @@ assert.deepEqual(recruitmentZoneOptions([selectedRecruit, londonRecruit, allRecr
 assert.deepEqual(recruitmentZoneOptions([allRecruit, unsetRecruit], 'ko'), []);
 assert.deepEqual(recruitmentTimeZones({ ...studies[0]!, timezone: 'PST' }), { mode: 'selected', zones: [west] });
 assert.deepEqual(recruitmentTimeZones({ ...studies[0]!, timezone: 'both' }), { mode: 'selected', zones: [seoul, west] });
-assert.equal(recruitmentZoneLabel(allRecruit, 'ko'), '동시');
+assert.equal(recruitmentZoneLabel(allRecruit, 'ko'), '한국 미국 동시 진행');
 assert.equal(recruitmentZoneLabel(unsetRecruit, 'ko'), '미정');
 assert.deepEqual(meetingsOf(selectedRecruit), meetingsOf({ ...selectedRecruit, recruitmentTimeZones: allRecruit.recruitmentTimeZones }));
 console.log('모집 시간대: 복수 지역 OR·전체 및 미정 포함·기존 동시 진행·반 일정 독립 검사 통과');
@@ -468,3 +533,10 @@ setTimeZone(uniqueZone, 'preview-timezone-test@example.com');
 assert.equal(readMemberTimeZones()['preview-timezone-test@example.com'], uniqueZone);
 assert.equal(countCrewTimeZones([{email:'preview-timezone-test@example.com'}, {email:'PREVIEW-TIMEZONE-TEST@example.com'}])[0]?.count, 1);
 console.log('회원 설정 집계 연결·스냅샷 유지·마감 순간 경계·지역별 D-day 검사 통과');
+
+// 등록·수정 창의 모집 시간대 선택지 이름은 목록 라벨과 같다.
+const zoneField = renderToStaticMarkup(
+  createElement(RecruitmentTimeZoneField, { value: { mode: 'unset', zones: [] }, onChange: () => {} }),
+);
+assert(zoneField.includes('>한국 미국 동시<'));
+console.log('모집 시간대 선택지 이름 검사 통과');
