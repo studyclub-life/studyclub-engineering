@@ -34,7 +34,8 @@ export function recruitmentDeadlineLabel(study: Study, zone: string): string | u
   const date = new Date(at);
   const shown = isClub(study) ? CLUB_ZONE : zone;
   const wall = wallParts(date, shown);
-  return `${wall.date} ${wall.time} ${zoneAbbreviation(shown, date)}`;
+  // 클럽 화면에는 시간대를 안내하지 않는다 (POL-0012)
+  return isClub(study) ? `${wall.date} ${wall.time}` : `${wall.date} ${wall.time} ${zoneAbbreviation(shown, date)}`;
 }
 
 /** D-day는 현지 달력 날짜 차이. 신청 가능 여부 판정에 사용하지 않는다. */

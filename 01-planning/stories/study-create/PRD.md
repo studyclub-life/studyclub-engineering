@@ -130,10 +130,10 @@ flowchart LR
 
 ### 21. 기준 시간대
 
-- **내용**: 「입력 일시 기준은 {헤더 기준 시간대}입니다.」 한 줄. 예: 「입력 일시 기준은 미국 · 뉴욕입니다.」(2026-12-29 소유자 확정). 첫 날짜 칸 위에 한 번만. 스터디는 킥오프 일자 위, 클럽은 모집 정원 · 모집 마감일 줄 위
+- **내용**: 「입력 일시 기준은 {헤더 기준 시간대}입니다.」 한 줄. 예: 「입력 일시 기준은 미국 · 뉴욕입니다.」(2026-12-29 소유자 확정). 첫 날짜 칸 위에 한 번만(스터디는 킥오프 일자 위). 클럽에는 이 줄이 없다
 - **정책**
   - 문장으로 풀어 쓰지 않는다. 시간대는 화면에 한 번만 밝힌다 ([POL-0006](../../_registry/policies/POL-0006-timezone.md))
-  - 클럽은 헤더 시간대를 따르지 않는다. 문구는 늘 「입력 일시 기준은 UTC+0입니다.」(제안 · 소유자 확인 중)이고, 모집 마감일 · 진행 시작일 · 종료일을 UTC+0 으로 판정한다(2026-12-30 확정, 구현 전 — [POL-0012 「클럽 날짜는 UTC+0」](../../_registry/policies/POL-0012-club-cohort.md))
+  - 클럽에는 시간대를 안내하지 않는다(2026-12-30 소유자 확정, 구현 전). 모집 마감일 · 진행 시작일 · 종료일은 UTC+0 으로 저장 · 판정한다 — [POL-0012 「클럽 날짜는 UTC+0」](../../_registry/policies/POL-0012-club-cohort.md)
 
 ### 7. 모집 마감일 (필수)
 
@@ -342,9 +342,10 @@ erDiagram
 | FE | 게시판형 출석 (`DayAttendanceBoard`) | 기수 기간의 날짜가 열 | 없음 |
 | BE | `programTitle` · 클럽 `endAt` 필수 · 시작일~종료일 날마다 회차 · 다음 기수 · 디스코드 출석 | 구현 ([club-cohort](../../../specs/club-cohort/spec.md)) | 없음 |
 | FE · BE | 진행 시간대 라벨 | 등록 창 선택지는 「한국 미국 동시」, 사이트 목록 · 상세는 「한국 미국 동시 진행」 · 「한국 단독 진행」 · 「미국 단독 진행」 | 없음 |
-| BE | 클럽 날짜를 UTC+0 으로 판정 (`StudyService` · `AdminNextCohortService` 의 KST 고정, `ClubPeriod` · `StudyMeeting.clubDaily` · `Study.nextClubCohort` · 다음 기수 모집 마감, 등록 · 수정 · 추가 모집의 마감일 해석, 출석 · 디스코드 출석의 「오늘」, `club-period` · 다음 기수 미리보기 API) | 한국 날짜 고정(마감일은 표시 시간대) | 미구현 · 뒤 PR |
+| BE | 클럽 날짜를 UTC+0 으로 판정 (`StudyService` · `AdminNextCohortService` 의 KST 고정, `ClubPeriod` · `StudyMeeting.clubDaily` · `Study.nextClubCohort` · 다음 기수 모집 마감, 등록 · 수정 · 추가 모집의 마감일 해석, 출석의 「오늘」, `club-period` · 다음 기수 미리보기 API) | 한국 날짜 고정(마감일은 표시 시간대) | 미구현 · 뒤 PR |
 | DB | 기존 클럽 기수를 UTC 로 옮기는 Flyway 마이그레이션(아래 「기존 클럽 기수 마이그레이션」) | 서울 0시 기준으로 저장 | 미구현 · 뒤 PR |
-| FE | 클럽 날짜의 한국 고정 (`back-office-front` 의 `form-schema.ts` · `StudyForm.tsx` 「?」 · 기준 시간대 문구 · `StudyConsole.tsx` 종료일 · `StudiesTable.tsx` 시작일 · 모집 종료일 · `NextCohortDialog.tsx` 「(한국 시간)」, `core-front` 의 `club-card.ts` · `mapper.ts`) | 한국 날짜 고정 | 미구현 · 뒤 PR. UTC+0 날짜, 환산하지 않음. 문구는 「입력 일시 기준은 UTC+0입니다.」 · 날짜 뒤 「(UTC+0)」(제안 · 소유자 확인 중) |
+| FE | 클럽 날짜의 시간대 안내 제거 — `back-office-front` `StudyForm.tsx`(기준 시간대 줄 · 진행 시작일 「?」) · `NextCohortDialog.tsx` 「(UTC+0)」 · `StudiesTable.tsx` · `StudyConsole.tsx` · `StudyBoard.tsx` 의 클럽 모집 마감 시간대 이름, `core-front` 상세 · 신청 창의 클럽 모집 마감 시간대 이름. 날짜 · 시각 모양은 그대로, 스터디는 그대로 | 클럽에 「UTC+0」 · 「UTC」 표시 | 미구현 · 뒤 PR |
+| BE | 클럽 디스코드 출석 제외 — 클럽에 연결된 `POST /api/discord/attendances` 는 아무 것도 기록하지 않는다(일반 스터디 그대로). [discord-attendance 「클럽 기수」](../../../specs/discord-attendance/spec.md) | 클럽 일정에도 기록한다(`DiscordAttendanceService`) | 미구현 · 뒤 PR |
 | FE | 클럽 모집 시간대 고정 — `back-office-front` `StudyForm.tsx` 에서 클럽이면 칸을 숨기고, `form-schema.ts` 가 등록 · 수정에서 `{ mode: 'all', zones: [] }` 를 보낸다. 복제는 스터디만이라 해당 없음 | 클럽에도 칸이 보이고 기본 「미정」 | 미구현 · 뒤 PR |
 | BE | 클럽 모집 시간대 `all` — 클럽을 저장할 때 보낸 값이 다르거나 비어 있어도(생략 · `null` 포함) `all` 로 바꿔 저장한다(400 아님). 등록 · 수정(`StudyService`, 백오피스 · 사이트 PATCH), 다음 달 기수(`StudyRecruitment.forNextClubCohort`, 지금 `unset`), 추가 모집(`AdminStudyRecruitmentService.reopen`, 지금 최신 값 복사). 복제는 스터디만이라 해당 없음. 이미 저장된 값은 마이그레이션하지 않고 다음 저장 때 바뀐다 | 받은 값 그대로 저장 | 미구현 · 뒤 PR |
 | BE | 클럽 기수의 반 추가 차단 — `POST /api/admin/studies/{studyId}/groups` 가 400 (`AdminStudyGroupService.create`). 화면은 이미 클럽의 반 영역을 숨긴다(`ParticipantsTab.tsx`) | 막지 않음 | 미구현 · 뒤 PR |
@@ -411,7 +412,7 @@ erDiagram
 |---|---|---|
 | `STUDY.START_AT` | 시작일 0시(서울) = 전날 15:00 UTC | 시작일 00:00 UTC |
 | `STUDY.END_AT` (완료 전환 시각) | 마지막 진행일 다음 날 0시(서울) | 다음 날 00:00 UTC |
-| `STUDY_RECRUITMENT.RECRUIT_DEADLINE_AT` (추가 모집 회차 포함) | 마감일 23:59:59 — 입력한 헤더 시간대(다음 달 기수는 서울) | 마감일 23:59:59 UTC |
+| `STUDY_RECRUITMENT.RECRUIT_DEADLINE_AT` (추가 모집 회차 포함) | 마감일 23:59:59(서울) | 마감일 23:59:59 UTC |
 | `STUDY_MEETING.SCHEDULED_AT` | 그 날 0시(서울) | 그 날 00:00 UTC |
 
 - 옮기지 않는 것: 실제로 일어난 시각(`STUDY_RECRUITMENT.START_AT` 공개 시각, `STUDY_MEETING.START_AT` · `END_AT`, `JOINED_AT` · `LEFT_AT`, 생성 · 수정 시각), 날짜 칸 `STUDY.COHORT_MONTH`, 클럽 기본 반(`START_AT` 이 비어 있다), 스터디의 모든 값
@@ -419,6 +420,7 @@ erDiagram
 - 코드 전환과 마이그레이션은 한 번에 배포한다. stage 는 Flyway 가 꺼져 있어 같은 SQL 을 손으로 돌린다
 - 옮긴 값은 9시간 늦어진다. 배포 직전 9시간 안에 마감 · 종료된 기수가 있으면 다시 열려 보이므로 그 시간대를 피한다
 - 참여 · 중단 시각과 회차를 비교하는 출석률 · 중단 뒤 입력 차단은 UTC 날짜로 다시 판정돼, 경계의 하루가 달라질 수 있다
+- 서울이 아닌 시간대로 입력한 기존 모집 마감은 없다(2026-12-30 소유자 확인). 모두 +9시간으로 옮긴다
 - 운영 DB 의 실제 값은 확인하지 않았다(코드와 마이그레이션 파일만 확인)
 
 ## 4. 미확정
@@ -428,7 +430,6 @@ erDiagram
 - 작성 중 이탈할 때 입력값을 어떻게 할지
 - 클럽 새 기수의 제목 중복 — 기수 표기를 붙일지, `STUDY.TITLE` 을 유일하게 둘지
 - 썸네일 업로드 API
-- 기존 클럽 모집 마감 가운데 서울이 아닌 헤더 시간대로 넣은 값 — 저장값은 그 시간대의 23:59:59 이고 입력한 시간대는 남지 않는다. **소유자 확인 중.** 권장: 「적힌 날짜」를 서울에서 본 날짜로 보고 그 날짜의 23:59:59(UTC)로 옮기되, 배포 전에 조회해 날짜가 어긋나는 행은 손으로 확인한다. 서울 0시 · 23:59:59 이 아닌 다른 시작 · 종료 · 마감 값이 있으면 같은 규칙
 
 ## 퍼널·계측
 

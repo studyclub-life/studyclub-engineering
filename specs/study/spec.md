@@ -251,7 +251,7 @@ private StudyDetailResponse toDetail(Study study) {
 
 > **응답의 킥오프**: 항목마다 `kickoffAt`(UTC, 없으면 null)과 `kickoffAtFormatted`(`FormattedInstant`)를 싣는다. 킥오프 반의 첫 회차 예정 시각이며 클럽은 늘 null 이다. 카드는 신청을 받는 시작 전 스터디에만 보인다.
 
-> **클럽 날짜 (2026-12-30 확정, 구현중)**: 클럽 항목의 `startAtFormatted` · `recruitDeadlineFormatted` · `endDate` 는 조회자 시간대가 아니라 UTC 기준이다 — [「클럽 날짜는 UTC+0」](../club-cohort/spec.md).
+> **클럽 날짜 (2026-12-30 확정, 구현중)**: 클럽 항목의 `startAtFormatted` · `recruitDeadlineFormatted` · `endDate` 는 조회자 시간대가 아니라 UTC 기준이다. 화면은 클럽에 시간대 이름을 붙이지 않는다 — [「클럽 날짜는 UTC+0」](../club-cohort/spec.md).
 
 > **정렬**: 고르는 정렬은 없다 — 모집 중 → 시작 예정 → 진행 중 → 종료, 같은 단계에서는 최근 등록 순(`studyId` 내림차순).
 >

@@ -8,7 +8,6 @@ import { discordHandle } from './discord';
 import { tx } from './l10n';
 import { assignBlockReason, type AccountRole } from './roles';
 import { consoleUsers, studyAuthor, type ConsoleUser } from './users';
-import { withUtc } from '@/proto/lib/club-zone';
 import { listFeedbacks, type FeedbackStatus, type FeedbackType } from '@/proto/lib/feedback';
 import { kindOf } from '@/proto/lib/study-kind';
 
@@ -126,7 +125,7 @@ function studyKindOf(study: Study): 'STUDY' | 'CLUB' {
 }
 
 function clubPeriod(month: Month): string {
-  return withUtc(`${isoDay(month, 1)} ~ ${isoDay(month, daysIn(month))}`);
+  return `${isoDay(month, 1)} ~ ${isoDay(month, daysIn(month))}`;
 }
 
 function clubPeriodOf(study: Study): string {

@@ -30,7 +30,6 @@ import { STUDY_CATEGORIES, categoriesOf, toISODate, zoneLabel } from '@studyclub
 import { RecruitmentTimeZoneField } from './RecruitmentTimeZoneField';
 import { firstCohortPeriod } from '../lib/club-period';
 import { canCopyStudy } from '../lib/reused-drafts';
-import { CLUB_ZONE_LABEL } from '@/proto/lib/club-zone';
 import { recruitmentDeadlineDate } from '@/proto/lib/recruitment-deadline';
 
 /**
@@ -452,9 +451,12 @@ export function StudyForm({
         </div>
       )}
 
-      <p data-anno='21' className='type-label-sm text-fg-muted'>
-        입력 일시 기준은 {value.kind === 'club' ? CLUB_ZONE_LABEL : zoneLabel(zone, 'ko')}입니다.
-      </p>
+      {/* 클럽에는 시간대를 안내하지 않는다 (POL-0012) */}
+      {value.kind === 'study' && (
+        <p data-anno='21' className='type-label-sm text-fg-muted'>
+          입력 일시 기준은 {zoneLabel(zone, 'ko')}입니다.
+        </p>
+      )}
 
       {value.kind === 'study' && (
         <div data-anno='18' className='grid gap-3 sm:grid-cols-2'>
