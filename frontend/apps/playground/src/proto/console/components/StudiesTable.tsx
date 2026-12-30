@@ -556,7 +556,7 @@ export function StudiesTable({ studies }: { studies: Study[] }) {
           <span className='mt-2 block border-t border-border pt-2'>제목 옆 월: 클럽 기수의 달</span>
           <span className='mt-1 block'>담당 캡틴 변경: 스터디 상세 › 신청자 탭</span>
           <span className='mt-2 block border-t border-border pt-2'>
-            {`모집·시작 날짜는 헤더 시간대 기준입니다 (${zoneLabel(zone, 'ko')})`}
+            {`스터디의 모집·시작 날짜는 헤더 시간대 기준입니다 (${zoneLabel(zone, 'ko')})`}
           </span>
         </HelpPopover>
         <span className='ml-auto shrink-0 pl-2 type-label-sm text-fg-muted'>{rows.length}개</span>
