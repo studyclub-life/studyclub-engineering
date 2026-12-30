@@ -147,7 +147,7 @@ ERD 문서 일부(`STUDY_APPLICATION.md`, `STUDY_RECRUITMENT.md`)는 아직 `STU
 | 필드 | 타입 | 필수 | 설명 |
 |------|------|------|------|
 | discordNickname | String | Y | 제출 시점 서버 별명. 지원자가 고칠 수 있고, 서버는 요청 값을 `FORM_ANSWER` 에 저장한다(2026-12-23). 계정 `DISCORD_NICKNAME` 이 없으면(NULL·빈 값) 계정에도 저장하고, 이미 있으면 덮어쓰지 않는다(2026-12-24) ([profile-fields](../profile-fields/spec.md)) |
-| availableDays | String[] | N | `mon` `tue` `wed` `thu` `fri` `sat` `sun`. 화면 라벨이 아니라 이 키. **스터디는 1개 이상 필수** (요일을 묻는 폼. 2026-12-29 결정, 서버 · 앱 미반영). **클럽 기수(`STUDY_KIND = CLUB`)는 받지 않는다** — 보내도 무시하고 저장하지 않는다 |
+| availableDays | String[] | N | `mon` `tue` `wed` `thu` `fri` `sat` `sun`. 화면 라벨이 아니라 이 키. **스터디는 1개 이상 필수** (요일을 묻는 폼. 2026-12-29 결정, 구현중 — PR #13, 29451f25a). **클럽 기수(`STUDY_KIND = CLUB`)는 받지 않는다** — 보내도 무시하고 저장하지 않는다 |
 | scheduleAgreed | Boolean | 스터디 기수에 `STUDY.SCHEDULE` 이 있을 때만 Y (클럽 기수는 받지 않는다) | 일정이 있으면 `true`만 허용. 일정이 없으면 생략·null·false는 무시하고 저장하지 않으며 true는 거절 |
 | answers | Object | Y | `questions[].id` → 문자열 또는 문자열 배열. 추가 질문이 없으면 `{}` |
 
@@ -199,7 +199,7 @@ trim 후 판정. 화면과 서버가 같은 표. 실패 카피는 화면용. API
 | 필드 | Empty | MIN | MAX | ENUM | 기본값 | 사유 코드 | 실패 카피 |
 |------|-------|-----|-----|------|--------|-----------|-----------|
 | discordNickname | 불가 | 1자 | 100자 | — | 계정 `DISCORD_NICKNAME`. 없으면 빈 칸. 지원자가 고칠 수 있다 | `empty` / `max` | `디스코드 서버 별명을 입력해 주세요.` / `100자 이내로 입력해 주세요.` |
-| availableDays | 불가 (스터디. 2026-12-29 결정, 서버 · 앱 미반영) | 1개 | 7개 | 요일 키 7종 | 없음 | `empty` / `max` / `enum` | `참여 가능한 요일을 선택해 주세요.` / `참여 가능한 요일을 다시 선택해 주세요.` |
+| availableDays | 불가 (스터디. 2026-12-29 결정, 구현중 — PR #13, 29451f25a) | 1개 | 7개 | 요일 키 7종 | 없음 | `empty` / `max` / `enum` | `참여 가능한 요일을 선택해 주세요.` / `참여 가능한 요일을 다시 선택해 주세요.` |
 | scheduleAgreed | 일정 있으면 불가 | — | — | `true` | `false` | `empty` / `unexpected` | `일정 참여 가능 여부를 확인해 주세요.` |
 | 추가 질문 TEXT | 필수면 불가 | 1자 | 200자 | — | 빈 칸 | `empty` / `max` | `필수 질문에 답해 주세요.` / `{N}자 이내로 입력해 주세요.` |
 | 추가 질문 TEXTAREA | 필수면 불가 | 1자 | 2000자 | — | 빈 칸 | `empty` / `max` | 동일 |
@@ -217,7 +217,7 @@ CHECKBOX의 미선택은 키 생략 또는 빈 배열로 표현한다. 배열 �
 | 문항 | 저장 위치 | 화면 |
 |------|-----------|------|
 | 디스코드 서버 별명 | `FORM_ANSWER.discordNickname` | 모든 신청 폼. 계정 값으로 미리 채우고 지원자가 고칠 수 있다. 계정 별명이 없을 때만 낸 값을 계정에도 저장하고, 있으면 덮어쓰지 않는다 (2026-12-24) |
-| 참여 가능한 요일 | `FORM_ANSWER.availableDays` | 스터디 신청 폼. 진행 일정 유무와 무관. **클럽(`StudyKind.CLUB`)은 받지 않는다**(조회는 `askAvailableDays=false`) — 모임 시각이 없다 ([POL-0012](../../01-planning/_registry/policies/POL-0012-club-cohort.md), 2026-11-25 확정). 요일을 묻는 스터디 폼에서는 1개 이상 필수이고 비면 `400 availableDays: empty` (2026-12-29 결정, 서버 미반영). 클럽과 끈 폼은 검사하지 않는다. 캡틴이 폼에서 끌 수 있다(`askAvailableDays`, 지우는 것이 아니다). 껐으면 화면에 없고, 제출에 실려 온 값은 검사 없이 버려 `[]` 로 저장한다 |
+| 참여 가능한 요일 | `FORM_ANSWER.availableDays` | 스터디 신청 폼. 진행 일정 유무와 무관. **클럽(`StudyKind.CLUB`)은 받지 않는다**(조회는 `askAvailableDays=false`) — 모임 시각이 없다 ([POL-0012](../../01-planning/_registry/policies/POL-0012-club-cohort.md), 2026-11-25 확정). 요일을 묻는 스터디 폼에서는 1개 이상 필수이고 비면 `400 availableDays: empty` (2026-12-29 결정, 구현중 — PR #13, 29451f25a). 클럽과 끈 폼은 검사하지 않는다. 캡틴이 폼에서 끌 수 있다(`askAvailableDays`, 지우는 것이 아니다). 껐으면 화면에 없고, 제출에 실려 온 값은 검사 없이 버려 `[]` 로 저장한다 |
 | 일정 참여 확인 | `FORM_ANSWER.scheduleAgreed` | 스터디에 `STUDY.SCHEDULE` 이 있을 때만. 없으면 화면에 `일정 미정`이고 이 문항은 없음. 클럽은 진행 방식 글이 있어도 묻지 않는다 |
 
 이름·이메일은 신청 폼에 두지 않는다. 계정에서 읽기만 한다.
@@ -810,7 +810,7 @@ Playground는 OAuth 없이 연결 성공·실패·인증 취소를 시뮬레이�
 
 - `409` 이미 신청 응답이면 완료 화면을 보인다.
 - 같은 브라우저의 다른 탭에서 먼저 신청한 것을 화면이 이미 알고 있어 요청을 보내지 않는 경우에도 `신청`·`다시 시도`에 같은 완료 화면을 보인다.
-- 완료 창의 「내 스터디」 탭은 `GET /api/me/studies` 의 `relation` 을 따른다. 참여 상태를 못 받으면(지연 · 실패 · 빈 목록 · 방금 낸 기수 없음) 「전체」다 (2026-12-29 결정, 앱 미반영). 시작일이 없는 스터디는 `ONGOING` (참여중)이다 ([my-studies](../my-studies/spec.md)).
+- 완료 창의 「내 스터디」 탭은 `GET /api/me/studies` 의 `relation` 을 따른다. 참여 상태를 못 받으면(지연 · 실패 · 빈 목록 · 방금 낸 기수 없음) 「전체」다 (2026-12-29 결정, 구현중 — PR #13, 29451f25a). 시작일이 없는 스터디는 `ONGOING` (참여중)이다 ([my-studies](../my-studies/spec.md)).
 
 ## 제출 중 세션 끊김 후 신청 복귀 (화면 계약)
 
