@@ -344,7 +344,7 @@ erDiagram
 | BE | `programTitle` · 클럽 `endAt` 필수 · 시작일~종료일 날마다 회차 · 다음 기수 · 디스코드 출석 | 구현 ([club-cohort](../../../specs/club-cohort/spec.md)) | 없음 |
 | FE · BE | 진행 시간대 라벨 | 등록 창 선택지는 「한국 미국 동시」, 사이트 목록 · 상세는 「한국 미국 동시 진행」 · 「한국 단독 진행」 · 「미국 단독 진행」 | 없음 |
 | BE | 클럽 날짜를 UTC+0 으로 판정 (`StudyService` · `AdminNextCohortService` 의 KST 고정, `ClubPeriod` · `StudyMeeting.clubDaily` · `Study.nextClubCohort` · 다음 기수 모집 마감, 등록 · 수정 · 추가 모집의 마감일 해석, 출석의 「오늘」, `club-period` · 다음 기수 미리보기 API) | 한국 날짜 고정(마감일은 표시 시간대) | 구현중 (이 PR) |
-| DB | 기존 클럽 기수를 UTC 로 옮기는 Flyway 마이그레이션(아래 「기존 클럽 기수 마이그레이션」) | 서울 0시 기준으로 저장 | 구현중 (이 PR, V85) |
+| DB | 기존 클럽 기수를 UTC 로 옮기는 Flyway 마이그레이션(아래 「기존 클럽 기수 마이그레이션」) | 서울 0시 기준으로 저장 | 구현중 (이 PR, V86) |
 | FE | 클럽 날짜의 시간대 안내 제거 — `back-office-front` `StudyForm.tsx`(기준 시간대 줄 · 진행 시작일 「?」) · `NextCohortDialog.tsx` 「(UTC+0)」 · `StudiesTable.tsx` · `StudyConsole.tsx` · `StudyBoard.tsx` 의 클럽 모집 마감 시간대 이름, `core-front` 상세 · 신청 창의 클럽 모집 마감 시간대 이름. 날짜 · 시각 모양은 그대로, 스터디는 그대로 | 클럽에 「UTC+0」 · 「UTC」 표시 | 구현중 (이 PR) |
 | FE | 클럽 모집 시간대 고정 — `back-office-front` `StudyForm.tsx` 에서 클럽이면 칸을 숨기고, `form-schema.ts` 가 등록 · 수정에서 `{ mode: 'all', zones: [] }` 를 보낸다. 복제는 스터디만이라 해당 없음 | 클럽에도 칸이 보이고 기본 「미정」 | 구현중 (이 PR) |
 | BE | 클럽 모집 시간대 `all` — 클럽을 저장할 때 보낸 값이 다르거나 비어 있어도(생략 · `null` 포함) `all` 로 바꿔 저장한다(400 아님). 등록 · 수정(`StudyService`, 백오피스 · 사이트 PATCH), 다음 달 기수(`StudyRecruitment.forNextClubCohort`, 지금 `unset`), 추가 모집(`AdminStudyRecruitmentService.reopen`, 지금 최신 값 복사). 복제는 스터디만이라 해당 없음. 이미 저장된 값은 마이그레이션하지 않고 다음 저장 때 바뀐다 | 받은 값 그대로 저장 | 구현중 (이 PR) |
