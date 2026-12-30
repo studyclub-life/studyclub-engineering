@@ -20,6 +20,8 @@
 
 고정 시각 `2026-10-31T03:00:00Z`, 로컬 가상 데이터, 상태별 API 응답으로 재현한다. API 주소를 테스트 설정에서 고정해 로컬 `.env`에 따라 MSW 응답이 달라지지 않게 한다. 정의하지 않은 브라우저 API 호출은 테스트 실패로 처리한다. 로딩·처리중은 응답을 보류하고, 오류는 HTTP 오류 응답으로 만든다.
 
+2026-12-05 에 클럽 출석부(ST-043) **5개 상태 · 6장**을 더했다(`club-attendance.meta.ts`). 이 상태들은 `recipe.now` 로 시각을 `2026-10-16T03:00:00Z` 에 고정한다(얼리버드 10월 기수 · 9월 기수, 「오늘」과 그 뒤 잠긴 칸이 함께 보인다). 이 로컬 환경에서는 Playwright 가 띄운 개발 서버(테스트 모드)가 페이지를 계속 새로고침해 백오피스 카탈로그 전체가 실패했다(beta 그대로도 같다). 그래서 직접 띄운 개발 서버에 붙여 찍었다.
+
 | 실행 상태 ID | 연결 명세 | 캡처 뷰포트 |
 |---|---|---|
 | `study-list--create` | BO-ST-001-V01 | [desktop](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-list--create--desktop.png) |
@@ -29,6 +31,11 @@
 | `study-detail--unpublished` | BO-ST-003-V04 | [desktop](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--unpublished--desktop.png) |
 | `study-detail--closed` | BO-ST-003-V03 | [desktop](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--closed--desktop.png) |
 | `study-detail--next-cohort` | BO-ST-021-S01 | [desktop](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--next-cohort--desktop.png) |
+| `study-detail--club-attendance` | BO-ST-043-V01, BO-ST-043-S01, BO-ST-043-S05, BO-ST-043-S07 | [desktop](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--club-attendance--desktop.png), [mobile](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--club-attendance--mobile.png) |
+| `study-detail--club-attendance-editing` | BO-ST-043-S02, BO-ST-043-S03, BO-ST-043-S09 | [desktop](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--club-attendance-editing--desktop.png) |
+| `study-detail--club-attendance-help` | BO-ST-043-V02 | [desktop](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--club-attendance-help--desktop.png) |
+| `study-detail--club-attendance-withdraw` | BO-ST-043-S06 | [desktop](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--club-attendance-withdraw--desktop.png) |
+| `study-detail--club-attendance-past` | BO-ST-043-S09, BO-ST-043-S10 | [desktop](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--club-attendance-past--desktop.png) |
 | `study-detail--publish-confirm` | BO-ST-020-V04 | [desktop](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--publish-confirm--desktop.png) |
 | `study-detail--unpublish-confirm` | BO-ST-020-V05 | [desktop](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--unpublish-confirm--desktop.png) |
 | `study-detail--publish-blocked` | BO-ST-020-V03 | [desktop](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-detail--publish-blocked--desktop.png) |
@@ -111,17 +118,17 @@
 
 [PRD](../../01-planning/stories/study-create/PRD.md) · [시나리오](../../frontend/apps/back-office-front/screen-catalog/features/prd/study-create.feature)
 
-**자동화 상태: 표시 상태 일부 실행 연결. 행동 전체는 예정.** 추가 전 부분 근거: e2e/specs/study-form.spec.ts (등록 창·날짜 역전 차단만)
+**자동화 상태: 표시 상태 일부 실행 연결. 행동 전체는 예정.** 추가 전 부분 근거: e2e/specs/study-form.spec.ts (등록 창·종료일과 모집 마감일 순서 차단만)
 
 **현재 추가된 실행 근거:** [study-list--create](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-list--create--desktop.png), [study-list--create-invalid](../../frontend/apps/back-office-front/e2e/screen-catalog/specs/__screenshots__/study-list--create-invalid--desktop.png). PC·모바일 전체 목록은 위 실행 카탈로그 표를 참고한다.
 
-**현재 코드 확인:** 현재 코드 기준: 카운터는 제목 권장 24자·소개 권장 25자를 표시하고 초과 시 경고한다. 카운터 수치와 저장 제한은 다르다. 실제 최대치는 trim 후 제목 60자·한 줄 소개 255자이며 초과 시 등록·수정 요청을 차단한다. Discord·드라이브 URL은 2,048자까지 허용한다. PRD의 폭 40 기준과는 다르다. 근거: src/features/studies/form-schema.ts 및 StudyForm.tsx.
+**현재 코드 확인:** 현재 코드 기준: 제목은 trim 후 30자까지, 한 줄 소개는 255자까지이고 초과하면 등록·수정 요청을 차단한다. 제목 카운터는 30자 한도(현재/30)를, 소개 카운터는 권장 25자를 보인다. Discord·드라이브 URL은 2,048자까지 허용한다. 근거: src/features/studies/form-schema.ts 및 StudyForm.tsx.
 
 | 완료 기준 | PRD 원문 | 연결 시나리오 |
 |---|---|---|
 | 1 | 스터디 목록에서 등록 창 열기 | `BO-ST-001-S01` |
 | 2 | 새 프로그램 등록 — 프로그램과 첫 기수 동시 생성, 종류(스터디·클럽) 지정 | `BO-ST-001-S01` |
-| 3 | 기존 클럽의 새 기수 등록 — 제목·소개·설명·카테고리·시간대·채널·드라이브 주소 최신 기수 값 자동 채움 | `BO-ST-001-S02` |
+| 3 | 기존 클럽에 기수를 붙이지 않는다 — 클럽의 다음 기수는 클럽 운영 › 기수가 만든다 | `BO-ST-001-S02` |
 | 4 | 필수 네 항목(제목·한 줄 소개·카테고리·모집 마감일) 검증, 칸별 오류 안내 | `BO-ST-001-S03` |
 | 5 | 권장 길이 초과 경고 — 등록은 가능 | `BO-ST-001-S03` |
 | 6 | 상세 설명 기본 템플릿 (목표 / 진행 방식 / 참가 대상 / 특이사항) | `BO-ST-001-S01` |
@@ -132,7 +139,7 @@
 | 상태 | PRD의 화면·카피 | 연결 시나리오 |
 |---|---|---|
 | 기본 | 새 프로그램 · 스터디 · 정원 제한 없음 · 설명 템플릿 / — | `BO-ST-001-V01` |
-| 검증 실패 | 칸별 오류 / `60자 이내로 입력하세요.` · `모집 마감일을 입력하세요.` · `기수를 추가할 프로그램을 고르세요.` · `http(s):// 로 시작하는 주소를 입력하세요.` · `1 이상의 정수로 입력하세요. …` | `BO-ST-001-V02` |
+| 검증 실패 | 칸별 오류 / `30자 이내로 입력하세요.` · `모집 마감일을 입력하세요.` · `기수를 추가할 프로그램을 고르세요.` · `http(s):// 로 시작하는 주소를 입력하세요.` · `1 이상의 정수로 입력하세요. …` | `BO-ST-001-V02` |
 | 처리중 | 등록 잠김 / — | `BO-ST-001-V03` |
 | 완료 | 완료 화면 / — | `BO-ST-001-V04` |
 
@@ -208,10 +215,10 @@
 | 상태 | PRD의 화면·카피 | 연결 시나리오 |
 |---|---|---|
 | 기본 | 저장된 값이 채워진 폼 / — | `BO-ST-004-V01` |
-| 검증 실패 | 해당 칸에 오류와 문구 / 「제목을 입력하세요.」 / 「한 줄 소개를 입력하세요.」 / 「카테고리를 선택하세요.」 / 「모집 마감일을 고르세요.」 / 「60자 이내로 입력하세요.」 | `BO-ST-004-V02` |
+| 검증 실패 | 해당 칸에 오류와 문구 / 「제목을 입력하세요.」 / 「한 줄 소개를 입력하세요.」 / 「카테고리를 선택하세요.」 / 「모집 마감일을 고르세요.」 / 「30자 이내로 입력하세요.」 | `BO-ST-004-V02` |
 | 처리중 | 저장·삭제 모두 비활성 / — | `BO-ST-004-V03` |
 | 저장 완료 | 저장 버튼 옆에 안내 / 「저장되었습니다.」 | `BO-ST-004-V04` |
-| 삭제 확인 | 확인 창 / 「'{스터디명}' 스터디를 삭제합니다.」 / 「크루 명단과 출석 기록도 함께 사라지며 되돌릴 수 없습니다.」 | `BO-ST-004-V05` |
+| 삭제 확인 | 확인 창 / 「'{스터디명}' 스터디를 삭제합니다.」 / 「크루 명단 · 신청서 · 반 · 일정 · 출석 기록 · 보낸 공지도 함께 사라지며 되돌릴 수 없습니다.」 | `BO-ST-004-V05` |
 
 ### ST-020 captain-publish-study
 
@@ -250,19 +257,21 @@
 
 | 완료 기준 | PRD 원문 | 연결 시나리오 |
 |---|---|---|
-| 1 | 클럽 운영 화면에서 다음 기수 생성 — 스터디 종류에는 없음 | `BO-ST-021-S01` |
-| 2 | 등록 창의 「기존 클럽의 새 기수」와 같은 결과 | `BO-ST-021-S01` |
-| 3 | 새 기수 창은 프로그램 고정, 제목·소개·설명·카테고리 자동 채움 | `BO-ST-021-S01` |
-| 4 | 모집 마감일·진행 일정·정원은 비움 — 기수마다 재지정 | `BO-ST-021-S01` |
-| 5 | 채운 값 수정이 지난 기수에 영향 없음 | `BO-ST-021-S02` |
-| 6 | 새 기수는 같은 프로그램 아래 미공개로 저장 | `BO-ST-021-S02` |
+| 1 | 진행 중인 클럽 기수 스터디 상세 머리의 「다음 달 기수 만들기」 | `BO-ST-021-S01` |
+| 2 | 창에 새 기수 요약 표시 — 제목 · 기간(다음 달 1일~말일, 연도 포함) · 모집 마감(이번 달 말일) · 기타 복사 항목. 날짜 고르기 없음 | `BO-ST-021-S01` |
+| 3 | 정원 기본값은 이번 기수 값, 수정 가능 — 이어서 참여 인원 미만 차단 | `BO-ST-021-S01` |
+| 4 | 이어서 참여 목록 — 참여 중인 멤버 닉네임 전원, 고르기 없음. 설명은 「?」 | `BO-ST-021-S01` |
+| 5 | 뺄 사람은 출석 탭에서 참여 중단 안내 · 「출석 탭으로」 이동 | `BO-ST-021-S01` |
+| 6 | 「미공개로 만들기」로 다음 달 기수 생성 · 참여 중인 멤버 전원 명단 등록 | `BO-ST-021-S02` |
+| 7 | 다음 달 기수가 이미 있으면 버튼 닫힘 | `BO-ST-021-S02` |
+| 8 | 공개(모집 시작)는 스터디와 같은 「사이트 공개」 | `BO-ST-021-S02` |
 
 | 상태 | PRD의 화면·카피 | 연결 시나리오 |
 |---|---|---|
-| 기본 | 최신 기수 값이 채워진 창 / — | `BO-ST-021-V01` |
-| 검증 실패 | 칸별 오류 / 신규 등록과 같은 문구 | `BO-ST-021-V02` |
-| 처리중 | 등록 잠김 / — | `BO-ST-021-V03` |
-| 완료 | 완료 화면 / — | `BO-ST-021-V04` |
+| 기본 | 이번 기수 정원과 이어서 참여 명단이 채워진 창 | `BO-ST-021-V01` |
+| 검증 실패 | 정원 칸 오류 / `이어서 참여하는 N명보다 작을 수 없습니다.` · 만들기 잠김 | `BO-ST-021-V02` |
+| 처리중 | 만들기 잠김 · 창이 닫히지 않음 | `BO-ST-021-V03` |
+| 완료 | 새 기수 상세로 이동 / `다음 달 기수를 미공개로 만들었습니다 · N명 이어서 참여` | `BO-ST-021-V04` |
 
 ### ST-022 captain-list-all-studies
 
@@ -381,7 +390,7 @@
 | 4 | 반 「수정」으로 제목 변경 — 회차·출석 유지 | `BO-ST-025-S01` |
 | 5 | 크루별 반 지정·이동 | `BO-ST-025-S02` |
 | 6 | 크루 없는 반만 삭제 | `BO-ST-025-S01` |
-| 7 | 반이 없을 때 다음 할 일 안내 | `BO-ST-025-S01` |
+| 7 | 처음부터 기본반 하나가 있어 반이 없는 상태는 없음. 기본반 옆 「기본반」 표시(이름이 그대로 「기본반」이면 표시 없음) | `BO-ST-025-S01` |
 | 8 | 일정 탭에서 스터디 시간 없는 반에 「스터디 시간 정하기」 → 요일 · 시각 · 시간대만 저장. 회차는 만들지 않음 | `BO-ST-025-S03` |
 | 8-1 | 회차는 일정 표 「회차 추가」로만 생성. 회차 없는 반은 스터디 요일 매주 반복 · 시각으로 채워져 열림. 회차 추가는 킥오프를 만들지 않음 | `BO-ST-025-S04` |
 | 8-2 | 킥오프는 캡틴이 일정 탭 「킥오프 정하기 · 수정」으로 일자 · 시각을 정함. 1회차보다 앞, 지난 날도 가능. 네비게이터는 고칠 수 없음 | `BO-ST-025-S05` |
@@ -399,11 +408,12 @@
 
 | 상태 | PRD의 화면·카피 | 연결 시나리오 |
 |---|---|---|
-| 반 없음 | 안내 / `아직 반이 없습니다. 「반 추가」로 반을 만들고 크루를 나눠 주세요.` | `BO-ST-025-V01` |
 | 기본 | 반 목록 · 크루의 반 / — | `BO-ST-025-V02` |
 | 스터디 시간 없음 | 일정 탭 안내 · 「스터디 시간 정하기」 / `아직 이 반의 스터디 시간이 없습니다.` | `BO-ST-025-V03` |
-| 검증 실패 | 카드 안 반 제목 입력 · 반 일정 창 / `반 제목을 입력해 주세요.` · `시작일 · 종료일 · 요일을 모두 정해야 합니다.` | `BO-ST-025-V04` |
-| 삭제 불가 | 크루가 있는 반의 삭제 잠김 / — | `BO-ST-025-V05` |
+| 검증 실패 | 카드 안 반 제목 입력 · 반 일정 창 / `반 제목을 입력하세요.` · `시작일 · 종료일 · 요일을 모두 정해야 합니다.` | `BO-ST-025-V04` |
+| 삭제 불가 | 크루가 있는 반의 삭제 잠김 · 「삭제」 옆 이유 / `기본반은 지울 수 없음` · `크루 · 출석 기록이 있어 지울 수 없음` | `BO-ST-025-V05` |
+| 삭제 확인 | 「반 삭제」 확인 창 / `이 반을 삭제하시겠습니까? 「A반」에 연결된 회차도 삭제되며 되돌릴 수 없습니다.` | 시나리오 없음 (e2e `participants.spec.ts` 반 삭제) |
+| 클럽 기수 | 반 목록 · 크루의 반 · 참여 가능 시간 없음 / — | 시나리오 없음 (단위 테스트 `ParticipantsTab.test.tsx` · `StudyConsole.test.tsx`) |
 
 ### ST-026 captain-view-attendees
 
@@ -411,12 +421,12 @@
 
 **자동화 상태: 예정.** 추가 전 부분 근거: study-detail--applicants; e2e/specs/participants.spec.ts (배정 저장·이탈·오류 일부)
 
-**현재 코드 확인:** 작업 바 저장 버튼은 고친 게 있으면 「변경 N명 저장」, 없으면 「저장」이다(#464). 응답에는 담당 캡틴 `ownerCaptain` 이 있다(44faf092). participants.spec.ts 는 두 이름을 함께 받고, 목 응답에 `ownerCaptain: null` 을 둔다(2026-11-18).
+**현재 코드 확인:** 작업 바 저장 버튼은 고친 것이 있든 없든 「저장」이다(POL-0008 「표 맨 위 작업 바」). 응답에는 담당 캡틴 `ownerCaptain` 이 있다(44faf092). participants.spec.ts 는 목 응답에 `ownerCaptain: null` 을 둔다(2026-11-18).
 
 | 완료 기준 | PRD 원문 | 연결 시나리오 |
 |---|---|---|
 | 1 | 스터디명과 모집 상태 확인 | `BO-ST-026-S01` |
-| 2 | 참여 크루의 닉네임·디스코드 닉네임·이메일·지역·반 조회 | `BO-ST-026-S01` |
+| 2 | 참여 크루의 닉네임·반·역할·참여 가능 요일·시간대·디스코드 닉네임 조회. 이메일은 보이지 않는다 | `BO-ST-026-S01` |
 | 3 | 반 · 역할 변경은 「저장」으로 한 번에 반영. 저장 전 탭 이동 시 확인 | `BO-ST-026-S02` |
 | 4 | 역할 드롭다운으로 네비게이터 지정·해제(기본 크루) — 복수 지정 가능 | `BO-ST-026-S02` |
 | 5 | 신청한 캡틴은 크루와 같은 줄로 표시. 신청하지 않은 캡틴 줄 없음 | `BO-ST-026-S01` |
@@ -424,11 +434,12 @@
 | 7 | 체크박스로 여러 명을 골라 반 · 역할 일괄 변경. 표 맨 위 작업 바 「n명 선택」 · 「반 변경」 · 「역할 변경」 (마우스로 고르는 순간(키보드는 화살표로 옮긴 뒤 Enter 를 누르거나 칸을 떠날 때) 적용, 「적용」 버튼 없음), 저장으로 반영. 고르기 전에는 드롭다운이 옅은 회색 | `BO-ST-026-S02` |
 | 8 | 머리 아래 요약 카드(진행 일정 · 참석자 · 출석률)가 어느 탭에서나 보인다 | 시나리오 없음 |
 | 9 | 담당 캡틴 확인 및 변경 — 캡틴 계정 중 하나, 고르는 즉시 저장 | 시나리오 없음 |
+| 10 | 클럽 기수는 담당 캡틴과 명단(닉네임 · 시간대 · 디스코드 닉네임)만 | 시나리오 없음 (단위 테스트 `ParticipantsTab.test.tsx` · `StudyConsole.test.tsx`) |
 
 | 상태 | PRD의 화면·카피 | 연결 시나리오 |
 |---|---|---|
-| 기본 | 머리 · 명단 · 인원 / `참여 크루 N/M` | `BO-ST-026-V01` |
-| 공개 전 | 머리 / `미공개` · 「사이트 공개」 스위치 꺼짐 | `BO-ST-026-V02` |
+| 기본 | 머리 · 명단 · 인원 / `참여 크루 N` | `BO-ST-026-V01` |
+| 공개 전 | 머리 / `작성 중` · 「사이트 공개」 버튼 | `BO-ST-026-V02` |
 
 ### ST-027 captain-view-attendance-roster
 
@@ -623,6 +634,30 @@
 [PRD](../../01-planning/stories/captain-collect-meeting-retros/PRD.md)
 
 **보류 (2026-12-01).** 모아보기가 필요한지 정하기 전이라 playground 프로토에만 둔다. 백오피스 앱의 `/retros` 화면 · 시나리오(`captain-collect-meeting-retros.feature`) · 실행 상태(`retros--*`)를 뺐다. 다시 열면 git 기록(#560)에서 되살린다.
+
+### ST-043 captain-club-monthly-attendance
+
+[PRD](../../01-planning/stories/captain-club-monthly-attendance/PRD.md) · [시나리오](../../frontend/apps/back-office-front/screen-catalog/features/prd/captain-club-monthly-attendance.feature)
+
+**자동화 상태: 표시 상태 일부 실행 연결(2026-12-11).** 고정 응답으로 화면만 찍는다 — 저장 · 참여 중단 · 취소 · 오늘 뒤 휴가 요청은 단위 테스트(`ClubAttendanceTab.test.tsx`)가 본다. 회차 `date` · `rosterAnswers` · `undoWithdrawals[]` · 오늘 뒤 휴가는 백엔드 구현완료(#588 · #594 · #610). 신청 답 열 머리는 신청 폼의 「출석부 표시」 질문 제목이다. 사용자 사이트 캡틴 편집(기준 8)은 [사용자 대응표](./core-e2e-prd-map.md) ST-044 에 있다.
+
+| 완료 기준 | PRD 원문 | 연결 시나리오 | 실행 화면 근거 |
+|---|---|---|---|
+| 1 | 멤버 × 그 달 1일~말일 판 표시 — 닉네임 · 목표 시간 · 날짜 칸 · 사람별 출석률 · 날마다 출석 수 | `BO-ST-043-S01` | `study-detail--club-attendance` |
+| 2 | 칸 누르기로 값 전환. 저장 전 칸 테두리 표시 | `BO-ST-043-S02` | `study-detail--club-attendance-editing` |
+| 3 | 여러 사람 고르기 후 한 날짜 일괄 변경 | `BO-ST-043-S03` | `study-detail--club-attendance-editing` (고르기까지) |
+| 4 | 「저장」 일괄 반영 · 「변경 취소」 되돌리기 | `BO-ST-043-S02` | `study-detail--club-attendance-editing` |
+| 5 | 오늘 뒤 칸은 휴가만 입력 · 참여 중단 뒤 칸 입력 차단 | `BO-ST-043-S05` | `study-detail--club-attendance`, `study-detail--club-attendance-advance-vacation` |
+| 6 | 고른 사람 오늘 날짜로 참여 중단 · 진행 중인 기수 안에서 취소 | `BO-ST-043-S06` | `study-detail--club-attendance-withdraw` |
+| 7 | 스터디 상세 요약 칸(출석률 · 참석자)에 이 출석부 값 반영 | `BO-ST-043-S07` | `study-detail--club-attendance` |
+| 8 | 사용자 사이트 스터디 일정(클럽) 출석 탭에서도 캡틴 편집 | `CORE-ST-043-S08` | `my-joined-club--captain` (사용자 대응표) |
+| 9 | 달(기수) 넘기기 — 캡틴은 모든 달, 저장 안 한 칸이 있으면 닫힘 | `BO-ST-043-S09` | `study-detail--club-attendance-editing`, `study-detail--club-attendance-past` |
+| 10 | 지난 기수는 기록 수정만 — 참여 중단 · 취소는 진행 중인 기수만 | `BO-ST-043-S10` | `study-detail--club-attendance-past` |
+
+| 상태 | PRD 화면·카피 | 연결 시나리오 | 실행 화면 근거 |
+|---|---|---|---|
+| 기본 | 날짜 판 · 「‹ 2026년 10월 ›」 / 「출석 · 전체 N」 | `BO-ST-043-V01` | `study-detail--club-attendance` |
+| 도움말 | 「?」 / 입력 방법 · 칸 글자 뜻 | `BO-ST-043-V02` | `study-detail--club-attendance-help` |
 
 ## 다음 구현 단계
 

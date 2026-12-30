@@ -153,6 +153,31 @@ class AdminAttendanceIntegrationTest {
     // ── 조회 ────────────────────────────────────────────────────────────────
 
     @Test
+    @DisplayName("조회 성공 - 운영진 명단은 참여를 중단한 연동 회원의 서버 별명도 기존 정책대로 내려준다")
+    void adminRosterKeepsServerNicknameOfWithdrawnMember() {
+        jdbcTemplate.update(
+                "UPDATE ACCOUNT SET DISCORD_NICKNAME = '크루/BE/서울', DISCORD_ID = '55500001' WHERE ID = ?",
+                CREW_1_ID);
+        withdraw(crew1);
+
+        var response =
+                rest.exchange(
+                        "/api/admin/studies/{studyId}/attendances"
+                                + "?studyGroupId={groupId}&includeWithdrawn=true",
+                        HttpMethod.GET,
+                        authenticatedRequest(null, OTHER_CAPTAIN_ID),
+                        Map.class,
+                        study.getId(),
+                        groupA.getId());
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        Map<?, ?> row =
+                findParticipant((List<?>) response.getBody().get("participants"), crew1.getId());
+        assertThat(row.get("participantStatus")).isEqualTo("WITHDRAWN");
+        assertThat(row.get("discordNickname")).isEqualTo("크루/BE/서울");
+    }
+
+    @Test
     @DisplayName("조회 성공 - 캡틴은 참여하지 않은 분반의 명부도 본다")
     void captainGetsRoster() {
         var response = get(groupA.getId(), OTHER_CAPTAIN_ID);
@@ -212,13 +237,17 @@ class AdminAttendanceIntegrationTest {
     @Test
     @DisplayName("요약 성공 - 모든 반을 가중평균한다 (킥오프·휴가 제외, 하차 전 결석은 산입)")
     void summaryWeightsAcrossGroups() {
-        // A반: crew1 출석(setUp) · navA 휴가(분모 제외) · 킥오프 결석(출석률 제외)
+        // A반: crew1 출석(setUp) · navA 휴가(분모 제외) · 킥오프 반 결석(출석률 제외)
         saveAttendance(NAV_A_ID, groupA, meeting, AttendanceStatus.EXCUSED);
+        StudyGroup kickoffGroup = studyGroupRepo.save(StudyGroup.createKickoff(study.getId()));
         StudyMeeting kickoffA =
                 studyMeetingRepo.save(
-                        StudyMeeting.kickoff(
-                                groupA.getId(), Instant.now().minus(14, ChronoUnit.DAYS)));
-        saveAttendance(CREW_1_ID, groupA, kickoffA, AttendanceStatus.ABSENT);
+                        new StudyMeeting(
+                                kickoffGroup.getId(),
+                                Instant.now().minus(14, ChronoUnit.DAYS),
+                                null,
+                                null));
+        saveAttendance(CREW_1_ID, kickoffGroup, kickoffA, AttendanceStatus.ABSENT);
         // B반: crewB 지각 · navB 결석 후 하차 → 떠나기 전 결석은 그대로 센다
         StudyMeeting meetingB =
                 studyMeetingRepo.save(
@@ -465,6 +494,95 @@ class AdminAttendanceIntegrationTest {
                 .satisfies(a -> assertThat(a.getStatus()).isEqualTo(AttendanceStatus.PRESENT));
     }
 
+    // ── 참여 중단 취소 (클럽 기수) ──────────────────────────────────────────────
+
+    @Test
+    @DisplayName("중단 취소 - 담당 캡틴이 되살리면 중단 기간에 빠졌던 날이 출석률 분모에 다시 들어온다")
+    void ownerUndoesWithdrawalAndGapDayCountsAgain() {
+        makeClub();
+        // crew1: 7일 전 출석(setUp) · 3일 전 결석, 5일 전에 중단 → 3일 전은 분모 밖
+        StudyMeeting gapDay =
+                studyMeetingRepo.save(
+                        new StudyMeeting(
+                                groupA.getId(),
+                                Instant.now().minus(3, ChronoUnit.DAYS),
+                                null,
+                                null));
+        saveAttendance(CREW_1_ID, groupA, gapDay, AttendanceStatus.ABSENT);
+        withdraw(crew1);
+        assertThat(rateOf(crew1)).isCloseTo(1.0, within(1e-9));
+
+        var response = post(undoBody(groupA, crew1), OWNER_ID);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        StudyParticipant reloaded = studyParticipantRepo.findById(crew1.getId()).orElseThrow();
+        assertThat(reloaded.getStatus()).isEqualTo(ParticipantStatus.ACTIVE);
+        assertThat(reloaded.getLeftAt()).isNull();
+        assertThat(rateOf(crew1)).isCloseTo(0.5, within(1e-9));
+    }
+
+    @Test
+    @DisplayName("중단 취소 - 담당이 아닌 캡틴 → 403, 중단은 그대로")
+    void otherCaptainCannotUndoWithdrawal() {
+        makeClub();
+        withdraw(crew1);
+
+        assertError(
+                post(undoBody(groupA, crew1), OTHER_CAPTAIN_ID), HttpStatus.FORBIDDEN, "FORBIDDEN");
+        assertThat(statusOf(crew1)).isEqualTo(ParticipantStatus.WITHDRAWN);
+    }
+
+    @Test
+    @DisplayName("중단 취소 - 끝난 기수 → 409 STUDY_ENDED, 중단은 그대로")
+    void undoWithdrawalOnEndedCohort() {
+        makeClub();
+        withdraw(crew1);
+        endCohort();
+
+        assertError(post(undoBody(groupA, crew1), OWNER_ID), HttpStatus.CONFLICT, "STUDY_ENDED");
+        assertThat(statusOf(crew1)).isEqualTo(ParticipantStatus.WITHDRAWN);
+    }
+
+    @Test
+    @DisplayName("중단 취소 - WITHDRAWN 이 아닌 행(탈퇴) → 400, 상태는 그대로")
+    void undoWithdrawalOfNonWithdrawnRow() {
+        makeClub();
+        crew1.markDeletedDueToAccountDeletion(Instant.now());
+        studyParticipantRepo.save(crew1);
+
+        assertError(
+                post(undoBody(groupA, crew1), OWNER_ID), HttpStatus.BAD_REQUEST, "INVALID_INPUT");
+        assertThat(statusOf(crew1)).isEqualTo(ParticipantStatus.DELETED);
+    }
+
+    @Test
+    @DisplayName("중단 취소 - 다른 기수의 명부 행 → 400, 중단은 그대로")
+    void undoWithdrawalOfRowOfAnotherCohort() {
+        makeClub();
+        Study other = saveStudy();
+        StudyGroup otherGroup =
+                studyGroupRepo.save(
+                        new StudyGroup(other.getId(), "다른반", Instant.now(), "Asia/Seoul", 10));
+        StudyParticipant stranger = saveParticipant(CREW_1_ID, otherGroup, ParticipantRole.MEMBER);
+        withdraw(stranger);
+
+        assertError(
+                post(undoBody(groupA, stranger), OWNER_ID),
+                HttpStatus.BAD_REQUEST,
+                "INVALID_INPUT");
+        assertThat(statusOf(stranger)).isEqualTo(ParticipantStatus.WITHDRAWN);
+    }
+
+    @Test
+    @DisplayName("중단 취소 - 클럽이 아닌 스터디 → 400")
+    void undoWithdrawalOnNonClubStudy() {
+        withdraw(crew1);
+
+        assertError(
+                post(undoBody(groupA, crew1), OWNER_ID), HttpStatus.BAD_REQUEST, "INVALID_INPUT");
+        assertThat(statusOf(crew1)).isEqualTo(ParticipantStatus.WITHDRAWN);
+    }
+
     /** 요청은 서버 스레드에서 처리되므로 커밋 뒤 구독자 하나를 붙여 실제 구독자와 같은 시점에 받는다. */
     @TestConfiguration
     static class EventCapture {
@@ -517,6 +635,38 @@ class AdminAttendanceIntegrationTest {
         return studyParticipantRepo.findById(participant.getId()).orElseThrow().getStatus();
     }
 
+    private void makeClub() {
+        jdbcTemplate.update("UPDATE STUDY_PROGRAM SET STUDY_KIND = 'CLUB' WHERE ID = ?", programId);
+    }
+
+    private void endCohort() {
+        jdbcTemplate.update(
+                "UPDATE STUDY SET END_AT = ? WHERE ID = ?",
+                Timestamp.from(Instant.now().minus(1, ChronoUnit.DAYS)),
+                study.getId());
+    }
+
+    private void withdraw(StudyParticipant participant) {
+        participant.markWithdrawn(Instant.now().minus(5, ChronoUnit.DAYS));
+        studyParticipantRepo.save(participant);
+    }
+
+    private double rateOf(StudyParticipant participant) {
+        var response =
+                rest.exchange(
+                        "/api/admin/studies/{studyId}/attendances"
+                                + "?studyGroupId={groupId}&includeWithdrawn=true",
+                        HttpMethod.GET,
+                        authenticatedRequest(null, OWNER_ID),
+                        Map.class,
+                        study.getId(),
+                        participant.getStudyGroupId());
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        List<?> participants = (List<?>) response.getBody().get("participants");
+        return ((Number) findParticipant(participants, participant.getId()).get("attendanceRate"))
+                .doubleValue();
+    }
+
     private static Map<?, ?> findParticipant(List<?> participants, Long participantId) {
         return participants.stream()
                 .map(p -> (Map<?, ?>) p)
@@ -542,6 +692,10 @@ class AdminAttendanceIntegrationTest {
             body.put("withdrawals", withdrawals);
         }
         return body;
+    }
+
+    private static Map<String, Object> undoBody(StudyGroup group, StudyParticipant target) {
+        return Map.of("studyGroupId", group.getId(), "undoWithdrawals", List.of(target.getId()));
     }
 
     private void saveAttendance(
@@ -608,9 +762,9 @@ class AdminAttendanceIntegrationTest {
         }
         Timestamp now = Timestamp.from(Instant.now());
         jdbcTemplate.update(
-                "INSERT INTO ACCOUNT (ID, EMAIL, NICKNAME, SYSTEM_ROLE, TIME_ZONE,"
+                "INSERT INTO ACCOUNT (REAL_NAME, JOB_TITLE, COUNTRY_CODE, CITY, ID, EMAIL, NICKNAME, SYSTEM_ROLE, TIME_ZONE,"
                         + " ONBOARDING_COMPLETED_AT, CREATED_AT, UPDATED_AT)"
-                        + " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        + " VALUES ('홍길동', 'BE', 'KR', 'Seoul', ?, ?, ?, ?, ?, ?, ?, ?)",
                 id,
                 email,
                 nickname,

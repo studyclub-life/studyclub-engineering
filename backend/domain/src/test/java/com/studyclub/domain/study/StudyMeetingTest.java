@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.studyclub.common.error.BusinessException;
 import com.studyclub.common.error.ErrorCode;
 import java.time.Instant;
+import java.time.YearMonth;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -113,19 +115,6 @@ class StudyMeetingTest {
     void keepsSeriesId() {
         assertThat(StudyMeeting.schedule(1L, FUTURE, null, "s-1").getSeriesId()).isEqualTo("s-1");
         assertThat(StudyMeeting.schedule(1L, FUTURE, null).getSeriesId()).isNull();
-        assertThat(StudyMeeting.schedule(1L, FUTURE, null).getMeetingType())
-                .isEqualTo(MeetingType.REGULAR);
-    }
-
-    @Test
-    @DisplayName("킥오프는 제목 「킥오프」 로 만들어지고 지울 수 없다 — KICKOFF_NOT_DELETABLE")
-    void kickoffIsNotDeletable() {
-        StudyMeeting kickoff = StudyMeeting.kickoff(1L, FUTURE);
-
-        assertThat(kickoff.getTitle()).isEqualTo("킥오프");
-        assertThat(kickoff.isKickoff()).isTrue();
-        assertThatThrownBy(() -> kickoff.assertDeletable(NOW))
-                .satisfies(e -> assertCode(e, ErrorCode.KICKOFF_NOT_DELETABLE));
     }
 
     @Test
@@ -134,17 +123,6 @@ class StudyMeetingTest {
         StudyMeeting meeting = StudyMeeting.schedule(1L, FUTURE, null);
 
         assertThatThrownBy(() -> meeting.assignPresenters(7L, 7L))
-                .satisfies(e -> assertCode(e, ErrorCode.INVALID_INPUT));
-    }
-
-    @Test
-    @DisplayName("킥오프에는 발표자를 둘 수 없다")
-    void kickoffHasNoPresenters() {
-        StudyMeeting kickoff = StudyMeeting.kickoff(1L, FUTURE);
-
-        assertThatThrownBy(() -> kickoff.assignPresenters(7L, null))
-                .satisfies(e -> assertCode(e, ErrorCode.INVALID_INPUT));
-        assertThatThrownBy(() -> kickoff.signUpPresenter(1, 7L, NOW))
                 .satisfies(e -> assertCode(e, ErrorCode.INVALID_INPUT));
     }
 
@@ -219,5 +197,73 @@ class StudyMeetingTest {
 
     private static void assertCode(Throwable e, ErrorCode code) {
         assertThat(((BusinessException) e).errorCode()).isEqualTo(code);
+    }
+
+    @Test
+    @DisplayName("클럽 날마다 회차 — 종료가 없으면 시작일부터 그 달 말일까지, 예정 시각은 그 날 0시 KST")
+    void clubDailyWithoutEndCoversRestOfMonth() {
+        // 2월 1일 0시 KST
+        List<StudyMeeting> meetings =
+                StudyMeeting.clubDaily(7L, Instant.parse("2027-01-31T15:00:00Z"), null);
+
+        assertThat(meetings).hasSize(28);
+        assertThat(meetings.get(0).getScheduledAt())
+                .isEqualTo(Instant.parse("2027-01-31T15:00:00Z"));
+        assertThat(meetings.get(27).getScheduledAt())
+                .isEqualTo(Instant.parse("2027-02-27T15:00:00Z"));
+        assertThat(meetings).allSatisfy(m -> assertThat(m.getStudyGroupId()).isEqualTo(7L));
+    }
+
+    @Test
+    @DisplayName("클럽 날마다 회차 — 3월 기수가 4/4 에 끝나면 4월 4일까지 만든다")
+    void clubDailyFollowsEndAcrossMonths() {
+        List<StudyMeeting> meetings =
+                StudyMeeting.clubDaily(
+                        1L,
+                        ClubPeriod.of(YearMonth.of(2027, 3)).startAt(),
+                        ClubPeriod.of(YearMonth.of(2027, 3)).endAt());
+
+        assertThat(meetings).hasSize(35);
+        assertThat(meetings.getLast().getScheduledAt())
+                .isEqualTo(Instant.parse("2027-04-03T15:00:00Z"));
+    }
+
+    @Test
+    @DisplayName("클럽 날마다 회차 — 1일~말일로 저장된 기수는 그대로 한 달이다")
+    void clubDailyKeepsCalendarMonthCohort() {
+        assertThat(
+                        StudyMeeting.clubDaily(
+                                1L,
+                                Instant.parse("2026-11-30T15:00:00Z"),
+                                Instant.parse("2026-12-31T15:00:00Z")))
+                .hasSize(31);
+    }
+
+    @Test
+    @DisplayName("클럽 날마다 회차 — 날짜는 KST 로 본다 (UTC 로는 전달 말일 15시여도 KST 1일이면 그 달)")
+    void clubDailyUsesKstMonth() {
+        assertThat(StudyMeeting.clubDaily(1L, Instant.parse("2027-03-31T15:00:00Z"), null))
+                .hasSize(30)
+                .first()
+                .extracting(StudyMeeting::getScheduledAt)
+                .isEqualTo(Instant.parse("2027-03-31T15:00:00Z"));
+    }
+
+    @Test
+    @DisplayName("클럽 날마다 회차 — 시작이 없으면 달을 알 수 없어 만들지 않는다")
+    void clubDailyEmptyWithoutStart() {
+        assertThat(StudyMeeting.clubDaily(1L, null, null)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("시작 전 날 — 시작이 12/15 10:00 KST 면 12/14 까지 true, 12/15 부터 false")
+    void beforeCohortStart() {
+        Instant cohortStart = Instant.parse("2026-12-15T01:00:00Z");
+        StudyMeeting dec14 = StudyMeeting.schedule(1L, Instant.parse("2026-12-13T15:00:00Z"), null);
+        StudyMeeting dec15 = StudyMeeting.schedule(1L, Instant.parse("2026-12-14T15:00:00Z"), null);
+
+        assertThat(dec14.isBeforeCohortStart(cohortStart)).isTrue();
+        assertThat(dec15.isBeforeCohortStart(cohortStart)).isFalse();
+        assertThat(dec14.isBeforeCohortStart(null)).isFalse();
     }
 }

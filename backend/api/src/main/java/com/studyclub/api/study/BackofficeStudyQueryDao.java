@@ -93,6 +93,28 @@ class BackofficeStudyQueryDao implements BackofficeStudyDao {
         return ((Number) query.getSingleResult()).longValue();
     }
 
+    @Override
+    @SuppressWarnings("unchecked")
+    public List<IdAndTitle> getIdAndTitles(
+            BackofficeStudyListFilter filter, Instant asOf, int offset, int limit) {
+        Sql sql = assemble(filter, asOf, false);
+        // 제목이 검색어와 똑같은 스터디는 오래돼도 첫 페이지에 온다 — 더 좁힐 검색어가 없는 짧은 제목을 찾을 수 있게
+        String order =
+                filter.keyword() == null
+                        ? " ORDER BY s.ID DESC"
+                        : " ORDER BY CASE WHEN LOWER(TRIM(s.TITLE)) = :exactTitle THEN 0 ELSE 1 END,"
+                                + " s.ID DESC";
+        Query query = em.createNativeQuery("SELECT s.ID, s.TITLE" + sql.fromWhere() + order);
+        sql.params().forEach(query::setParameter);
+        if (filter.keyword() != null) {
+            query.setParameter("exactTitle", filter.keyword().strip().toLowerCase(Locale.ROOT));
+        }
+        List<Object[]> rows = query.setFirstResult(offset).setMaxResults(limit).getResultList();
+        return rows.stream()
+                .map(row -> new IdAndTitle(((Number) row[0]).longValue(), (String) row[1]))
+                .toList();
+    }
+
     private record Sql(String fromWhere, Map<String, Object> params) {}
 
     private static Sql assemble(BackofficeStudyListFilter filter, Instant asOf, boolean sorted) {
@@ -110,6 +132,11 @@ class BackofficeStudyQueryDao implements BackofficeStudyDao {
         if (filter.status() != null) {
             conditions.add(StudyLifecycleQuery.STATUS_SQL + " = :status");
             params.put("status", filter.status().name());
+            params.put("asOf", Timestamp.from(asOf));
+        }
+        if (filter.statuses() != null) {
+            conditions.add(StudyLifecycleQuery.STATUS_SQL + " IN (:statuses)");
+            params.put("statuses", filter.statuses().stream().map(Enum::name).toList());
             params.put("asOf", Timestamp.from(asOf));
         }
         if (filter.studyId() != null) {
@@ -181,7 +208,7 @@ class BackofficeStudyQueryDao implements BackofficeStudyDao {
         if (recruitFilter || recruitSort || statusSort) {
             params.put("asOf", Timestamp.from(asOf));
         }
-        // 일반 필터·건수 조회에는 필요 없는 모집/작성자 JOIN을 붙이지 않는다.
+        // 일반 필터·건수 조회에는 필요 없는 모집/생성자/담당 캡틴 JOIN을 붙이지 않는다.
         String from = " FROM STUDY s";
         if (recruitFilter || recruitSort || recruitmentDataSort) {
             from +=
@@ -192,6 +219,11 @@ class BackofficeStudyQueryDao implements BackofficeStudyDao {
                 && (sort == BackofficeStudySort.AUTHOR_ASC
                         || sort == BackofficeStudySort.AUTHOR_DESC)) {
             from += " LEFT JOIN ACCOUNT author ON author.ID = s.CREATED_BY";
+        }
+        if (sorted
+                && (sort == BackofficeStudySort.OWNER_CAPTAIN_ASC
+                        || sort == BackofficeStudySort.OWNER_CAPTAIN_DESC)) {
+            from += " LEFT JOIN ACCOUNT captain ON captain.ID = s.OWNER_CAPTAIN_ID";
         }
         return new Sql(
                 from + (conditions.isEmpty() ? "" : " WHERE " + String.join(" AND ", conditions)),
@@ -240,6 +272,7 @@ class BackofficeStudyQueryDao implements BackofficeStudyDao {
                     case "FORM" -> HAS_FORM;
                     case "VISIBILITY" -> "CASE WHEN s.STATUS = 'DRAFT' THEN 0 ELSE 1 END";
                     case "AUTHOR" -> "NULLIF(author.NICKNAME, '')";
+                    case "OWNER_CAPTAIN" -> "NULLIF(captain.NICKNAME, '')";
                     default -> throw new IllegalArgumentException("지원하지 않는 정렬: " + sort);
                 };
         String direction = name.endsWith("_DESC") ? " DESC" : " ASC";

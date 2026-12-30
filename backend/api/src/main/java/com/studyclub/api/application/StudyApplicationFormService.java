@@ -37,6 +37,10 @@ public class StudyApplicationFormService {
     private static final int DESCRIPTION_MAX = 5_000;
     private static final int PLACEHOLDER_MAX = 200;
     private static final int OPTION_MAX = 200;
+
+    /** 「출석부에 표시」를 켤 수 있는 질문 수 (specs/club-cohort) */
+    private static final int MAX_ROSTER_QUESTIONS = 2;
+
     private static final String DISCORD_QUESTION_ID = "discord";
 
     private final StudyRepository studyRepository;
@@ -99,7 +103,11 @@ public class StudyApplicationFormService {
 
     /** 저장 자체는 어느 화면에서 왔든 같다 — 권한만 위에서 갈린다. */
     private StudyApplicationFormResponse replace(Study study, StudyApplicationFormRequest request) {
-        NormalizedApplicationForm form = normalize(request);
+        boolean askAvailableDays =
+                request.askAvailableDays() != null
+                        ? request.askAvailableDays()
+                        : formQuestionReader.asksAvailableDays(study);
+        NormalizedApplicationForm form = normalize(request, askAvailableDays);
         fillMissingQuestionsSnapshots(study);
         try {
             study.replaceApplicationForm(objectMapper.writeValueAsString(form));
@@ -123,12 +131,13 @@ public class StudyApplicationFormService {
     }
 
     /** 형식·길이는 요청 DTO 의 Bean Validation 이 막는다. 여기서는 <b>규칙</b>만 본다 — 공백 정리, 플랫폼 문항, id 중복, 타입별 조합. */
-    private NormalizedApplicationForm normalize(StudyApplicationFormRequest request) {
+    private NormalizedApplicationForm normalize(
+            StudyApplicationFormRequest request, boolean askAvailableDays) {
         String title = normalizeOptionalSingleLine(request.title(), TITLE_MAX, "title");
         String description =
                 normalizeOptionalMultiline(request.description(), DESCRIPTION_MAX, "description");
         List<NormalizedApplicationQuestion> questions = normalizeQuestions(request.questions());
-        return new NormalizedApplicationForm(title, description, questions);
+        return new NormalizedApplicationForm(title, description, questions, askAvailableDays);
     }
 
     private List<NormalizedApplicationQuestion> normalizeQuestions(
@@ -138,9 +147,10 @@ public class StudyApplicationFormService {
                 questions.stream().map(question -> normalizeQuestion(question, ids)).toList();
         long rosterCount =
                 normalized.stream().filter(q -> Boolean.TRUE.equals(q.showInRoster())).count();
-        if (rosterCount > 1) {
+        if (rosterCount > MAX_ROSTER_QUESTIONS) {
             throw new BusinessException(
-                    ErrorCode.INVALID_INPUT, "명단에 보이기(showInRoster)는 질문 하나만 설정할 수 있습니다.");
+                    ErrorCode.INVALID_INPUT,
+                    "출석부에 표시(showInRoster)는 질문 " + MAX_ROSTER_QUESTIONS + "개까지 설정할 수 있습니다.");
         }
         return normalized;
     }
@@ -169,6 +179,10 @@ public class StudyApplicationFormService {
                         question.description(), DESCRIPTION_MAX, "questions[].description");
         List<String> options = normalizeOptions(type, question.options());
         Boolean allowOther = normalizeAllowOther(type, question.allowOther());
+        if (Boolean.TRUE.equals(question.showInRoster()) && !type.supportsRoster()) {
+            throw new BusinessException(
+                    ErrorCode.INVALID_INPUT, "장문형 질문은 출석부에 표시(showInRoster)할 수 없습니다.");
+        }
         return new NormalizedApplicationQuestion(
                 id,
                 label,
@@ -261,6 +275,7 @@ public class StudyApplicationFormService {
                 form.title() != null ? form.title() : study.getTitle(),
                 form.description() != null ? form.description() : study.getOneLineSummary(),
                 study.getSchedule(),
+                study.requiresScheduleAgreement(studyRepository.isClub(study.getId())),
                 recruitDeadlineOf(study.getId()),
                 study.getCategory().name(),
                 study.getOneLineSummary(),
@@ -268,7 +283,10 @@ public class StudyApplicationFormService {
                 form.questions(),
                 ApplicationQuestionVersion.of(
                         ApplicationQuestionSnapshot.snapshotOf(
-                                formQuestionReader.questionsOf(study))));
+                                formQuestionReader.questionsOf(study))),
+                // 클럽은 요일을 받지 않는다 (POL-0012) — 저장된 값과 무관하다
+                !studyRepository.isClub(study.getId())
+                        && formQuestionReader.asksAvailableDays(study));
     }
 
     private Instant recruitDeadlineOf(Long studyId) {
@@ -276,6 +294,25 @@ public class StudyApplicationFormService {
                 .findFirst()
                 .map(recruitment -> recruitment.getRecruitDeadlineAt())
                 .orElse(null);
+    }
+
+    public void copyQuestions(Study source, Study destination) {
+        String raw = source.getApplicationForm();
+        if (raw == null || raw.isBlank()) return;
+        // 원본 JSON의 추가 필드를 보존하되, 신청 시 읽을 수 없는 질문은 복제하지 않는다.
+        formQuestionReader.questionsOf(source);
+        JsonNode form = jsonNodeOf(raw);
+        JsonNode questions = form.isArray() ? form : form.get("questions");
+        boolean askAvailableDays = formQuestionReader.asksAvailableDays(source);
+        boolean hasQuestions = questions != null && questions.isArray() && !questions.isEmpty();
+        if (hasQuestions || !askAvailableDays) {
+            java.util.Map<String, Object> copy = new java.util.LinkedHashMap<>();
+            copy.put("questions", hasQuestions ? questions : List.of());
+            if (!askAvailableDays) {
+                copy.put("askAvailableDays", false);
+            }
+            destination.replaceApplicationForm(objectMapper.writeValueAsString(copy));
+        }
     }
 
     private StoredApplicationForm storedFormOf(String raw) {
@@ -334,7 +371,10 @@ public class StudyApplicationFormService {
     }
 
     private record NormalizedApplicationForm(
-            String title, String description, List<NormalizedApplicationQuestion> questions) {}
+            String title,
+            String description,
+            List<NormalizedApplicationQuestion> questions,
+            boolean askAvailableDays) {}
 
     private record NormalizedApplicationQuestion(
             String id,

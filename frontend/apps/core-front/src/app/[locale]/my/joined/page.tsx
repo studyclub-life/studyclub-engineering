@@ -11,10 +11,12 @@ import { Award, BookOpen, ChevronLeft, ChevronRight } from 'lucide-react';
 
 import { SegmentTabs } from '@/components/SegmentTabs';
 import { bookScore, myAttendanceBook, type MyAttendanceBook } from '@/features/attendance/book';
+import { useClubRoster } from '@/features/attendance/queries';
 import { getUser } from '@/features/auth/auth';
 import { IS_DEV, syncPreview } from '@/features/auth/preview';
 import { CalendarSubscription } from '@/features/calendar/CalendarSubscription';
 import { StudyFeedbackButton } from '@/features/feedback/StudyFeedbackButton';
+import { captainProgress, cohortScore, cohortSpan, crewProgress } from '@/features/my-studies/club-card';
 import {
   LEFT_BADGE,
   LIFE_LABEL,
@@ -35,6 +37,9 @@ import {
 import { useMyStudies } from '@/features/my-studies/queries';
 import { type JoinedStudy } from '@/features/my-studies/types';
 import { useDisplayTimeZone } from '@/features/profile/use-display-timezone';
+import { needsProfile } from '@/features/profile-fields/access';
+import { ProfileBackfillBanner } from '@/features/profile-fields/ProfileConsent';
+import { useStudyGroupInfo } from '@/features/schedule/queries';
 import { scheduleZoneTitle } from '@/features/schedule/timezone';
 import { t } from '@/lib/i18n';
 import { PAGE } from '@/lib/layout';
@@ -236,13 +241,13 @@ function MissionClear({ book }: { book: MyAttendanceBook }) {
     return st !== undefined && st !== 'excused';
   });
   return (
-    <div className='mt-3 rounded-card border border-warning-400 bg-bg px-3 py-2.5 shadow-xs'>
-      <p className='flex items-center gap-1.5 type-label-lg text-warning-700'>
+    <div className='mt-3 rounded-card border border-complete-line bg-bg px-3 py-2.5 shadow-xs'>
+      <p className='flex items-center gap-1.5 type-label-lg text-complete-fg'>
         <Award size={15} strokeWidth={2.5} aria-hidden='true' />
         완주를 축하합니다!
       </p>
       <p className='mt-1 flex items-baseline gap-1'>
-        <span className='tnum type-headline-md text-warning-700'>{attended}</span>
+        <span className='tnum type-headline-md text-complete-fg'>{attended}</span>
         <span className='type-title-md text-fg-muted'>/</span>
         <span className='tnum type-title-md text-fg-muted'>{total}</span>
         <span className='ml-1 type-label-lg text-fg-muted'>회</span>
@@ -254,7 +259,7 @@ function MissionClear({ book }: { book: MyAttendanceBook }) {
           return (
             <li
               key={m.id}
-              className={cx('h-2 min-w-0 flex-1 rounded-pill', filled ? 'bg-warning-400' : 'bg-surface-3')}
+              className={cx('h-2 min-w-0 flex-1 rounded-pill', filled ? 'bg-complete-line' : 'bg-surface-3')}
             />
           );
         })}
@@ -263,12 +268,59 @@ function MissionClear({ book }: { book: MyAttendanceBook }) {
   );
 }
 
+/** 클럽 완주 점수판 — 출석한 날 / 그 달 날짜 수. 막대는 날마다 하나 (ST-044). */
+function ClubMissionClear({ study }: { study: JoinedStudy }) {
+  const { attended, total, bars } = cohortScore(study);
+  return (
+    <div className='mt-3 rounded-card border border-complete-line bg-bg px-3 py-2.5 shadow-xs'>
+      <p className='flex items-center gap-1.5 type-label-lg text-complete-fg'>
+        <Award size={15} strokeWidth={2.5} aria-hidden='true' />
+        완주를 축하합니다!
+      </p>
+      <p className='mt-1 flex items-baseline gap-1'>
+        <span className='tnum type-headline-md text-complete-fg'>{attended}</span>
+        <span className='type-title-md text-fg-muted'>/</span>
+        <span className='tnum type-title-md text-fg-muted'>{total}</span>
+        <span className='ml-1 type-label-lg text-fg-muted'>일</span>
+      </p>
+      <ol className='mt-2.5 flex gap-0.5' aria-hidden='true'>
+        {bars.map((filled, i) => (
+          <li key={i} className={cx('h-2 min-w-0 flex-1 rounded-pill', filled ? 'bg-complete-line' : 'bg-surface-3')} />
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+/** 클럽 카드의 진행 줄 — 회차 대신 날짜. 캡틴은 출석 판과 같은 명부에서 멤버 수 · 기수 출석률을 읽는다. */
+function ClubProgress({ study, upcoming }: { study: JoinedStudy; upcoming: boolean }) {
+  const captain = study.role === 'captain' && !upcoming;
+  const groupId = useStudyGroupInfo(captain ? study.study_id : Number.NaN).data?.studyGroup.id;
+  const roster = useClubRoster(study.study_id, captain ? groupId : undefined, true).data;
+  const month = cohortSpan(study)?.slice(5, 7);
+  const line = upcoming
+    ? month
+      ? `${Number(month)}월 1일 시작`
+      : '일정 준비 중'
+    : captain
+      ? captainProgress(
+          study,
+          roster && {
+            members: roster.participants.filter((p) => !p.leftAt).length,
+            rate: roster.study.avgAttendanceRate,
+          },
+        )
+      : crewProgress(study);
+  return <p className='min-w-0 type-title-md text-fg'>{line}</p>;
+}
+
 function StudyItem({ study, locale, wallTz }: { study: JoinedStudy; locale: Locale; wallTz: WallTz }) {
   const { icon: Icon } = categoryMeta(study.category);
   const life = lifeStatus(study);
   const completed = isCompleted(study);
   const left = life === 'ended' && !completed;
   const book = myAttendanceBook(study);
+  const club = study.kind === 'club';
   // 이 스터디에서 내 역할 — 서버의 participantRole·captain 이 정한다
   const role = study.role;
   // 카드는 스터디 일정으로 간다. 참여를 중단한 스터디는 더 이상 참가자가 아니라 링크가 없다.
@@ -281,10 +333,10 @@ function StudyItem({ study, locale, wallTz }: { study: JoinedStudy; locale: Loca
         className={cx(
           'relative flex gap-4 overflow-hidden',
           linked && 'cursor-pointer transition-colors hover:border-border-strong hover:bg-surface-1',
-          completed && 'border-warning-400 bg-warning-50 shadow-sm',
+          completed && 'border-complete-line bg-complete-bg shadow-sm',
         )}
       >
-        {completed && <span className='absolute inset-y-0 left-0 w-1 bg-warning-400' aria-hidden='true' />}
+        {completed && <span className='absolute inset-y-0 left-0 w-1 bg-complete-line' aria-hidden='true' />}
         <span
           className='relative grid h-12 w-12 shrink-0 place-items-center rounded-card text-white'
           style={{ background: categoryGradient(study.category) }}
@@ -292,7 +344,7 @@ function StudyItem({ study, locale, wallTz }: { study: JoinedStudy; locale: Loca
         >
           <Icon size={20} strokeWidth={1.75} />
           {completed && (
-            <span className='absolute -bottom-1 -right-1 grid h-5 w-5 place-items-center rounded-full bg-warning-400 text-fg shadow-sm'>
+            <span className='absolute -bottom-1 -right-1 grid h-5 w-5 place-items-center rounded-full bg-complete-line text-fg shadow-sm'>
               <Award size={12} strokeWidth={2.5} />
             </span>
           )}
@@ -312,16 +364,21 @@ function StudyItem({ study, locale, wallTz }: { study: JoinedStudy; locale: Loca
                 ) : (
                   <span className='min-w-0 truncate type-body-md text-fg'>{t(study.title, locale)}</span>
                 )}
-                <span className='shrink-0'>
-                  <Badge tone={role === 'crew' ? 'member' : role}>{SCHEDULE_ROLE_LABEL[role]}</Badge>
-                </span>
+                {/* 크루는 표시하지 않는다 — 대부분 모든 카드가 크루라 정보가 없다 */}
+                {role !== 'crew' && (
+                  <span className='shrink-0'>
+                    <Badge tone={role}>{SCHEDULE_ROLE_LABEL[role]}</Badge>
+                  </span>
+                )}
               </div>
-              <p className='mt-0.5 type-body-sm text-fg-muted'>{durationOf(study, locale, wallTz)}</p>
+              <p className='mt-0.5 type-body-sm text-fg-muted'>
+                {club ? (cohortSpan(study) ?? '기간 미정') : durationOf(study, locale, wallTz)}
+              </p>
             </div>
             <span className='flex shrink-0 items-center gap-0.5'>
               <span className='ml-1'>
                 {completed ? (
-                  <span className='inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-pill bg-warning-100 px-2 py-0.5 type-label-sm text-warning-700'>
+                  <span className='inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-pill bg-complete-bg px-2 py-0.5 type-label-sm text-complete-fg'>
                     <Award size={12} strokeWidth={2.5} aria-hidden='true' />
                     완주
                   </span>
@@ -334,8 +391,14 @@ function StudyItem({ study, locale, wallTz }: { study: JoinedStudy; locale: Loca
             </span>
           </div>
 
-          {completed ? (
+          {completed && club ? (
+            <ClubMissionClear study={study} />
+          ) : completed ? (
             <MissionClear book={book} />
+          ) : club && life !== 'ended' ? (
+            <div className='mt-3'>
+              <ClubProgress study={study} upcoming={life === 'upcoming'} />
+            </div>
           ) : (
             <div className='mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2'>
               <p className={cx('min-w-0', left ? 'type-label-lg text-fg-muted' : 'type-title-md text-fg')}>
@@ -397,7 +460,17 @@ function MyJoinedPageContent() {
 
   const { data: mine = [], isPending, isError, refetch } = useMyStudies(accountId);
 
-  const days = useMemo(() => weekDays(mine, locale, wallTz, weekStart), [mine, locale, wallTz, weekStart]);
+  // 클럽은 날마다 회차가 있어 주간 일정에 넣지 않는다 — 카드의 「16일째」가 대신한다 (ST-044)
+  const days = useMemo(
+    () =>
+      weekDays(
+        mine.filter((s) => s.kind !== 'club'),
+        locale,
+        wallTz,
+        weekStart,
+      ),
+    [mine, locale, wallTz, weekStart],
+  );
   const thisWeek = weekStart === mondayOf(ymdInTz(new Date(), wallTz));
 
   const hasMine = mine.some(isMine);
@@ -439,9 +512,11 @@ function MyJoinedPageContent() {
   return (
     <div className={`${PAGE} pb-16 pt-10`}>
       <div className='flex items-center justify-between gap-3'>
-        <h1 className='min-w-0 type-headline-lg'>내 스터디룸</h1>
+        <h1 className='min-w-0 type-headline-lg'>내 스터디</h1>
         <StudyFeedbackButton locale={locale} />
       </div>
+
+      {needsProfile(getUser()) && <ProfileBackfillBanner locale={locale} next={`/${locale}/my/joined`} />}
 
       <WeekStrip
         days={days}

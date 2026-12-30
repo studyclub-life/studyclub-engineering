@@ -53,7 +53,7 @@ export function lifeStatus(study: Study): LifeStatus {
 }
 
 /** 참여 중단 배지. 완주는 이 배지를 쓰지 않는다. */
-export const LEFT_BADGE = { label: '종료', tone: 'ended' as const };
+export const LEFT_BADGE = { label: '중단', tone: 'ended' as const };
 
 /**
  * 클럽 이어서 참여 — 같은 클럽의 진행 중인 기수에 참여 중(참여 중단 아님)이면 다음 기수로 넘어간다 (POL-0012).
@@ -86,7 +86,7 @@ const FORMAT_LABEL: Record<Study['format'], { ko: string; en: string }> = {
 const MEET_LABEL: Record<MeetRegion, { ko: string; en: string }> = {
   kr: { ko: '한국', en: 'Korea' },
   us: { ko: '미국', en: 'US' },
-  both: { ko: '동시', en: 'Both' },
+  both: { ko: '한국 미국 동시', en: 'Both' },
 };
 
 /** 스터디가 모이는 권역. mock 에 필드가 없어 프로토에서 고정한다. */

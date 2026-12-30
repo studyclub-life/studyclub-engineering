@@ -106,8 +106,87 @@ cd frontend && pnpm install && pnpm run dev    # turbo (모든 앱)
 #   루트 실행: pnpm --prefix frontend storybook (Storybook) / pnpm --prefix frontend run dev
 
 # backend
-cd backend && ./gradlew :api:bootRun           # JDK 25 필요. Gradle 은 wrapper 가 받아온다
+cd backend && ./gradlew :api:bootRun           # JDK 25 는 Gradle 이 알아서 받아 쓴다 (아래)
 ```
+
+**워크트리 환경**: JDK 를 설치하거나 `JAVA_HOME` 을 바꾸지 말고 `./gradlew` 를 바로 실행한다.
+- `java -version` 이 11 이어도 `JAVA_HOME` 이 17 이상이면 된다. 컴파일·실행에 쓰는 JDK 25 는 Gradle 이 받아 `~/.gradle/jdks` 에 둔다 (`./gradlew javaToolchains` 로 확인)
+- 프론트 의존성은 Orca 워크트리 setup([`orca.yaml`](orca.yaml))이 설치한다. Orca 밖에서 만든 워크트리는 `cd frontend && pnpm install`
+- IDE 에서 직접 실행할 때는 JDK 25 가 필요하다
+
+**Windows 경로 260자 제한** — 워크트리 경로(한글 폴더명 등)가 길면 `node_modules` 안 파일이 260자를 넘어 설치가 조용히 빠지고, vitest 가 `ERR_PACKAGE_IMPORT_NOT_DEFINED` 등으로 안 돈다.
+- `frontend/.npmrc` 의 `virtual-store-dir-max-length=60` 이 패키지 폴더 이름을 줄인다(고정 pnpm 9 는 `pnpm-workspace.yaml` 설정을 안 읽는다). 지우지 않는다. 예전에 깐 워크트리는 `pnpm install` 이 「modules directory … removed and reinstalled」를 물으면 Y — 개발 서버를 끈 뒤에
+- 워크트리는 짧은 경로에 만든다 — 폴더 이름은 영문 slug 로 짧게(예: `crew-table`), 저장소 경로 포함 80자 안
+- 근본 해결은 Windows 긴 경로 켜기 (관리자 PowerShell, 한 번만): `New-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -Name LongPathsEnabled -Value 1 -PropertyType DWORD -Force` 와 `git config --global core.longpaths true`
+
+## 작업 순서와 파일 담당
+
+### 작업 순서
+
+| 순서 | 단계 | 다음으로 넘어가는 조건 |
+|------|------|------------------------|
+| 1 | 우선순위 | 소유자 확인 |
+| 2 | 기획 | 미확정 0건, 소유자 확정 |
+| 3 | 개발 | 테스트와 CI 통과 |
+| 4 | 검증 | 검증 통과 후 소유자 머지 (`main` 은 CODEOWNERS 승인 필요) |
+
+- **개발로 넘기기 전에 개발까지 진행할지 먼저 확인한다** — 개발까지 진행하면 기획과 같은 브랜치에서 작업해 PR 하나를 쓴다. 기획만 하면 기획 PR 을 올린다
+- **예외** — 화면이나 정책이 바뀌지 않는 버그 수정은 바로 개발한다
+
+### 파일 담당
+
+| 담당 | 고치는 것 |
+|------|-----------|
+| 기획 | `01-planning/` · PRD · 정책 · 스펙 · playground 프로토타입 |
+| 개발 | 실제 앱 · 백엔드 · 테스트 |
+| 작업마다 하나 지정 | `frontend/packages/` |
+
+- **개발은 스펙에서 구현 상태 표시와 분석(analytics) 스펙만 고친다**
+- **스펙의 요구사항과 필드는 기획이 고친다**
+- **개발 중 스펙이 틀린 것을 발견하면 직접 고치지 않고 기획에 요청한다**
+- **같은 파일을 쓰는 작업은 동시에 하지 않는다**
+
+### 화면 캡처: 수정 전·후
+
+UI 를 고치는 작업은 담당(기획 · 개발)에 상관없이 **수정 전 캡처와 수정 후 캡처를 PR 에 반드시 둘 다 싣는다.** 하나라도 없으면 머지 준비가 아니다. 조건 · 명령은 [`screen-evidence.md`](docs/frontend-development-guide/screen-evidence.md).
+
+- **파일을 고치기 전에** 작업 대상 화면을 캡처한다
+- **수정 전은 PR 에서 화면마다 한 번만** 찍어 보존한다. 더 고칠 때는 수정 후만 새로 찍어 바꾸고, 새로 고치게 된 화면만 그때 수정 전을 한 번 찍는다
+- PR 올리기 전에 같은 화면을 같은 뷰포트 · 데이터 · 역할로 다시 캡처한다
+- PR 본문 「화면 변경 근거」에 수정 전·후를 `gh --attach` 로 첨부한다. 화면이 없으면 「화면 변경 없음: 이유」, 신규 화면은 수정 전 칸에 「없음 (신규 화면)」
+- **PUBLIC 레포** — mock · 시드 데이터와 예시 계정만 찍는다. 실사용자 정보 · 토큰이 보이는 이미지는 올리지 않는다. stage · prod 화면은 첨부하지 않는다
+
+### PR 본문
+
+[PR 템플릿](.github/PULL_REQUEST_TEMPLATE.md) 양식을 따른다. `--body` · `--body-file` 로 올릴 때도 같다. 「수정 유형」은 이 PR 이 고친 것을 모두 체크한다.
+
+### Draft PR
+
+저장소 파일을 고치는 작업에 적용한다. 조사 · 검증처럼 읽기만 하는 작업은 제외한다.
+
+- **작업을 시작할 때 Draft PR 을 먼저 올린다** (`gh pr create --draft`). 올릴 커밋이 없으면 빈 커밋(`git commit --allow-empty`)을 올린다
+- **본문 「Draft」에 반드시 적는다**: 할 일 · 안 할 일 · 고칠 화면이나 파일 · Draft 인 이유(작업 중) · 머지 가능 조건. 테스트 뒤 Draft 를 푸는 조건도 머지 가능 조건에 적는다
+- **범위가 바뀌면 본문을 고친다**
+- **테스트가 끝나지 않았으면 Draft 로 둔다.** 테스트 단계에서는 Draft 인 이유를 「테스트 진행 중」으로 바꾼다
+- **중간에 그만두면** 본문에 이유를 적고 Draft PR 을 닫는다
+
+### 개발 뒤 기획이 바뀌면
+
+개발 PR 이 있는 기능의 요구사항 · 정책 · 화면 · 필드를 바꾸면, 그 기능을 개발한 작업자가 수정 여부를 확인할 수 있게 알린다. 오탈자 · 표현만 고쳐 동작이 그대로면 제외한다.
+
+- **대상**: 그 기능의 개발 PR 작성자. `git log -- {기능 코드 경로}` 의 PR 번호나 `gh pr list --state all --search "{기능}"` 으로 찾는다
+- **어디에 · 언제**
+
+  | 개발 PR | 적는 곳 | 시점 |
+  |---|---|---|
+  | 열려 있다 | 그 PR 에 코멘트 | 변경이 확정된 즉시 |
+  | 머지됐다 | 그 PR 에 코멘트 | 기획 변경 PR 을 올릴 때 |
+
+  기획 변경 PR 본문의 「개발 뒤 기획 변경」에는 개발 PR 번호와 코멘트 링크를 남긴다. 기획과 개발이 같은 PR 이면 그 PR 본문에 적는다. 알린 뒤 기획이 또 바뀌면 다시 알린다
+- **적을 내용**
+  - 무엇이 바뀌었나: 전 → 후, 기획 PR · 문서 링크
+  - 무엇을 확인하나: 영향 받는 화면 · API · 테이블, 그리고 「수정이 필요한지 답해 주세요」
+- **`@` 언급**: 작성자의 GitHub 로그인으로 언급한다. 에이전트가 계정을 공유해 알림이 가지 않으면(작성자가 지금 `gh` 계정과 같거나 여러 에이전트가 쓰는 계정) `@` 대신 역할 이름(예: 「프론트 개발 담당」)을 적고, 팀에서 쓰는 전달 경로(조율자 · 담당자에게 보고)로 같은 내용을 넘긴 뒤 코멘트에 「전달함」을 남긴다. 넘길 경로가 없으면 소유자에게 알린다
 
 ## 작업 룰
 
@@ -146,7 +225,7 @@ cd backend && ./gradlew :api:bootRun           # JDK 25 필요. Gradle 은 wrapp
   정책으로 나오는 결론은 **엔티티 메서드 하나**가 계산하고 응답 필드로 준다. 프론트는 그 값을 그린다 —
   날짜·인원 같은 재료로 다시 계산하지 않는다. 같은 판정을 쓰는 엔드포인트(사이트용·`/api/admin`·목록·상세)는
   같은 메서드에 **같은 쿼리로 센 재료**를 넘긴다. 화면에 필요한 판정이 응답에 없으면 프론트에서 만들지 말고
-  스펙에 필드를 추가한다. [`docs/backend-development-guide/api/endpoint-convention.md` §판정은 서버가 내려준다](docs/backend-development-guide/api/endpoint-convention.md#판정은-서버가-내려준다)
+  기획에 스펙 필드 추가를 요청한다. [`docs/backend-development-guide/api/endpoint-convention.md` §판정은 서버가 내려준다](docs/backend-development-guide/api/endpoint-convention.md#판정은-서버가-내려준다)
 - **개발이 끝나면 스테이지까지 올린다** — PR 이 머지됐다고 끝이 아니다. `develop` 에 합쳐져야
   스테이지(`backend-develop` · `core-front-develop` · `back-office-front-develop`)가 배포되고,
   그때 처음 **기획·디자인이 눈으로 본다.** 내 브랜치에만 있으면 아무도 못 본 기능이다.
@@ -155,7 +234,7 @@ cd backend && ./gradlew :api:bootRun           # JDK 25 필요. Gradle 은 wrapp
 - **PUBLIC 레포** — 위 민감정보 금지 규칙 최우선.
 - 외부 라이브러리 임의 추가 금지 — 합의 필수.
 - 개발 모드·playground 의 목 데이터는 `frontend/packages/mock` 에 있다. 데이터 수정: 스터디는 `src/data/studies/` (`recruiting.ts`, `ongoing.ts`, `closed-*.ts`), 크루는 `src/data/crew.ts`, 커뮤니티·행사·공지는 `src/data/community.ts`. 실 API 교체 지점은 `// TODO(api)` 주석.
-- PR 은 CODEOWNERS(@titaniper) 승인 후에만 main 머지 (외부 기여자 포함).
+- 머지 승인: `main` 은 CODEOWNERS(@titaniper) 승인 후에만 머지한다 (외부 기여자 포함). `beta` · `develop` 은 소유자 머지를 허용한다.
 - CI: 프론트=`.github/workflows/{core,back-office}-front-*` (context `frontend/`), 백엔드=`backend-*`.
   **playground 만 `beta` 브랜치에서 배포된다** (`playground-beta.yaml`) — 프로토타입이라 main 을 기다리지 않는다.
   `backend-PR-CI` 는 PR 마다 `./gradlew check` 를 돌린다 — 컴파일 실패·포맷 위반이 머지되는 걸 막는 게이트.
@@ -235,6 +314,7 @@ cd backend && ./gradlew :api:bootRun           # JDK 25 필요. Gradle 은 wrapp
 | 관심사 분리 | [`docs/frontend-development-guide/separation-of-concerns.md`](docs/frontend-development-guide/separation-of-concerns.md) |
 | API 연동·에러/로딩 처리 | [`docs/frontend-development-guide/api-integration.md`](docs/frontend-development-guide/api-integration.md) |
 | **화면 문구·표기 (줄표 금지 등)** | [`docs/frontend-development-guide/ui-copy.md`](docs/frontend-development-guide/ui-copy.md) |
+| **화면 변경 근거 — 수정 전·후 캡처와 PR 첨부** | [`docs/frontend-development-guide/screen-evidence.md`](docs/frontend-development-guide/screen-evidence.md) |
 | **화면 콘텐츠 폭 (PAGE·READ·FORM·DETAIL)** | [`docs/frontend-development-guide/layout.md`](docs/frontend-development-guide/layout.md) |
 | **테스트 — 재현 먼저 · 화면 규칙은 화면으로 · 명령** | [`docs/frontend-development-guide/testing-guide.md`](docs/frontend-development-guide/testing-guide.md) |
 
@@ -244,7 +324,7 @@ cd backend && ./gradlew :api:bootRun           # JDK 25 필요. Gradle 은 wrapp
 2. **API 레이어** — `features/<기능>/repository.ts`에 HTTP 요청을, `queries.ts`에 React Query 훅을 둔다. 전송은 앱의 `lib/http.ts`를 사용하고 응답 Zod 스키마를 필수로 전달한다. 입력 폼은 기능별 스키마와 RHF `zodResolver`를 연결한다
 3. **Server Component 기본** — `'use client'` 는 인터랙션 필요한 말단에만
 4. **Mock 교체** — `// TODO(api)` 검색 → mock import 를 API 함수 호출로 교체
-5. **판정을 다시 하지 않는다** — `recruitStatus` 같은 응답 필드를 그린다. 날짜·숫자로 재계산 금지, 없으면 스펙에 요청 ([api-integration §판정](docs/frontend-development-guide/api-integration.md#판정을-다시-하지-않는다))
+5. **판정을 다시 하지 않는다** — `recruitStatus` 같은 응답 필드를 그린다. 날짜·숫자로 재계산 금지, 없으면 기획에 스펙 필드 추가를 요청 ([api-integration §판정](docs/frontend-development-guide/api-integration.md#판정을-다시-하지-않는다))
 6. **화면 문구에 줄표(em dash·en dash)를 쓰지 않는다**: 쌍점·쉼표·문장 나누기로. 대문자 자간 라벨(`LIFESTYLE`) 대신 칩과 같은 한글 이름. PR 전에 자기검사 0건 ([ui-copy](docs/frontend-development-guide/ui-copy.md))
 7. **폭은 네 가지 중에서만**: 바깥은 언제나 `PAGE`(max-w-6xl), 글은 `READ`, 폼은 `FORM`, 상세는 2단 `DETAIL_GRID`. 상수는 `src/lib/layout.ts` ([layout](docs/frontend-development-guide/layout.md))
 8. **부품은 `@studyclub/ui` 먼저**: 입력칸·선택·체크박스·버튼·토글·탭·버튼 모양 링크(`ButtonLink`)·도움말 말풍선(`HelpPopover`)은 `packages/ui/src/index.ts` 에 있는 부품을 쓴다. 모양이 안 맞으면 ui 부품에 props 를 더하고, 없는 부품은 `pnpm --filter @studyclub/ui new-component {Name}` 으로 스토리 · `/components` 카탈로그 칸과 함께 만들어 쓴다. 부품을 만들거나 고치기 전에 [`design-system.md`](frontend/packages/design/docs/design-system.md) §9 와 토큰(§2~§7)을 읽고 맞추며, §9 에 없는 부품은 같은 PR 에서 §9 에 스펙을 추가한다. 앱·`proto/` 에 새로 짜지 않는다. 카드 전체가 누르는 곳 같은 예외는 여는 태그 안에 `// ui-native: 이유` 를 단다 ([component-guide §공용 UI](docs/frontend-development-guide/component-guide.md#공용-ui--studyclubui-먼저))

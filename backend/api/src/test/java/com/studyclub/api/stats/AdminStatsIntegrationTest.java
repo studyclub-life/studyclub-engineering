@@ -408,9 +408,9 @@ class AdminStatsIntegrationTest {
     private void insertAccount(
             Long id, String email, SystemRole role, String timeZone, Timestamp now) {
         jdbcTemplate.update(
-                "INSERT INTO ACCOUNT (ID, EMAIL, NICKNAME, SYSTEM_ROLE, TIME_ZONE,"
+                "INSERT INTO ACCOUNT (REAL_NAME, JOB_TITLE, COUNTRY_CODE, CITY, ID, EMAIL, NICKNAME, SYSTEM_ROLE, TIME_ZONE,"
                         + " ONBOARDING_COMPLETED_AT, CREATED_AT, UPDATED_AT)"
-                        + " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        + " VALUES ('홍길동', 'BE', 'KR', 'Seoul', ?, ?, ?, ?, ?, ?, ?, ?)",
                 id,
                 email,
                 "dash_" + id,
@@ -455,11 +455,12 @@ class AdminStatsIntegrationTest {
 
     private void insertGroup(Long id, Long studyId, Timestamp now) {
         jdbcTemplate.update(
-                "INSERT INTO STUDY_GROUP (ID, STUDY_ID, NAME, CREATED_AT, UPDATED_AT)"
-                        + " VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO STUDY_GROUP (ID, STUDY_ID, NAME, GROUP_TYPE, CREATED_AT, UPDATED_AT)"
+                        + " VALUES (?, ?, ?, ?, ?, ?)",
                 id,
                 studyId,
                 "A반",
+                "REGULAR",
                 now,
                 now);
     }

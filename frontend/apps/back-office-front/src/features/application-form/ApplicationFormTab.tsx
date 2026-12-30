@@ -13,9 +13,14 @@ import { ApiError } from '@/lib/http';
 export function ApplicationFormTab({
   study,
   onSavingChange,
+  onDirtyChange,
+  onSaved,
 }: {
   study: ApiStudyDetail;
+  onDirtyChange?: (dirty: boolean) => void;
   onSavingChange: (saving: boolean) => void;
+  /** 질문이 1개 이상인 폼이 저장됐다 — 저장할 때마다 부른다. */
+  onSaved?: () => void;
 }) {
   const query = useApplicationForm(study.id);
   const mutation = useSaveApplicationForm(study.id);
@@ -70,8 +75,12 @@ export function ApplicationFormTab({
       readOnly={readOnly}
       saved={mutation.isSuccess}
       message={message}
+      onDirtyChange={onDirtyChange}
+      club={study.studyKind === 'CLUB'}
+      schedule={study.schedule}
       onSave={async (values) => {
-        await mutation.mutateAsync(values);
+        const saved = await mutation.mutateAsync(values);
+        if (saved.questions.length > 0) onSaved?.();
       }}
     />
   );

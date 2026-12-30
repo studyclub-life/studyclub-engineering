@@ -3,15 +3,32 @@
 import { useState, useRef, type ChangeEvent } from 'react';
 
 import { tx } from '@console/lib/l10n';
-import { MARKDOWN_HINT } from '@core/components/ApplicationFormUi';
+import { MARKDOWN_HINT, MarkdownLite } from '@core/components/ApplicationFormUi';
 import { recruitmentTimeZones } from '@core/lib/recruitment-timezones';
 import { isValidZone } from '@core/lib/schedule-timezone';
+import { useDisplayTimeZone } from '@core/lib/use-display-timezone';
 import { programs, studies } from '@studyclub/mock';
 import { type Study, type StudyKind, type RecruitmentTimeZones } from '@studyclub/types';
-import { Button, Checkbox, Input, Select, Textarea, FilterChip, DatePicker, Modal } from '@studyclub/ui';
-import { STUDY_CATEGORIES, categoriesOf, toISODate } from '@studyclub/utils';
+import {
+  Button,
+  Checkbox,
+  DatePicker,
+  FilterChip,
+  HelpPopover,
+  IMAGE_ACCEPT,
+  Input,
+  MarkdownEditor,
+  Modal,
+  SearchCombobox,
+  Segmented,
+  TimePicker,
+  categoryArtUrl,
+  imageFileProblem,
+} from '@studyclub/ui';
+import { STUDY_CATEGORIES, categoriesOf, toISODate, zoneLabel } from '@studyclub/utils';
 
 import { RecruitmentTimeZoneField } from './RecruitmentTimeZoneField';
+import { firstCohortPeriod } from '../lib/club-period';
 import { canCopyStudy } from '../lib/reused-drafts';
 import { recruitmentDeadlineDate } from '@/proto/lib/recruitment-deadline';
 
@@ -38,29 +55,22 @@ export const KIND_LABEL: Record<StudyKind, string> = { study: '스터디', club:
 
 export type FormMode = 'create' | 'edit';
 
-/**
- * 제목 한도 = **카드에서 잘리지 않는 길이**. 글자 수가 아니라 **폭**으로 센다.
- *
- * 한글 한 자는 영문 두 자만큼 넓다. 글자 수로 재면 「한글이면 20자, 영어면 40자」라는 두 규칙이
- * 생기는데, 「최신 LLM Advanced 스터디」처럼 섞인 제목은 어느 쪽으로 셀지 정할 수 없다.
- * 폭 하나로 재면 규칙도 하나고 섞인 제목도 저절로 맞는다 — **한글 20자 = 영문 40자 = 폭 40**.
- *
- * 근거: 카드 제목 영역 315px · 24px extrabold · 2줄 clamp 조건에서 무작위 한글 제목 5,000건을
- * 렌더해 측정 → 25자(폭 50)부터 3줄로 넘어가 말줄임 발생. 폭 40 은 그보다 안쪽이다.
- */
-export const TITLE_MAX_WIDTH = 40;
-
-/** 한글·전각은 2, 그 밖은 1. 세는 법은 화면과 서버가 같아야 한다. */
-export function titleWidth(s: string): number {
-  let w = 0;
-  for (const ch of s)
-    w += /[\u1100-\u11FF\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6]/.test(ch)
-      ? 2
-      : 1;
-  return w;
-}
+/** 제목 한도: 글자 수 30자(한글·영문·공백 모두 1자). 카드 제목은 PC 2줄(모바일 1줄)까지 보이고 넘치면 말줄임이다. 서버 `@Size(max = 30)`과 같다. */
+export const TITLE_MAX_LENGTH = 30;
 /** 카드 한 줄 소개가 줄바꿈 없이 한 줄로 유지되는 최대 글자수. */
 export const SUMMARY_RECOMMENDED = 25;
+
+/**
+ * 검증에 걸린 첫 칸으로 옮긴다. 「등록」은 긴 폼의 맨 아래에 있어, 칸 옆 오류만 띄우면 위쪽 칸의 오류가 화면 밖에 남는다.
+ * 카테고리처럼 칩 묶음이면 그 안의 첫 칩에 포커스를 준다.
+ */
+export function focusFirstInvalid(container: HTMLElement | null) {
+  const invalid = container?.querySelector<HTMLElement>('[aria-invalid="true"]');
+  if (!invalid) return;
+  invalid.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  const target = invalid.getAttribute('role') === 'radiogroup' ? invalid.querySelector<HTMLElement>('[role="radio"]') : invalid;
+  target?.focus({ preventScroll: true });
+}
 
 /**
  * 상세 설명 기본 템플릿 — **등록할 때 미리 채워 둔다.** 마크다운을 쓸 수 있다.
@@ -88,6 +98,8 @@ export type StudyFormValues = {
   programId: string;
   /** 프로그램 종류. 새 프로그램을 만들 때만 정하고, 그 뒤로는 바꾸지 못한다. */
   kind: StudyKind;
+  /** 클럽 등록에서만 받는다. 스터디는 제목이 곧 프로그램 제목이다. */
+  programTitle: string;
   title: string;
   summary: string;
   description: string;
@@ -122,12 +134,19 @@ export type StudyFormValues = {
   discordUrl: string;
   /** STUDY.DRIVE_URL. 선택 입력. */
   driveUrl: string;
+  /** STUDY 종류의 킥오프 날짜(`yyyy-mm-dd`). CLUB 에는 없고, STUDY 도 선택. */
+  kickoffAt: string;
+  /** 킥오프 시각(`HH:mm`). */
+  kickoffTime: string;
+  /** 진행 종료일 — 이날까지 진행한다. 선택 입력. */
+  endAt: string;
 };
 
 export const EMPTY_FORM: StudyFormValues = {
   programMode: 'new',
   programId: '',
   kind: 'study',
+  programTitle: '',
   title: '',
   summary: '',
   description: DESCRIPTION_TEMPLATE,
@@ -141,6 +160,9 @@ export const EMPTY_FORM: StudyFormValues = {
   startAt: '',
   discordUrl: '',
   driveUrl: '',
+  kickoffAt: '',
+  kickoffTime: '',
+  endAt: '',
 };
 
 /** 기존 스터디를 폼 값으로 되돌린다. 화면에 보이는 값과 폼 값이 같아야 편집이 성립한다. */
@@ -150,6 +172,10 @@ export function studyToForm(study: Study, zone = 'Asia/Seoul'): StudyFormValues 
     programMode: 'existing',
     programId: study.program?.id ?? '',
     kind: study.program?.kind ?? 'study',
+    programTitle: tx(study.program?.title),
+    kickoffAt: study.kickoffAt?.slice(0, 10) ?? '',
+    kickoffTime: study.kickoffAt?.slice(11, 16) ?? '',
+    endAt: toISODate(study.endAt) ?? '',
     title: tx(study.title),
     summary: tx(study.summary),
     description: tx(study.description),
@@ -173,13 +199,30 @@ export function copyStudyForm(source: Study): StudyFormValues {
 
 export type StudyFormErrors = Partial<Record<keyof StudyFormValues, string>>;
 
-export function validateStudyForm(f: StudyFormValues): StudyFormErrors {
+export function validateStudyForm(f: StudyFormValues, initial: StudyFormValues = EMPTY_FORM): StudyFormErrors {
   const e: StudyFormErrors = {};
-  if (!f.title.trim()) e.title = '제목을 입력하세요.';
-  else if (titleWidth(f.title.trim()) > TITLE_MAX_WIDTH) e.title = '한글 20자(영문 40자) 이내로 입력하세요.';
+  if (f.kind === 'club' && f.programMode === 'new') {
+    if (!f.programTitle.trim()) e.programTitle = '프로그램 제목을 입력하세요.';
+    else if (f.programTitle.trim().length > TITLE_MAX_LENGTH) e.programTitle = `${TITLE_MAX_LENGTH}자 이내로 입력하세요.`;
+  }
+  if (!f.title.trim()) e.title = '스터디 제목을 입력하세요.';
+  else if (f.title.trim().length > TITLE_MAX_LENGTH) e.title = `${TITLE_MAX_LENGTH}자 이내로 입력하세요.`;
   if (!f.summary.trim()) e.summary = '한 줄 소개를 입력하세요.';
   if (!f.category) e.category = '카테고리를 선택하세요.';
+  // 킥오프는 선택 — 일자 · 시각 중 하나만 채우면 나머지를 채우게 한다
+  if (!f.kickoffAt && f.kickoffTime) e.kickoffAt = '킥오프 일자를 입력하세요.';
+  else if (!f.kickoffTime && f.kickoffAt) e.kickoffTime = '킥오프 시각을 입력하세요.';
+  // 서버(Study.kickoffViolations)처럼 바꾼 칸이 있을 때만 막는다
+  if (f.kind === 'study' && f.startAt && f.kickoffAt > f.startAt) {
+    if (f.startAt !== initial.startAt) e.startAt = '진행 시작일은 킥오프보다 빠를 수 없어요.';
+    else if (f.kickoffAt !== initial.kickoffAt) e.kickoffAt ??= '킥오프는 진행 시작일보다 늦을 수 없어요.';
+  }
+  if (f.startAt && f.endAt && f.endAt < f.startAt) e.endAt = '진행 종료일은 진행 시작일보다 빠를 수 없어요.';
+  else if (f.deadline && f.endAt && f.endAt <= f.deadline)
+    e.endAt = '진행 종료일은 모집 마감일 다음 날부터 고를 수 있어요.';
   if (!f.deadline) e.deadline = '모집 마감일을 입력하세요.';
+  if (f.kind === 'club' && !f.startAt) e.startAt = '진행 시작일을 입력하세요.';
+  if (f.kind === 'club' && !f.endAt) e.endAt = '진행 종료일을 입력하세요.';
   if (!f.unlimited && !/^[1-9]\d*$/.test(f.capacity.trim()))
     e.capacity = '1 이상의 정수로 입력하세요. 제한이 없으면 「제한 없음」을 체크하세요.';
   if (
@@ -202,6 +245,75 @@ function CharCount({ len, max, anno }: { len: number; max: number; anno?: string
   );
 }
 
+const COPYABLE_STUDY_LIMIT = 20;
+
+/** 같은 제목의 원본을 가르는 둘째 줄. */
+function sourceMeta(study: Study) {
+  const started = toISODate(study.startAt)?.slice(0, 7).replace('-', '.');
+  return [categoriesOf(study)[0], started && `${started} 시작`, `#${study.study_id}`].filter(Boolean).join(' · ');
+}
+
+/** 「복제할 스터디」 — 치다 멈추면 찾아 목록 창에 띄우고, 고른 원본은 칸 아래 카드로 남긴다. */
+function CopyableStudySearch({ sourceId, onSelect }: { sourceId?: string; onSelect: (id: string) => void }) {
+  const [keyword, setKeyword] = useState('');
+
+  // TODO(api): GET /api/admin/studies/search?keyword=&studyKind=STUDY&statuses=ENDED,CLOSED&limit=20
+  const matches = keyword
+    ? studies
+        .filter(canCopyStudy)
+        .filter((study) =>
+          `${tx(study.title)} ${tx(study.summary)}`.toLocaleLowerCase().includes(keyword.toLocaleLowerCase()),
+        )
+        .sort((a, b) => b.study_id - a.study_id)
+    : [];
+  const shown = matches.slice(0, COPYABLE_STUDY_LIMIT);
+  const exact = shown.filter((study) => tx(study.title).trim().toLocaleLowerCase() === keyword.toLocaleLowerCase());
+  const results = [...exact, ...shown.filter((study) => !exact.includes(study))];
+  const selected = studies.find((study) => study.id === sourceId);
+  const status = !keyword
+    ? undefined
+    : matches.length === 0
+      ? '검색 결과가 없습니다.'
+      : matches.length > shown.length
+        ? `${matches.length}건 중 ${shown.length}건 · 검색어를 더 구체적으로 입력하세요.`
+        : undefined;
+
+  return (
+    <div className='flex flex-col gap-2'>
+      <SearchCombobox
+        label='복제할 스터디'
+        help='종료 스터디의 제목, 한 줄 소개, 상세 설명, 카테고리, 썸네일, 신청 질문을 가져옵니다.'
+        placeholder='제목 · 한 줄 소개 검색'
+        size='sm'
+        options={results.map((study) => ({ value: study.id, label: tx(study.title), description: sourceMeta(study) }))}
+        status={status}
+        onSearch={setKeyword}
+        onPick={(id) => {
+          if (id !== sourceId) onSelect(id);
+        }}
+      />
+      {selected && (
+        <div data-anno='reuse:2-1' className='flex items-center gap-3 rounded-control border border-border bg-surface-2 p-3'>
+          {/* eslint-disable-next-line @next/next/no-img-element -- 목록 카드와 같은 정사각 썸네일 */}
+          <img
+            src={selected.image ?? categoryArtUrl(categoriesOf(selected)[0])}
+            alt=''
+            className='h-12 w-12 shrink-0 rounded-control bg-bg object-cover'
+          />
+          <div className='min-w-0 flex-1'>
+            <p className='truncate type-label-lg text-fg'>{tx(selected.title)}</p>
+            <p className='truncate type-label-sm text-fg-muted'>{sourceMeta(selected)}</p>
+            <p className='type-label-sm text-fg-muted'>가져옴: 소개 · 설명 · 카테고리 · 썸네일 · 신청 질문</p>
+          </div>
+          <Button variant='tertiary' size='sm' onClick={() => onSelect('')}>
+            선택 해제
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function StudyForm({
   value,
   errors,
@@ -214,6 +326,7 @@ export function StudyForm({
   mode?: FormMode;
 }) {
   const [pending, setPending] = useState<StudyFormValues | null>(null);
+  const zone = useDisplayTimeZone();
   function replace(next: StudyFormValues) {
     const hasInput =
       value.sourceId ||
@@ -258,44 +371,47 @@ export function StudyForm({
       >
         작성한 내용이 선택한 스터디의 내용으로 바뀝니다.
       </Modal>
-      {/*
-        **무엇을 만드는지부터 적고 날짜는 마지막에 받는다.** 제목·소개를 쓰기 전에 마감일을 묻는 것은
-        운영자가 아직 정하지 않은 것을 먼저 묻는 일이다.
-      */}
       <div data-anno='11'>
-        <ProgramField mode={mode} value={value} onChange={replace} />
-        {mode === 'create' && value.programMode === 'new' && value.kind === 'study' && (
-          <Select
-            data-anno='reuse:2'
-            aria-label='지난 스터디 불러오기'
-            value={value.sourceId ?? ''}
-            onChange={(event) => {
-              const source = studies.find((study) => study.id === event.target.value);
+        <ProgramField mode={mode} value={value} onChange={value.sourceId ? replace : onChange} />
+      </div>
+      {mode === 'create' && value.programMode === 'new' && value.kind === 'study' && (
+        <div data-anno='reuse:2'>
+          <CopyableStudySearch
+            sourceId={value.sourceId}
+            onSelect={(id) => {
+              const source = studies.find((study) => study.id === id);
               replace(source ? copyStudyForm(source) : EMPTY_FORM);
             }}
-          >
-            <option value=''>지난 스터디 불러오기 (선택)</option>
-            {studies
-              .filter(canCopyStudy)
-              .sort((a, b) => b.study_id - a.study_id)
-              .map((study) => (
-                <option key={study.id} value={study.id}>
-                  {tx(study.title)} · #{study.study_id}
-                </option>
-              ))}
-          </Select>
-        )}
+          />
+        </div>
+      )}
+
+      <div data-anno='4'>
+        <CategoryField value={value.category} error={errors.category} onChange={(next) => set('category', next)} />
       </div>
+
+      {mode === 'create' && value.kind === 'club' && (
+        <div data-anno='20'>
+          <Input
+            label='프로그램 제목'
+            required
+            value={value.programTitle}
+            onChange={(ev) => set('programTitle', ev.target.value)}
+            error={errors.programTitle}
+            help='다음 달 기수에도 그대로 쓰는 클럽 이름입니다. 연월은 빼 주세요.'
+            labelHint={<CharCount len={value.programTitle.trim().length} max={TITLE_MAX_LENGTH} />}
+          />
+        </div>
+      )}
 
       <div data-anno='2'>
         <Input
-          label='제목'
+          label='스터디 제목'
           required
           value={value.title}
           onChange={(ev) => set('title', ev.target.value)}
-          placeholder='AI 논문 스터디'
           error={errors.title}
-          labelHint={<CharCount anno='2-1' len={titleWidth(value.title.trim())} max={TITLE_MAX_WIDTH} />}
+          labelHint={<CharCount anno='2-1' len={value.title.trim().length} max={TITLE_MAX_LENGTH} />}
         />
       </div>
 
@@ -311,31 +427,13 @@ export function StudyForm({
         />
       </div>
 
-      <div data-anno='17'>
-        <ThumbnailField value={value.thumbnail} onChange={(next) => set('thumbnail', next)} />
-      </div>
-
-      <div data-anno='4'>
-        <CategoryField value={value.category} error={errors.category} onChange={(next) => set('category', next)} />
-      </div>
-
-      <div data-anno='5'>
-        <Textarea
-          label='상세 설명'
-          rows={8}
-          value={value.description}
-          onChange={(ev) => set('description', ev.target.value)}
-          helper={MARKDOWN_HINT}
-        />
-      </div>
-
       <div data-anno='6'>
         <Input
           label='진행 일정'
           value={value.schedule}
           onChange={(ev) => set('schedule', ev.target.value)}
           placeholder='매주 목 20:00 KST · 8주 과정'
-          labelHint={<span data-anno='6-1'>비우면 신청 화면에 일정 미정으로 안내합니다</span>}
+          help={value.kind === 'study' ? '입력하면 신청 폼에 일정 참여 확인 문항이 자동으로 추가됩니다.' : undefined}
         />
       </div>
 
@@ -347,17 +445,29 @@ export function StudyForm({
         />
       </div>
 
-      <div className='grid gap-3 sm:grid-cols-2'>
-        <div data-anno='7'>
+      <p data-anno='21' className='type-label-sm text-fg-muted'>
+        입력 일시 기준은 {zoneLabel(zone, 'ko')}입니다.
+      </p>
+
+      {value.kind === 'study' && (
+        <div data-anno='18' className='grid gap-3 sm:grid-cols-2'>
           <DatePicker
-            label='모집 마감일'
-            required
-            value={value.deadline}
-            onChange={(value) => set('deadline', value)}
-            error={errors.deadline}
+            label='킥오프 일자'
+            max={value.startAt || undefined}
+            value={value.kickoffAt}
+            onChange={(v) => set('kickoffAt', v)}
+            error={errors.kickoffAt}
+          />
+          <TimePicker
+            label='킥오프 시각'
+            value={value.kickoffTime}
+            onChange={(v) => set('kickoffTime', v)}
+            error={errors.kickoffTime}
           />
         </div>
+      )}
 
+      <div className='grid gap-3 sm:grid-cols-2'>
         <div data-anno='10'>
           <Input
             label='모집 정원'
@@ -381,21 +491,61 @@ export function StudyForm({
             }
           />
         </div>
+
+        <div data-anno='7'>
+          <DatePicker
+            label='모집 마감일'
+            required
+            value={value.deadline}
+            onChange={(value) => set('deadline', value)}
+            error={errors.deadline}
+            help='신청폼 등록 후 스터디를 공개하면 모집이 시작됩니다.'
+          />
+        </div>
       </div>
 
-      {/*
-        진행 시작일은 「모집 마감일」(신청 언제까지)·「진행 일정」(어떤 요일·몇 주짜리인지 알리는 문구)과
-        다른 값이다 — 실제로 모임이 시작하는 날짜 하나다. 셋 다 선택 입력이라 등록 시점에 비워도 된다.
-      */}
       <div className='grid gap-3 sm:grid-cols-2'>
         <div data-anno='13'>
           <DatePicker
             label='진행 시작일'
+            required={value.kind === 'club'}
+            help={value.kind === 'club' ? '기본값은 다음 달 첫 월요일입니다. 클럽 날짜는 한국 시간입니다.' : undefined}
+            min={value.kind === 'study' ? value.kickoffAt || undefined : undefined}
             value={value.startAt}
             onChange={(value) => set('startAt', value)}
-            helper='모임이 실제로 시작하는 날. 미정이면 비워 둡니다'
+            error={errors.startAt}
           />
         </div>
+
+        <div data-anno='19'>
+          <DatePicker
+            label='진행 종료일'
+            required={value.kind === 'club'}
+            help={
+              value.kind === 'club'
+                ? '기본값은 그다음 달 첫 월요일 전날입니다. 이날까지 출석 칸이 생깁니다.'
+                : '이날까지 진행하고, 다음 날 0시에 참여자가 완료로 바뀝니다. 비우면 끝나지 않습니다'
+            }
+            min={value.startAt || undefined}
+            value={value.endAt}
+            onChange={(v) => set('endAt', v)}
+            error={errors.endAt}
+          />
+        </div>
+      </div>
+
+      <div data-anno='5'>
+        <MarkdownEditor
+          label='상세 설명'
+          value={value.description}
+          onChange={(next) => set('description', next)}
+          help={MARKDOWN_HINT}
+          renderPreview={(text) => <MarkdownLite text={text} className='type-body-md text-fg-secondary' />}
+        />
+      </div>
+
+      <div data-anno='17'>
+        <ThumbnailField value={value.thumbnail} onChange={(next) => set('thumbnail', next)} />
       </div>
 
       <div data-anno='14'>
@@ -405,7 +555,6 @@ export function StudyForm({
           onChange={(ev) => set('discordUrl', ev.target.value)}
           placeholder='https://discord.com/channels/…'
           error={errors.discordUrl}
-          labelHint={<span data-anno='14-1'>채널을 아직 안 만들었으면 비워 둡니다</span>}
         />
       </div>
 
@@ -432,11 +581,15 @@ export function StudyForm({
  */
 export function ThumbnailField({ value, onChange }: { value: string; onChange: (next: string) => void }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const [problem, setProblem] = useState<string | null>(null);
 
   function pick(ev: ChangeEvent<HTMLInputElement>) {
     const file = ev.target.files?.[0];
     ev.target.value = ''; // 같은 파일을 다시 골라도 onChange 가 일어나게 비워 둔다
     if (!file) return;
+    const invalid = imageFileProblem(file);
+    setProblem(invalid);
+    if (invalid) return;
     if (value.startsWith('blob:')) URL.revokeObjectURL(value); // 미리보기 하나만 살아 있으면 된다
     onChange(URL.createObjectURL(file));
   }
@@ -448,7 +601,14 @@ export function ThumbnailField({ value, onChange }: { value: string; onChange: (
 
   return (
     <div className='flex flex-col gap-1.5'>
-      <span className='type-label-lg text-neutral-800'>썸네일</span>
+      <span className='flex items-center gap-1'>
+        <span className='type-label-lg text-fg'>썸네일</span>
+        <HelpPopover label='썸네일 설명' className='-my-0.5'>
+          <span className='block'>비우면 카테고리에 맞는 기본 이미지가 쓰입니다.</span>
+          <span className='mt-1 block'>JPG · PNG · WEBP, 5MB 이하.</span>
+          <span className='mt-1 block'>카드에서는 가운데를 잘라 보여 주므로 정사각형을 권장합니다.</span>
+        </HelpPopover>
+      </span>
       <div className='flex items-center gap-3'>
         {value ? (
           // eslint-disable-next-line @next/next/no-img-element -- blob: 미리보기는 next/image 최적화 대상이 아니다
@@ -474,10 +634,14 @@ export function ThumbnailField({ value, onChange }: { value: string; onChange: (
               </Button>
             )}
           </div>
-          <span className='type-label-sm text-fg-muted'>비우면 카테고리에 맞는 기본 이미지가 쓰입니다</span>
         </div>
-        <input ref={inputRef} type='file' accept='image/*' onChange={pick} className='hidden' />
+        <input ref={inputRef} type='file' accept={IMAGE_ACCEPT} onChange={pick} className='hidden' />
       </div>
+      {problem && (
+        <p role='alert' className='type-label-sm text-error-700'>
+          {problem}
+        </p>
+      )}
     </div>
   );
 }
@@ -504,7 +668,7 @@ function CategoryField({
         <span className='ml-0.5 text-error-600'>*</span>
       </span>
 
-      <div role='radiogroup' aria-label='카테고리' className='flex flex-wrap gap-1.5'>
+      <div role='radiogroup' aria-label='카테고리' aria-invalid={error ? true : undefined} className='flex flex-wrap gap-1.5'>
         {STUDY_CATEGORIES.map((c) => {
           const on = value === c;
           return (
@@ -560,30 +724,40 @@ function ProgramField({
 
   return (
     <div className='flex flex-col gap-2'>
-      <span className='type-label-lg text-neutral-800'>
-        프로그램
-        <span className='ml-0.5 text-error-600'>*</span>
+      <span className='flex items-center gap-1'>
+        <span className='type-label-lg text-neutral-800'>
+          스터디 종류
+          <span className='ml-0.5 text-error-600'>*</span>
+        </span>
+        <span data-anno='12-1' className='inline-flex'>
+          <HelpPopover label='스터디 종류 설명' className='-my-0.5'>
+            <span className='mb-1 block text-fg'>매달 반복한다면 클럽으로 선택해 주세요.</span>
+            <span className='block'>
+              스터디: 정해진 미팅 시각에 모여 진행합니다. 반별 네비게이터가 크루의 출석을 기록합니다.
+            </span>
+            <span className='mt-1 block'>
+              클럽: 크루가 매일 참여를 인증하며 한 달씩 이어 갑니다. 네비게이터 없이 캡틴이 운영합니다.
+            </span>
+            <span className='mt-1 block'>종류는 바꿀 수 없습니다.</span>
+          </HelpPopover>
+        </span>
       </span>
       <div className='flex flex-wrap items-center gap-2 type-body-sm'>
-        <span className='type-label-sm text-fg-muted'>종류</span>
-        <div role='radiogroup' aria-label='종류' className='inline-flex gap-1'>
-          {(['study', 'club'] as StudyKind[]).map((k) => (
-            <FilterChip
-              key={k}
-              role='radio'
-              selected={value.kind === k}
-              selectMode='single'
-              onClick={() => onChange({ ...(value.sourceId && k !== value.kind ? EMPTY_FORM : value), kind: k })}
-            >
-              {KIND_LABEL[k]}
-            </FilterChip>
-          ))}
-        </div>
-        <span data-anno='12-1' className='type-label-sm text-fg-muted'>
-          {value.kind === 'club'
-            ? '첫 기수를 만듭니다. 다음 기수부터는 클럽 운영에서 매달 만듭니다'
-            : '한 번 모집해 한 번 진행'}
-        </span>
+        <Segmented
+          aria-label='스터디 종류'
+          selectionRole='radio'
+          size='sm'
+          fullWidth
+          options={(['study', 'club'] as StudyKind[]).map((k) => ({ value: k, label: KIND_LABEL[k] }))}
+          value={value.kind}
+          onChange={(k) => {
+            if (k === value.kind) return;
+            const base = value.sourceId ? EMPTY_FORM : value;
+            // 클럽은 다음 달 기간을 채우고, 스터디로 돌아오면 채운 날짜를 비운다
+            const period = k === 'club' ? firstCohortPeriod() : { startAt: '', endAt: '' };
+            onChange({ ...base, ...period, kind: k });
+          }}
+        />
       </div>
     </div>
   );

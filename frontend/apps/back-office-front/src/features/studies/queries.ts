@@ -1,12 +1,18 @@
+import { seoulDay } from '@studyclub/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
+  closeRecruitment,
   closeStudy,
-  clubPrograms,
+  clubCohorts,
+  clubPeriod,
+  createNextCohort,
   createStudy,
   deleteStudy,
   linkStudyDiscord,
+  nextCohortPreview,
   publishStudy,
+  reopenRecruitment,
   studyDetail,
   updateStudy,
 } from '@/features/studies/repository';
@@ -33,18 +39,19 @@ export const studyKeys = {
 /** 프로그램 목록은 스터디 목록과 따로 무효화된다 — 등록으로 늘어나는 건 같지만 필터·페이지가 없다. */
 export const programKeys = {
   all: ['study-programs'] as const,
-  clubs: () => [...programKeys.all, 'CLUB'] as const,
 };
 
-/**
- * 기수를 붙일 수 있는 클럽 목록. 등록 모달이 열려 있을 때만 쓰므로 `enabled` 로 꺼 둔다 —
- * 정보 탭에서는 부를 이유가 없다.
- */
-export function useClubPrograms(enabled: boolean) {
+/** 같은 클럽의 기수 — 달(「YYYY-MM」, 오래된 것부터)과 그 달의 스터디 ID. 시작일이 없는 기수는 뺀다. */
+export function useClubCohorts(programId: number, programTitle: string, enabled = true) {
   return useQuery({
-    queryKey: programKeys.clubs(),
-    queryFn: () => clubPrograms(),
-    select: (page) => page.items,
+    queryKey: [...programKeys.all, programId, 'cohorts'] as const,
+    queryFn: () => clubCohorts(programId, programTitle),
+    select: (items) =>
+      items
+        .flatMap((s) =>
+          s.startAt ? [{ studyId: s.studyId, month: s.cohortMonth ?? seoulDay(s.startAt).slice(0, 7) }] : [],
+        )
+        .sort((a, b) => a.month.localeCompare(b.month)),
     enabled,
   });
 }
@@ -53,11 +60,24 @@ export function useClubPrograms(enabled: boolean) {
  * 상세·수정·삭제는 백오피스 경로(`/api/admin/studies/{id}`)를 쓴다 — 캡틴만 통과하고, 상세는 DRAFT 도 보인다.
  * 사용자 사이트(`/api/studies/{id}`)는 네비게이터용 상세·수정을 따로 받는다. 서버 로직은 같다.
  */
-export function useStudyDetail(studyId: number) {
+export function useStudyDetail(studyId: number, options: { enabled?: boolean; staleTime?: number } = {}) {
   const zone = useDisplayTimeZone();
   return useQuery({
     queryKey: [...studyKeys.detail(studyId), zone],
     queryFn: () => studyDetail(studyId),
+    retry: false,
+    ...options,
+  });
+}
+
+export function useClubPeriod(enabled: boolean) {
+  return useQuery({ queryKey: [...studyKeys.all, 'club-period'], queryFn: clubPeriod, enabled, retry: false });
+}
+
+export function useNextCohortPreview(studyId: number) {
+  return useQuery({
+    queryKey: [...studyKeys.detail(studyId), 'next-cohort'],
+    queryFn: () => nextCohortPreview(studyId),
     retry: false,
   });
 }
@@ -79,11 +99,27 @@ export function useCreateStudy() {
 
 /** 바뀐 필드만 관리자 수정 API에 보낸다. */
 export function useUpdateStudy(studyId: number) {
+  const zone = useDisplayTimeZone();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (payload: StudyUpdatePayload) => updateStudy(studyId, payload),
-    // 목록의 정원·마감도 바뀌므로 상세만이 아니라 스터디 전체를 무효화한다
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: studyKeys.all }),
+    mutationFn: ({ patch }: { patch: StudyUpdatePayload; thumbnailUrl: string | null }) => updateStudy(studyId, patch),
+    onSuccess: async (_, { patch, thumbnailUrl }) => {
+      const queryKey = [...studyKeys.detail(studyId), zone];
+      await queryClient.cancelQueries({ queryKey, exact: true });
+      queryClient.setQueryData<ApiStudyDetail>(
+        queryKey,
+        (detail) =>
+          detail && {
+            ...detail,
+            title: patch.title ?? detail.title,
+            oneLineSummary: patch.oneLineSummary ?? detail.oneLineSummary,
+            description: patch.description ?? detail.description,
+            category: patch.category ?? detail.category,
+            thumbnailUrl: patch.thumbnailFileId === undefined ? detail.thumbnailUrl : thumbnailUrl,
+          },
+      );
+      await queryClient.invalidateQueries({ queryKey: studyKeys.all });
+    },
   });
 }
 
@@ -113,7 +149,7 @@ export function useLinkStudyDiscord(studyId: number) {
       await queryClient.cancelQueries({ queryKey });
       queryClient.setQueriesData<ApiStudyDetail>(
         { queryKey, exact: false, predicate: (q) => q.queryKey.length === 4 && q.queryKey[3] !== 'attendance-summary' },
-        (detail) => (detail ? { ...detail, discordLinked: true } : detail),
+        (detail) => (detail ? { ...detail, discordLinked: true, canLinkDiscord: false } : detail),
       );
       return queryClient.invalidateQueries({ queryKey });
     },
@@ -142,10 +178,39 @@ export function usePublishStudy() {
  * 운영 종료 — `POST /api/admin/studies/{id}/close`. 종료(ENDED) → 운영 종료(CLOSED), 되돌릴 수 없다.
  * 목록은 서버 컴포넌트가 받으므로 부른 쪽이 `router.refresh()` 로 다시 받는다.
  */
+/** 다음 달 기수 만들기. 이번 기수 상세(`canCreateNextCohort`)와 출석 탭의 달 넘기기(같은 클럽의 기수)가 함께 바뀐다. */
+export function useCreateNextCohort(studyId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (capacity: number | null) => createNextCohort(studyId, capacity),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: studyKeys.all }),
+        queryClient.invalidateQueries({ queryKey: programKeys.all }),
+      ]),
+  });
+}
+
 export function useCloseStudy(studyId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => closeStudy(studyId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: studyKeys.all }),
+  });
+}
+
+export function useCloseRecruitment(studyId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => closeRecruitment(studyId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: studyKeys.all }),
+  });
+}
+
+export function useReopenRecruitment(studyId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { recruitDeadline: string; capacity: number | null }) => reopenRecruitment(studyId, payload),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: studyKeys.all }),
   });
 }

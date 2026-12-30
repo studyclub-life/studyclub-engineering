@@ -21,6 +21,7 @@ import com.studyclub.domain.participant.ParticipantStatus;
 import com.studyclub.domain.participant.StudyParticipant;
 import com.studyclub.domain.participant.StudyParticipantJoined;
 import com.studyclub.domain.participant.StudyParticipantRepository;
+import com.studyclub.domain.study.GroupType;
 import com.studyclub.domain.study.Study;
 import com.studyclub.domain.study.StudyGroup;
 import com.studyclub.domain.study.StudyGroupRepository;
@@ -99,8 +100,7 @@ public class StudyApplicationService {
         if (studyApplicationRepository.existsByStudyIdAndAccountId(studyId, accountId)) {
             throw new BusinessException(ErrorCode.CONFLICT, "이미 신청한 스터디입니다.");
         }
-        if (studyParticipantRepository.existsByStudyIdAndAccountIdAndStatusIn(
-                studyId, accountId, List.of(ParticipantStatus.ACTIVE))) {
+        if (isParticipating(accountId, studyId)) {
             throw new BusinessException(ErrorCode.CONFLICT, "이미 참여 중인 스터디입니다.");
         }
         // 신청은 OPEN 에서만 받는다. isPubliclyVisible() 은 「DRAFT 가 아니다」(조회 공개)라 진행 중·종료도 참이다
@@ -118,8 +118,7 @@ public class StudyApplicationService {
         List<ApplicationQuestionSnapshot> questionsSnapshot =
                 ApplicationQuestionSnapshot.snapshotOf(questions);
         checkQuestionVersion(request.questionVersion(), questionsSnapshot);
-        StudyApplicationAnswer answer =
-                normalizeAnswer(study, request, account.getDiscordNickname(), questions);
+        StudyApplicationAnswer answer = normalizeAnswer(study, request, questions);
         StudyApplication application =
                 StudyApplication.builder()
                         .accountId(accountId)
@@ -130,7 +129,7 @@ public class StudyApplicationService {
 
         StudyApplication saved = studyApplicationRepository.save(application);
         StudyParticipant participant = joinRoster(accountId, studyId);
-        account.changeDiscordNickname(answer.discordNickname());
+        account.fillDiscordNicknameIfAbsent(answer.discordNickname());
         eventPublisher.publishEvent(
                 StudyApplicationSubmitted.of(
                         saved.getId(),
@@ -147,7 +146,8 @@ public class StudyApplicationService {
     }
 
     // 신청서는 열려 있는 모집 회차(없으면 가장 최근 회차) 것을 먼저 보고, 없으면 이 스터디 다른 회차의 것을 본다.
-    // 제출이 스터디 전체로 중복을 막으므로 applied 도 스터디 전체 기준이다
+    // 제출이 스터디 전체로 중복을 막으므로 applied 도 스터디 전체 기준이다.
+    // 신청서가 없어도 참여 중이면(이어서 참여) applied 다 — 화면이 409 가 날 신청하기를 열지 않게
     @Transactional(readOnly = true)
     public MyStudyApplicationResponse findMine(Long accountId, Long studyId) {
         // 탈퇴해도 신청서는 남는다 — 계정이 지워진 토큰으로는 조회하지 못하게 submit 과 같이 401
@@ -176,7 +176,18 @@ public class StudyApplicationService {
                                         application.getId(),
                                         application.getCreatedAt(),
                                         withdrawn))
-                .orElseGet(() -> new MyStudyApplicationResponse(false, null, null, withdrawn));
+                .orElseGet(
+                        () ->
+                                new MyStudyApplicationResponse(
+                                        isParticipating(accountId, studyId),
+                                        null,
+                                        null,
+                                        withdrawn));
+    }
+
+    private boolean isParticipating(Long accountId, Long studyId) {
+        return studyParticipantRepository.existsByStudyIdAndAccountIdAndStatusIn(
+                studyId, accountId, List.of(ParticipantStatus.ACTIVE));
     }
 
     private boolean isWithdrawn(Long accountId, Long studyId) {
@@ -244,35 +255,32 @@ public class StudyApplicationService {
                                                 accountId, studyId, defaultGroupId(studyId), now)));
     }
 
+    // 기본 반은 처음 만든 일반 반이다 — 킥오프 반에는 신청자를 넣지 않는다 (반 삭제 · 참여 명단과 같은 기준).
     // 기본 반이 없는 스터디(기본 반을 만들기 전에 등록된 것)는 첫 신청 때 만든다.
     // 모집 회차 행을 잠근 뒤라 같은 스터디의 첫 신청 둘이 기본 반을 두 개 만들지 않는다
     private Long defaultGroupId(Long studyId) {
         return studyGroupRepository
-                .findFirstByStudyIdOrderByIdAsc(studyId)
+                .findFirstByStudyIdAndGroupTypeOrderByIdAsc(studyId, GroupType.REGULAR)
                 .orElseGet(() -> studyGroupRepository.save(StudyGroup.defaultOf(studyId)))
                 .getId();
     }
 
-    /**
-     * @param accountNickname 연동할 때 디스코드에서 받아 둔 서버 별명. 있으면 요청 값 대신 이것을 쓴다 — 신청 폼 별명 칸은 읽기 전용이라 요청 값이
-     *     다르면 화면을 거치지 않은 값이다. 그 전에 연동해 아직 없는 계정만 요청 값을 받는다
-     */
+    /** 별명은 요청 값을 신청서에 남긴다. 신청 폼은 계정 별명으로 미리 채우고 지원자가 고칠 수 있다. */
     private StudyApplicationAnswer normalizeAnswer(
             Study study,
             SubmitStudyApplicationRequest request,
-            String accountNickname,
             List<ApplicationFormQuestion> questions) {
-        boolean hasSchedule = study.getSchedule() != null && !study.getSchedule().isBlank();
-        String nickname =
-                accountNickname != null && !accountNickname.isBlank()
-                        ? accountNickname
-                        : request.discordNickname();
+        boolean club = studyRepository.isClub(study.getId());
         return StudyApplicationAnswer.create(
-                nickname,
-                request.availableDays(),
-                request.scheduleAgreed(),
+                request.discordNickname(),
+                // 클럽(POL-0012)이거나 캡틴이 문항을 끈 폼이면 실려 온 값(예전 화면)은 검사 없이 버린다
+                !club && formQuestionReader.asksAvailableDays(study)
+                        ? request.availableDays()
+                        : null,
+                // 클럽은 받지 않는다 — 문항을 보여 주던 예전 화면이 보낸 값은 버린다
+                club ? null : request.scheduleAgreed(),
                 request.answers(),
-                hasSchedule,
+                study.requiresScheduleAgreement(club),
                 questions);
     }
 

@@ -7,6 +7,7 @@ import {
   EMPTY_FORM,
   StudyForm,
   copyStudyForm,
+  focusFirstInvalid,
   studyToForm,
   validateStudyForm,
   type StudyFormErrors,
@@ -48,6 +49,7 @@ export function StudyCreateDialog({
   const editing = Boolean(study);
   const [form, setForm] = useState<StudyFormValues>(EMPTY_FORM);
   const dirty = useRef(false);
+  const formRef = useRef<HTMLDivElement>(null);
   const [errors, setErrors] = useState<StudyFormErrors>({});
   const [saving, setSaving] = useState(false);
   const router = useRouter();
@@ -74,7 +76,10 @@ export function StudyCreateDialog({
   async function handleSubmit() {
     const e = validateStudyForm(form);
     setErrors(e);
-    if (Object.keys(e).length > 0) return;
+    if (Object.keys(e).length > 0) {
+      requestAnimationFrame(() => focusFirstInvalid(formRef.current));
+      return;
+    }
 
     if (saving) return;
     setSaving(true);
@@ -85,14 +90,14 @@ export function StudyCreateDialog({
       const draft = !editing ? await saveReusedDraft(form, source, zone) : undefined;
       if (study) saveRecruitmentZones(study.id, form.recruitmentTimeZones);
       close();
-      toast.success(editing ? '저장되었습니다' : '미공개로 등록되었습니다');
-      if (draft) router.push(`/proto/console/studies/${draft.study_id}`);
+      toast.success(editing ? '저장되었습니다' : '등록되었습니다');
+      if (draft) router.push(`/proto/console/studies/${draft.study_id}?tab=form`);
     } catch (error) {
       if (error instanceof RangeError) {
         setErrors({ deadline: error.message });
         return;
       }
-      setSaveError('저장하지 못했어요. 다시 시도해 주세요.');
+      setSaveError(editing ? '저장하지 못했습니다. 잠시 후 다시 시도해 주세요.' : '등록하지 못했습니다. 잠시 후 다시 시도해 주세요.');
     } finally {
       setSaving(false);
     }
@@ -109,21 +114,27 @@ export function StudyCreateDialog({
         footer={
           <>
             <Button data-anno='9 reuse:3' onClick={handleSubmit} loading={saving}>
-              {editing ? '저장' : '미공개로 등록'}
+              {editing ? '저장' : '등록'}
             </Button>
           </>
         }
       >
-        {saveError && <p role='alert'>{saveError}</p>}
-        <StudyForm
-          mode={editing ? 'edit' : 'create'}
-          value={form}
-          errors={errors}
-          onChange={(next) => {
-            dirty.current = true;
-            setForm(next);
-          }}
-        />
+        {saveError && (
+          <p role='alert' className='mb-3 rounded-control bg-error-50 px-3 py-2 type-body-sm text-error-700'>
+            {saveError}
+          </p>
+        )}
+        <div ref={formRef}>
+          <StudyForm
+            mode={editing ? 'edit' : 'create'}
+            value={form}
+            errors={errors}
+            onChange={(next) => {
+              dirty.current = true;
+              setForm(next);
+            }}
+          />
+        </div>
       </Modal>
     </>
   );
