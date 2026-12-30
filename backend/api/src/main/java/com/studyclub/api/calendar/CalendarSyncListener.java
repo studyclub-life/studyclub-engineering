@@ -8,6 +8,8 @@ import com.studyclub.domain.participant.StudyParticipant;
 import com.studyclub.domain.participant.StudyParticipantJoined;
 import com.studyclub.domain.participant.StudyParticipantRepository;
 import com.studyclub.domain.participant.StudyParticipantWithdrawn;
+import com.studyclub.domain.study.StudyGroup;
+import com.studyclub.domain.study.StudyGroupRepository;
 import com.studyclub.domain.study.StudyMeetingChanged;
 import java.util.List;
 import org.springframework.scheduling.annotation.Async;
@@ -27,31 +29,39 @@ public class CalendarSyncListener {
     private final CalendarConnectionRepository connectionRepository;
     private final StudyParticipantRepository participantRepository;
     private final CalendarSyncService syncService;
+    private final StudyGroupRepository groupRepository;
 
     public CalendarSyncListener(
             CalendarConnectionRepository connectionRepository,
             StudyParticipantRepository participantRepository,
-            CalendarSyncService syncService) {
+            CalendarSyncService syncService,
+            StudyGroupRepository groupRepository) {
         this.connectionRepository = connectionRepository;
         this.participantRepository = participantRepository;
         this.syncService = syncService;
+        this.groupRepository = groupRepository;
     }
 
-    /** 그 분반의 {@code ACTIVE} 참여자 연동만. 다른 분반 · 다른 스터디 사용자는 Google 을 부르지 않는다. */
+    /** 정규 회차는 해당 분반, 공통 킥오프는 해당 스터디의 {@code ACTIVE} 참여자 연동을 대조한다. */
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onStudyMeetingChanged(StudyMeetingChanged event) {
         if (event.studyGroupId() == null) {
             return;
         }
+        boolean kickoff =
+                groupRepository
+                        .findById(event.studyGroupId())
+                        .map(StudyGroup::isKickoff)
+                        .orElse(false);
+        List<StudyParticipant> participants =
+                kickoff
+                        ? participantRepository.findByStudyIdAndStatusIn(
+                                event.studyId(), List.of(ParticipantStatus.ACTIVE))
+                        : participantRepository.findByStudyGroupIdAndStatusIn(
+                                event.studyGroupId(), List.of(ParticipantStatus.ACTIVE));
         List<Long> accountIds =
-                participantRepository
-                        .findByStudyGroupIdAndStatusIn(
-                                event.studyGroupId(), List.of(ParticipantStatus.ACTIVE))
-                        .stream()
-                        .map(StudyParticipant::getAccountId)
-                        .distinct()
-                        .toList();
+                participants.stream().map(StudyParticipant::getAccountId).distinct().toList();
         if (accountIds.isEmpty()) {
             return;
         }

@@ -73,7 +73,7 @@
 ## 용어와 판정
 
 - **연동 대상 스터디(N)**: 내 명부 행이 `ACTIVE` 이고 [내 스터디](../my-studies/spec.md) 의 `relation ∈ {UPCOMING, ONGOING}` 인 스터디. 같은 메서드로 계산한다 (`Study` · `StudyParticipant` 의 기존 판정을 재사용하고 새로 만들지 않는다)
-- **내 분반 회차**: 그 스터디에서 내 `STUDY_PARTICIPANT.STUDY_GROUP_ID` 반의 `STUDY_MEETING` (킥오프 포함)
+- **내 분반 회차**: 그 스터디에서 내 `STUDY_PARTICIPANT.STUDY_GROUP_ID` 반의 `STUDY_MEETING`과 스터디 공통 `GROUP_TYPE=KICKOFF` 반의 킥오프 회차. 정규 회차 변경은 해당 분반 참여자에게, 킥오프 변경은 해당 스터디의 전체 `ACTIVE` 참여자에게 동기화한다.
 - **대상 일정(M)**: 연동 대상 스터디의 내 분반 회차 중 **종료 전**인 것. 종료 = `SCHEDULED_AT + 1시간`. 현재 주·목록 탭·역할 필터와 무관하다
 - **일정 내용**(PRD §1-2 「정책」)
   - 제목: 스터디명, 회차 표시(킥오프는 「킥오프」, 정규는 N회차), 회차 제목 순으로 잇고 같은 문구는 한 번만 쓴다. 회차 번호는 [study-meeting](../study-meeting/spec.md) 의 계산 규칙(킥오프 0, 정규는 `SCHEDULED_AT` 순번)을 따른다
