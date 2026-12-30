@@ -161,13 +161,13 @@ describe('분반 · 완주 · 행사 · 문의', () => {
     const club = { ...STUDY_SUBJECT, studyKind: 'CLUB' as const, groupName: null };
     const result = of('STUDY_COMPLETED', { participantId: 1, cohortMonth: '2026-08' }, club);
     expect(notificationMessage(result, 'ko')).toBe(
-      '2026년 8월 기수를 완주했어요. 내 스터디룸에서 참여 기록을 확인해 주세요.',
+      '2026년 8월 기수를 완주했어요. 내 스터디에서 참여 기록을 확인해 주세요.',
     );
     expect(notificationMessage(result, 'en')).toBe(
       'You completed the August 2026 cohort. View your history in My study room.',
     );
     expect(notificationMessage(of('STUDY_COMPLETED', { participantId: 1 }, club), 'ko')).toBe(
-      '클럽을 완주했어요. 내 스터디룸에서 참여 기록을 확인해 주세요.',
+      '클럽을 완주했어요. 내 스터디에서 참여 기록을 확인해 주세요.',
     );
     expect(notificationMessage(of('STUDY_COMPLETED', { participantId: 1, cohortMonth: null }), 'en')).toBe(
       'You completed the study! View your participation history.',

@@ -49,6 +49,7 @@ class WebNotificationApiIntegrationTest {
     private static final Long OTHER = 7102L;
     private static final Long CAPTAIN = 7103L;
     private static final Long NOT_ONBOARDED = 7104L;
+    private static final Long NEEDS_PROFILE = 7105L;
 
     @Autowired TestRestTemplate rest;
     @Autowired JwtService jwt;
@@ -127,14 +128,50 @@ class WebNotificationApiIntegrationTest {
     }
 
     @Test
+    @DisplayName("최초 온보딩을 마친 기존 회원은 프로필 보충 전에도 알림 조회와 읽음 처리가 가능하다")
+    void notificationsBeforeProfileCompletion() {
+        account(NEEDS_PROFILE, "profile@wn-test.com", true);
+        jdbc.update("UPDATE ACCOUNT SET REAL_NAME = NULL WHERE ID = ?", NEEDS_PROFILE);
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        WebNotification notice = receivedNotice(NEEDS_PROFILE, 9002L, now);
+        joined(NEEDS_PROFILE, now.minusSeconds(10));
+
+        String base = "/api/me/notifications";
+        String item = base + "/" + notice.getId();
+        assertThat(get(base, NEEDS_PROFILE).getBody()).containsEntry("totalCount", 2);
+        assertThat(get(base + "/unread-count", NEEDS_PROFILE).getBody())
+                .containsEntry("unreadCount", 2);
+        assertThat(get(item + "/content", NEEDS_PROFILE).getBody()).containsEntry("body", "본문");
+        assertThat(put(item + "/read", NEEDS_PROFILE).getBody()).containsEntry("unreadCount", 1);
+        var readAll =
+                post(base + "/read-all", NEEDS_PROFILE, "44444444-4444-4444-8444-444444444444");
+        assertThat(readAll.getBody())
+                .containsEntry("updatedCount", 1)
+                .containsEntry("unreadCount", 0);
+    }
+
+    @Test
     @DisplayName("실패 - 인증 · 온보딩 · 입력 오류는 정해진 코드로 막힌다")
     void guards() {
         assertThat(rest.getForEntity("/api/me/notifications", Map.class).getStatusCode())
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
 
-        var notOnboarded = get("/api/me/notifications", NOT_ONBOARDED);
-        assertThat(notOnboarded.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(notOnboarded.getBody()).containsEntry("errorCode", "ONBOARDING_REQUIRED");
+        var unread = joined(NOT_ONBOARDED, Instant.now().minusSeconds(30));
+        String url = "/api/me/notifications/" + unread.getId();
+        for (var response :
+                List.of(
+                        get("/api/me/notifications", NOT_ONBOARDED),
+                        get("/api/me/notifications/unread-count", NOT_ONBOARDED),
+                        get(url + "/content", NOT_ONBOARDED),
+                        put(url + "/read", NOT_ONBOARDED),
+                        post(
+                                "/api/me/notifications/read-all",
+                                NOT_ONBOARDED,
+                                "33333333-3333-4333-8333-333333333333"))) {
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+            assertThat(response.getBody()).containsEntry("errorCode", "ONBOARDING_REQUIRED");
+        }
+        assertThat(notifications.findById(unread.getId()).orElseThrow().isRead()).isFalse();
 
         assertThat(get("/api/me/notifications?category=BOGUS", ME).getBody())
                 .containsEntry("errorCode", "INVALID_INPUT");
@@ -216,21 +253,7 @@ class WebNotificationApiIntegrationTest {
     @DisplayName("원문 - 공지는 받는 사람 기록이 있을 때만 주고, 기록이 없거나 원문 없는 유형은 막는다")
     void content() {
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        Timestamp ts = Timestamp.from(now);
-        jdbc.update(
-                "INSERT INTO STUDY_NOTICE (ID, STUDY_ID, STUDY_GROUP_ID, SENDER_ACCOUNT_ID, TITLE, BODY,"
-                        + " SEND_EMAIL, SEND_DISCORD, DISCORD_STATUS, CREATED_AT, UPDATED_AT)"
-                        + " VALUES (9001, 1, 1, ?, '제목', '본문', TRUE, FALSE, 'NOT_REQUESTED', ?, ?)",
-                OTHER,
-                ts,
-                ts);
-        jdbc.update(
-                "INSERT INTO STUDY_NOTICE_RECIPIENT (NOTICE_ID, ACCOUNT_ID, DISCORD_MENTIONED,"
-                        + " CREATED_AT, UPDATED_AT) VALUES (9001, ?, FALSE, ?, ?)",
-                ME,
-                ts,
-                ts);
-        WebNotification withRecord = notice(ME, 9001L, now.minusSeconds(30));
+        WebNotification withRecord = receivedNotice(ME, 9001L, now);
         WebNotification noRecord = notice(OTHER, 9001L, now.minusSeconds(20));
         WebNotification joined = joined(ME, now.minusSeconds(10));
 
@@ -329,6 +352,26 @@ class WebNotificationApiIntegrationTest {
     private static List<Integer> ids(ResponseEntity<Map> response) {
         return ((List<Map<String, Object>>) response.getBody().get("items"))
                 .stream().map(item -> (Integer) item.get("id")).toList();
+    }
+
+    private WebNotification receivedNotice(Long accountId, Long noticeId, Instant now) {
+        Timestamp ts = Timestamp.from(now);
+        jdbc.update(
+                "INSERT INTO STUDY_NOTICE (ID, STUDY_ID, STUDY_GROUP_ID, SENDER_ACCOUNT_ID, TITLE, BODY,"
+                        + " SEND_EMAIL, SEND_DISCORD, DISCORD_STATUS, CREATED_AT, UPDATED_AT)"
+                        + " VALUES (?, 1, 1, ?, '제목', '본문', TRUE, FALSE, 'NOT_REQUESTED', ?, ?)",
+                noticeId,
+                OTHER,
+                ts,
+                ts);
+        jdbc.update(
+                "INSERT INTO STUDY_NOTICE_RECIPIENT (NOTICE_ID, ACCOUNT_ID, DISCORD_MENTIONED,"
+                        + " CREATED_AT, UPDATED_AT) VALUES (?, ?, FALSE, ?, ?)",
+                noticeId,
+                accountId,
+                ts,
+                ts);
+        return notice(accountId, noticeId, now.minusSeconds(30));
     }
 
     private void account(Long id, String email, boolean onboarded) {

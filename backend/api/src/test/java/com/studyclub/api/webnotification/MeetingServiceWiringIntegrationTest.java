@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 
 import com.studyclub.api.discord.DiscordAttendanceRequest;
 import com.studyclub.api.discord.DiscordAttendanceService;
+import com.studyclub.api.meeting.MeetingChangedCapture;
 import com.studyclub.api.meeting.StudyMeetingRequests;
 import com.studyclub.api.meeting.StudyMeetingService;
 import com.studyclub.api.study.StudyService;
@@ -46,6 +47,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -61,6 +63,7 @@ import org.springframework.transaction.support.TransactionTemplate;
             "web-notification.poller.enabled=false",
             "web-notification.reconcile.enabled=false"
         })
+@Import(MeetingChangedCapture.class)
 class MeetingServiceWiringIntegrationTest {
     private static final Long ACTOR = 9_001L;
 
@@ -71,6 +74,7 @@ class MeetingServiceWiringIntegrationTest {
     private static final Long C = 7805L;
 
     @Autowired StudyMeetingService service;
+    @Autowired MeetingChangedCapture.Received meetingChanged;
     @Autowired StudyService studyService;
     @Autowired DiscordAttendanceService discord;
     @Autowired StudyDiscordLinkRepository discordLinks;
@@ -182,7 +186,7 @@ class MeetingServiceWiringIntegrationTest {
     }
 
     @Test
-    @DisplayName("A13 예정 시각이 바뀌어야 일시 변경 알림이 가고, 제목만 바꾸거나 같은 시각이면 없다")
+    @DisplayName("A13 제목만 바꾸면 캘린더는 갱신하되, 일시 변경 알림은 시각이 바뀌어야 보낸다")
     void onlyRealRescheduleNotifies() {
         Instant at = days(3);
         service.adminCreate(study.getId(), group.getId(), create(at), ACTOR);
@@ -190,6 +194,9 @@ class MeetingServiceWiringIntegrationTest {
         Long meetingId = meetings.findAll().get(0).getId();
 
         service.adminUpdate(study.getId(), group.getId(), meetingId, update(at, "제목만 변경"), ACTOR);
+        assertThat(meetingChanged.forGroup(group.getId()))
+                .hasSize(2)
+                .allSatisfy(event -> assertThat(event.meta().actorId()).isNull());
         service.adminUpdate(study.getId(), group.getId(), meetingId, update(at, null), ACTOR);
         assertThat(dispatches.count()).isZero();
 
@@ -275,6 +282,10 @@ class MeetingServiceWiringIntegrationTest {
         assertThat(recipients(only(WebNotificationType.MEETINGS_CANCELLED)))
                 .containsExactlyInAnyOrder(A, B);
         assertThat(meetings.count()).isEqualTo(1);
+        assertThat(meetingChanged.forGroup(group.getId()))
+                .hasSize(3)
+                .extracting(event -> event.meta().actorId())
+                .containsOnly(CAPTAIN.toString());
     }
 
     @Test
@@ -344,11 +355,12 @@ class MeetingServiceWiringIntegrationTest {
     @Test
     @DisplayName("지난 킥오프를 보정하거나 미래로 옮겨도 등록·변경 알림을 만들지 않는다")
     void pastKickoffDoesNotNotify() {
-        prepareKickoff(StudyStatus.OPEN);
+        StudyGroup kickoff = prepareKickoff(StudyStatus.OPEN);
         updateKickoff(days(-2));
         updateKickoff(days(-1));
         updateKickoff(days(2));
         assertThat(dispatches.count()).isZero();
+        assertThat(meetingChanged.forGroup(kickoff.getId())).hasSize(3);
     }
 
     @Test
@@ -426,13 +438,13 @@ class MeetingServiceWiringIntegrationTest {
                 > 0;
     }
 
-    private void prepareKickoff(StudyStatus status) {
+    private StudyGroup prepareKickoff(StudyStatus status) {
         jdbc.update(
                 "UPDATE STUDY SET START_AT = ?, STATUS = ? WHERE ID = ?",
                 Timestamp.from(days(8)),
                 status.name(),
                 study.getId());
-        groups.save(StudyGroup.createKickoff(study.getId()));
+        return groups.save(StudyGroup.createKickoff(study.getId()));
     }
 
     private void updateKickoff(Instant at) {

@@ -91,6 +91,28 @@ describe('MemberAccessGuard — 완성 여부를 모르는 옛 세션', () => {
     expect(fetchAccountMock).not.toHaveBeenCalled();
   });
 
+  it('보충 전인 회원도 알림함을 바로 열 수 있다', async () => {
+    window.localStorage.setItem('sc_user', JSON.stringify({ ...account, profileCompleted: false }));
+    open('/ko/my/notifications');
+    await renderGuard();
+
+    expect(await screen.findByText('회원 화면')).toBeInTheDocument();
+    expect(fetchAccountMock).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it('보충 전인 회원이 출석 알림을 누르면 출석부를 열기 전에 보충 입력을 거친다', async () => {
+    const path = '/ko/my/joined/3/schedule/attendance?notification=123';
+    open(path);
+    fetchAccountMock.mockResolvedValue({ ...account, profileCompleted: false });
+    await renderGuard();
+
+    await waitFor(() =>
+      expect(replace).toHaveBeenCalledWith(`/ko/onboarding?step=profile&next=${encodeURIComponent(path)}`),
+    );
+    expect(screen.queryByText('회원 화면')).not.toBeInTheDocument();
+  });
+
   it('확인 중 세션이 끝났다고 하면(401) 로그인으로 보낸다', async () => {
     open('/ko/my/saved');
     fetchAccountMock.mockRejectedValue(new ApiError(401, 'unauthorized'));

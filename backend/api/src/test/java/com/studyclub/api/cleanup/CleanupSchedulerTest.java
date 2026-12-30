@@ -104,7 +104,12 @@ class CleanupSchedulerTest {
                         ctx -> {
                             assertThat(ctx).doesNotHaveBean(CleanupScheduler.class);
                             verifyNoInteractions(
-                                    feedback, storage, audit, analytics, webNotification);
+                                    feedback,
+                                    storage,
+                                    audit,
+                                    analytics,
+                                    webNotification,
+                                    studyViews);
                         });
     }
 

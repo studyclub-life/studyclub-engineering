@@ -34,7 +34,7 @@ const confirmed: ApiEventDetail = {
   ...initial, applyBlockedReason: 'ALREADY_REGISTERED',
   myRegistration: {
     registrationId: 3, status: 'CONFIRMED', channel: 'ONLINE', createdAt: '2026-11-28T12:00:00Z',
-    canAddToCalendar: false, canCancel: true, cancelBlockedReason: null, onlineLinkVisible: false, onlineUrl: null,
+    canAddToCalendar: true, canCancel: true, cancelBlockedReason: null, onlineLinkVisible: false, onlineUrl: null,
   },
 };
 

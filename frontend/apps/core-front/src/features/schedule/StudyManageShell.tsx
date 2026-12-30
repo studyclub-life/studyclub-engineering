@@ -119,7 +119,11 @@ export function StudyManageShell({ children }: { children: ReactNode }) {
 
   const profileCompleted = useProfileCompleted();
   const studyQuery = useStudyDetail(Number(id));
-  const { data: study, isPending, isError } = studyQuery;
+  const groupQuery = useStudyGroupInfo(Number(id));
+  const { data: study, isPending } = studyQuery;
+  const { data: groupInfo, isPending: groupPending } = groupQuery;
+  const notificationId = parseNotificationParam(searchParams.get('notification'));
+  const checking = useNotificationRefresh(notificationId, groupQuery.refetch);
   const club = study?.kind === 'club';
   // 클럽 기수의 첫 탭은 출석 판이다 — 보충 전에 열린 일정 읽기에 들지 않는다
   useEffect(() => {
@@ -128,10 +132,6 @@ export function StudyManageShell({ children }: { children: ReactNode }) {
       router.replace(profileCompletionPath(locale, currentPath()));
     }
   }, [profileCompleted, club, locale, router]);
-  const groupQuery = useStudyGroupInfo(Number(id));
-  const { data: groupInfo, isPending: groupPending, isError: groupError } = groupQuery;
-  const notificationId = parseNotificationParam(searchParams.get('notification'));
-  const checking = useNotificationRefresh(notificationId, groupQuery.refetch);
   // 캡틴 여부는 내 스터디 명부(GET /api/me/studies 의 `captain`)가 정한다 — 회차 응답의 me 에는 캡틴 표시가 없다
   const { data: myStudies } = useJoinedStudyMemberships();
   const { data: retroStatus } = useRetroStatus(Number(id), groupInfo?.studyGroup.id);
@@ -158,19 +158,18 @@ export function StudyManageShell({ children }: { children: ReactNode }) {
     else router.push(to);
   }
 
-  if (!ready || isPending || groupPending || (viewingOther && otherGroupQuery.isPending)) {
+  if (!ready || (!profileCompleted && club) || isPending || groupPending || (viewingOther && otherGroupQuery.isPending)) {
     return <div className='px-6 py-16 text-center type-body-sm text-fg-secondary'>불러오는 중…</div>;
   }
 
-  // 알림에서 온 길이면 「알림 대상 조회 불가」 — 읽음은 부르지 않는다 (PRD §2-7)
-  if (notificationId !== null && (isError || !study || groupError || !groupInfo || !viewInfo)) {
+  // 알림에서 진입하면 이전에 받아 둔 정보만으로 읽음 처리하지 않는다 (PRD §2-7).
+  const queries = viewingOther ? [studyQuery, groupQuery, otherGroupQuery] : [studyQuery, groupQuery];
+  if (notificationId !== null && (!study || !groupInfo || !viewInfo || queries.some((q) => q.isError))) {
     return <NotificationUnavailable kind='study' locale={locale} />;
   }
 
   // 다시 받기만 실패하고 받아 둔 data 가 있으면 그대로 그린다 — 화면을 갈아엎으면 고치던 칸이 사라진다
-  const failed = [studyQuery, groupQuery, ...(viewingOther ? [otherGroupQuery] : [])].filter(
-    (q) => q.isError && q.data === undefined,
-  );
+  const failed = queries.filter((q) => q.isError && q.data === undefined);
   if (failed.length > 0 && !failed.some((q) => isDenied(q.error))) {
     return (
       <div role='alert' className='mx-auto max-w-3xl px-6 py-16 text-center'>

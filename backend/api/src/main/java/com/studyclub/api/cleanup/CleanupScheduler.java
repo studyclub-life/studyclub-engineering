@@ -55,7 +55,6 @@ public class CleanupScheduler {
         this.auditEnabled = auditEnabled;
         this.webNotification = webNotification;
         this.webNotificationEnabled = webNotificationEnabled;
-        runner.register("webNotification", webNotificationEnabled);
         this.studyViews = studyViews;
         this.studyViewsEnabled = studyViewsEnabled;
         runner.register("feedback", feedbackEnabled);
@@ -63,6 +62,7 @@ public class CleanupScheduler {
         runner.register("audit", auditEnabled);
         runner.register("analytics", analyticsEnabled);
         runner.register("study-view", studyViewsEnabled);
+        runner.register("webNotification", webNotificationEnabled);
     }
 
     @Scheduled(

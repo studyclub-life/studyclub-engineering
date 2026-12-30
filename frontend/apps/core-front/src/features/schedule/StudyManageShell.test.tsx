@@ -23,8 +23,9 @@ vi.mock('next/navigation', () => ({
   usePathname: () => nav.pathname,
   useSearchParams: () => new URLSearchParams(nav.search),
 }));
+const member = vi.hoisted(() => ({ id: 1, onboardingCompletedAt: '2026-01-01T00:00:00Z', profileCompleted: true }));
 vi.mock('@/features/auth/auth', () => ({
-  getUser: () => ({ id: 1, onboardingCompletedAt: '2026-01-01T00:00:00Z', profileCompleted: true }),
+  getUser: () => member,
   USER_CHANGED_EVENT: 'sc:user-changed',
 }));
 const detail = vi.hoisted(() => ({ kind: 'study' as 'study' | 'club', error: null as Error | null, refetch: vi.fn() }));
@@ -138,6 +139,7 @@ function setup() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  member.profileCompleted = true;
   detail.kind = 'study';
   detail.error = null;
   nav.pathname = '/ko/my/joined/20/schedule';
@@ -341,6 +343,23 @@ describe('알림에서 스터디 탭 열기', () => {
     expect(screen.getByText('스터디 일정을 열 수 없어요')).toBeInTheDocument();
   });
 
+  it('알림에서 들어온 경우 이전 분반 정보가 있어도 권한 재확인에 실패하면 읽지 않는다', () => {
+    vi.mocked(useStudyGroupInfo).mockReturnValue({
+      data: info(10, '수요일반', '홍길동', true),
+      isPending: false,
+      isError: true,
+      error: new ApiError(403, '권한이 없습니다.', { errorCode: 'FORBIDDEN' }),
+    } as unknown as ReturnType<typeof useStudyGroupInfo>);
+    render(
+      <StudyManageShell>
+        <StudyManageSchedulePage />
+      </StudyManageShell>,
+    );
+    expect(screen.getByText('스터디 일정을 열 수 없어요')).toBeInTheDocument();
+    expect(screen.queryByText('회차 목록')).not.toBeInTheDocument();
+    expect(destination.read).not.toHaveBeenCalled();
+  });
+
   it('이전 분반 정보가 있어도 다시 확인하는 동안은 읽지 않는다', () => {
     vi.mocked(useStudyGroupInfo).mockReturnValue({
       data: info(10, '수요일반', '홍길동', true),
@@ -385,6 +404,28 @@ describe('알림에서 스터디 탭 열기', () => {
     rerender(view());
     expect(screen.getByText('출석부')).toBeInTheDocument();
     expect(destination.read).toHaveBeenCalledTimes(1);
+  });
+
+  it('프로필 보충이 필요한 클럽 회원은 캐시된 출석부를 읽지 않고 알림 주소를 보존한다', () => {
+    detail.kind = 'club';
+    member.profileCompleted = false;
+    const next = nav.pathname + '?' + nav.search;
+    window.history.replaceState({}, '', next);
+    vi.mocked(useClubRoster).mockReturnValue({
+      isSuccess: true,
+      data: { participants: [], meetings: [] },
+    } as unknown as ReturnType<typeof useClubRoster>);
+    try {
+      render(
+        <StudyManageShell>
+          <StudyManageSchedulePage />
+        </StudyManageShell>,
+      );
+      expect(nav.replace).toHaveBeenCalledWith('/ko/onboarding?step=profile&next=' + encodeURIComponent(next));
+      expect(destination.read).not.toHaveBeenCalled();
+    } finally {
+      window.history.replaceState({}, '', '/');
+    }
   });
 
   it('클럽은 해당 기수 출석 판이 열려야 읽는다', () => {

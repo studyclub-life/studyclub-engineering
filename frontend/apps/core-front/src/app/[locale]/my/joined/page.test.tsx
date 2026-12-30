@@ -26,7 +26,7 @@ afterEach(() => {
   nav.replace.mockReset();
 });
 
-describe('완주 알림으로 내 스터디룸 열기', () => {
+describe('완주 알림으로 내 스터디 열기', () => {
   it.each([
     ['참여 종료', 'ended', 200, 1],
     ['참여중', 'active', 200, 0],

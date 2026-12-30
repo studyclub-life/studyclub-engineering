@@ -273,8 +273,6 @@ public class StudyMeetingService {
                 request.title(),
                 site(accountId, EDIT_FORBIDDEN, this::notThisStudy),
                 accountId);
-        eventPublisher.publishEvent(
-                StudyMeetingChanged.of(accountId, studyId, request.studyGroupId()));
     }
 
     /** 백오피스 회차 추가 — 캡틴이면 어느 반이든. 반은 경로로 받는다. */
@@ -291,7 +289,6 @@ public class StudyMeetingService {
                 request.title(),
                 adminAccess,
                 actorAccountId);
-        eventPublisher.publishEvent(StudyMeetingChanged.of(null, studyId, groupId));
     }
 
     private void createMeetings(
@@ -362,6 +359,9 @@ public class StudyMeetingService {
         }
         studyAttendanceRepository.saveAll(absences);
         publishAdded(studyId, group.getId(), created, now, actorAccountId);
+        // 캘린더 신호는 백오피스 행위자를 싣지 않는다. 웹 알림은 본인 제외에 실제 계정이 필요하다.
+        Long calendarActor = access == adminAccess ? null : actorAccountId;
+        eventPublisher.publishEvent(StudyMeetingChanged.of(calendarActor, studyId, groupId));
     }
 
     /** 새 미래 회차가 저장됐다 — 요청 1건에 이벤트 1건 (웹 알림 N08). 번호는 지금 분반 전체 회차 기준이다. */
