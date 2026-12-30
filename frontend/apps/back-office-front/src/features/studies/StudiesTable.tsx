@@ -469,7 +469,7 @@ export function StudiesTable({ list }: { list: StudyListData }) {
             <strong>운영 종료</strong>: 디스코드 채널 삭제 등 운영 마무리까지 끝난 상태입니다.
           </span>
           <span className='mt-2 block border-t border-border pt-2'>
-            {`모집·시작 날짜는 헤더 시간대 기준입니다 (${zoneLabel(displayTz, 'ko')})`}
+            {`스터디의 모집·시작 날짜는 헤더 시간대 기준입니다 (${zoneLabel(displayTz, 'ko')})`}
           </span>
           <span className='mt-1 block'>담당 캡틴은 스터디 상세의 신청자 탭에서 바꿉니다.</span>
         </HelpPopover>

@@ -127,7 +127,24 @@ describe('디스코드 채널 만들기 · 생성 기록', () => {
     };
     await open();
     expect(screen.getByText('만든캡틴')).toBeVisible();
-    expect(screen.getByText(/10:30/)).toBeVisible();
+    expect(screen.getByText('2026-03-05 10:30 KST')).toBeVisible();
+  });
+
+  it('클럽의 생성일시에는 시간대 이름을 붙이지 않는다', async () => {
+    detail = {
+      ...original,
+      studyKind: 'CLUB',
+      createdAtFormatted: {
+        displayTimeZone: 'Asia/Seoul',
+        localDate: '2026-03-05',
+        localTime: '10:30',
+        abbreviation: 'KST',
+        offsetLabel: 'UTC+09:00',
+        dDay: null,
+      },
+    };
+    await open();
+    expect(screen.getByText('2026-03-05 10:30')).toBeVisible();
   });
 });
 

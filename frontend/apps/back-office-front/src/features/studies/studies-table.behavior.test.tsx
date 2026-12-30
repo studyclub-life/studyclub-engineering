@@ -481,3 +481,13 @@ describe('지원 현황', () => {
     expect(screen.getByText('/20')).not.toHaveClass('rounded-pill');
   });
 });
+
+describe('목록 「?」 설명', () => {
+  it('헤더 시간대 안내는 스터디에 한정한다', () => {
+    render(<StudiesTable list={page([])} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '스터디 관리 도움말' }));
+
+    expect(screen.getByText(/^스터디의 모집·시작 날짜는 헤더 시간대 기준입니다/)).toBeInTheDocument();
+  });
+});
