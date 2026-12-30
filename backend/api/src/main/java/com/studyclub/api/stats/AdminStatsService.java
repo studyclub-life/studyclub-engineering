@@ -259,6 +259,7 @@ public class AdminStatsService {
                                                 study.studyId(),
                                                 study.programId(),
                                                 study.title(),
+                                                study.studyKind(),
                                                 null,
                                                 null,
                                                 null,
@@ -300,6 +301,7 @@ public class AdminStatsService {
                                                 s.studyId(),
                                                 s.programId(),
                                                 s.title(),
+                                                s.studyKind(),
                                                 s.recruitStatus(),
                                                 s.recruitDeadlineAt(),
                                                 TimeZoneFormatService.formatDeadline(

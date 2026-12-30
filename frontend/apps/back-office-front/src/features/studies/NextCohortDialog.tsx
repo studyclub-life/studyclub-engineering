@@ -90,7 +90,7 @@ export function NextCohortDialog({
                 {fullDate(dates.startDate)} ~ {fullDate(dates.endDate)}
               </dd>
               <dt className='text-fg-muted'>모집 마감</dt>
-              <dd className='tnum text-fg'>{fullDate(dates.recruitDeadlineDate)} 23:59 (UTC+0)</dd>
+              <dd className='tnum text-fg'>{fullDate(dates.recruitDeadlineDate)} 23:59</dd>
             </>
           )}
           <dt className='text-fg-muted'>복사 항목</dt>

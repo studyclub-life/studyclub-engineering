@@ -93,10 +93,9 @@ function CharCount({ len, max }: { len: number; max: number }) {
   );
 }
 
-/** 날짜 · 시각 칸의 기준 시간대 (POL-0006). 클럽은 헤더와 상관없이 UTC+0 이다 (POL-0012). */
-function ZoneLine({ club }: { club: boolean }) {
+/** 날짜 · 시각 칸의 기준 시간대 (POL-0006). 클럽 화면에는 시간대를 안내하지 않는다 (POL-0012). */
+function ZoneLine() {
   const zone = useDisplayTimeZone();
-  if (club) return <p className='type-label-sm text-fg-muted'>입력 일시 기준은 UTC+0입니다.</p>;
   return (
     <p className='type-label-sm text-fg-muted'>
       <ZoneValue>{`입력 일시 기준은 ${zoneLabel(zone, 'ko')}입니다.`}</ZoneValue>
@@ -381,7 +380,7 @@ export function StudyForm({
         />
       )}
 
-      <ZoneLine club={value.kind === 'CLUB'} />
+      {value.kind !== 'CLUB' && <ZoneLine />}
 
       {value.kind === 'STUDY' && (
         <div className='grid gap-3 sm:grid-cols-2'>
@@ -451,7 +450,7 @@ export function StudyForm({
             value={value.startAt}
             onChange={(value) => set('startAt', value)}
             error={errors.startAt}
-            help={value.kind === 'CLUB' ? '기본값은 다음 달 첫 월요일입니다. 클럽 날짜는 UTC+0 기준입니다.' : undefined}
+            help={value.kind === 'CLUB' ? '기본값은 다음 달 첫 월요일입니다.' : undefined}
           />
         </ZoneValue>
 

@@ -193,3 +193,22 @@ it('정원 제한 없음은 배지로, 숫자 정원은 글자로 보인다', ()
   renderConsole({ ...detail, capacity: 20 });
   expect(screen.getByText('정원 20명')).not.toHaveClass('rounded-pill');
 });
+
+it('클럽의 모집 마감에는 시간대 이름을 붙이지 않는다', () => {
+  renderConsole({
+    ...detail,
+    studyKind: 'CLUB',
+    status: 'OPEN',
+    phase: 'RECRUITING',
+    recruitStatus: 'RECRUITING',
+    recruitDeadlineFormatted: {
+      localDate: '2026-12-31',
+      localTime: '23:59',
+      displayTimeZone: 'UTC',
+      abbreviation: 'UTC',
+      offsetLabel: 'UTC+00:00',
+    },
+  });
+
+  expect(screen.getByText('~2026-12-31 23:59')).toBeInTheDocument();
+});

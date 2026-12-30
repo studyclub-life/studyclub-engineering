@@ -49,6 +49,7 @@ export type ApiStudyBoardItem = {
   studyId: number;
   programId: number;
   title: string;
+  studyKind?: 'STUDY' | 'CLUB';
   recruitStatus?: RecruitStatus | null;
   recruitDeadlineAt?: string | null;
   deadlineBadge?: DeadlineBadge | null;

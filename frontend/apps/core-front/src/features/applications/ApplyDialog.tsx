@@ -50,8 +50,13 @@ function StudyFormHeader({
   const cats = categoriesOf(study);
   const schedule = form?.schedule ? form.schedule : t({ ko: '일정 미정', en: 'Schedule TBD' }, locale);
   const viewer = useDisplayTimeZone();
-  const deadline =
-    study.deadlineLabel ?? (form?.recruitDeadline ? formatEventInstant(form.recruitDeadline, viewer, locale) : null);
+  const formDeadline = () => {
+    if (!form?.recruitDeadline) return null;
+    // 클럽은 저장한 UTC 날짜 · 시각을 시간대 이름 없이 보인다 (POL-0012)
+    const club = study.kind === 'club';
+    return formatEventInstant(form.recruitDeadline, club ? 'UTC' : viewer, locale, !club);
+  };
+  const deadline = study.deadlineLabel ?? formDeadline();
   const deadlineLabel = deadline
     ? t({ ko: `${deadline}까지 모집`, en: `Apply by ${deadline}` }, locale)
     : t({ ko: '모집 기한 미정', en: 'Deadline TBD' }, locale);

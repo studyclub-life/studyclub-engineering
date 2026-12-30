@@ -152,3 +152,12 @@ describe('시간대', () => {
     expect(toStudyFromDetail(detail).kickoffLabel).toBe('2026-12-20 20:00 KST');
   });
 });
+
+it('클럽의 마감 문구에는 시간대 이름이 없고 스터디에는 있다', () => {
+  const deadline = { ...apiStudy.recruitDeadlineFormatted, displayTimeZone: 'UTC', abbreviation: 'UTC' };
+
+  expect(toStudy({ ...apiStudy, studyKind: 'CLUB', recruitDeadlineFormatted: deadline }).deadlineLabel).toBe(
+    '2026-09-30 23:59',
+  );
+  expect(toStudy(apiStudy).deadlineLabel).toBe('2026-09-30 23:59 KST');
+});

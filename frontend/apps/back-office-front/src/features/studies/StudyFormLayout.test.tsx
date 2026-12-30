@@ -58,11 +58,10 @@ describe('스터디 입력 폼', () => {
       '프로그램 제목',
       '스터디 제목',
       '진행 일정',
-      '입력 일시 기준은 ',
       ...AFTER_ZONE,
     ]);
     expect(screen.queryByText('킥오프 일자')).not.toBeInTheDocument();
-    expect(screen.getByText('입력 일시 기준은 UTC+0입니다.')).toBeInTheDocument();
+    expect(screen.queryByText(/입력 일시 기준은/)).not.toBeInTheDocument();
     // 클럽은 항상 「한국 미국 동시」라 고르는 칸이 없다
     expect(screen.queryByText('모집 시간대')).not.toBeInTheDocument();
   });

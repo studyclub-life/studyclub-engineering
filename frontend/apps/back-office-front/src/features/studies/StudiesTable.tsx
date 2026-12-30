@@ -575,7 +575,10 @@ export function StudiesTable({ list }: { list: StudyListData }) {
                       className='tnum whitespace-nowrap type-label-sm text-fg-secondary'
                       title={
                         s.recruitment?.deadline?.includes('T')
-                          ? formatInstant(s.recruitment.deadline, isClub(s) ? 'UTC' : displayTz)
+                          ? isClub(s)
+                            ? // 클럽 화면에는 시간대를 안내하지 않는다 (POL-0012)
+                              new Date(s.recruitment.deadline).toISOString().slice(0, 16).replace('T', ' ')
+                            : formatInstant(s.recruitment.deadline, displayTz)
                           : undefined
                       }
                     >

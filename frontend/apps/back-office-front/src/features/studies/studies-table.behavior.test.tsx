@@ -260,6 +260,8 @@ describe('표시 시간대를 바꿨을 때', () => {
 
     expect(screen.getByText('2026-12-31')).toBeInTheDocument();
     expect(screen.queryByText('2027-01-01')).not.toBeInTheDocument();
+    // 툴팁에도 시간대 이름이 없다
+    expect(screen.getByText('2026-12-31').closest('td')).toHaveAttribute('title', '2026-12-31 23:59');
   });
 });
 

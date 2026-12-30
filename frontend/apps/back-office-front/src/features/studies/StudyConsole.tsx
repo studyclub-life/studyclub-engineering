@@ -206,7 +206,13 @@ export function StudyConsole({
   const attendanceRate = useStudyAttendanceRate(detail.id).data;
   const open = detail.recruitStatus === 'RECRUITING';
   const stage = stageOf(detail);
-  const deadline = detail.recruitDeadlineFormatted ? formattedTimeLabel(detail.recruitDeadlineFormatted) : null;
+  const formattedDeadline = detail.recruitDeadlineFormatted;
+  // 클럽 화면에는 시간대를 안내하지 않는다 (POL-0012)
+  const deadline = !formattedDeadline
+    ? null
+    : club
+      ? `${formattedDeadline.localDate} ${formattedDeadline.localTime}`
+      : formattedTimeLabel(formattedDeadline);
   // 목록에 걸어 둔 필터 · 페이지로 돌아간다
   const listHref = useStudiesListHref();
   const canCopy = detail.canCopy ?? (detail.studyKind === 'STUDY' && ['ENDED', 'CLOSED'].includes(detail.status));

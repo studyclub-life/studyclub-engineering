@@ -38,7 +38,7 @@ export function toStudy(api: ApiStudy): Study {
     recruitmentTimeZoneLabel: api.recruitmentTimeZoneLabel,
     canApply: api.canApply,
     recruitDeadlineAt: api.recruitDeadlineAt ?? undefined,
-    deadlineLabel: api.recruitDeadlineFormatted ? formattedTimeLabel(api.recruitDeadlineFormatted) : undefined,
+    deadlineLabel: deadlineLabelOf(api),
     deadlineDays: api.recruitDeadlineFormatted?.dDay,
     deadlineReadAt: api.recruitDeadlineFormatted ? Date.now() : undefined,
     displayTimeZone: api.recruitDeadlineFormatted?.displayTimeZone ?? api.startAtFormatted?.displayTimeZone,
@@ -52,6 +52,12 @@ export function toStudy(api: ApiStudy): Study {
       deadline: api.recruitDeadlineFormatted?.localDate,
     },
   };
+}
+
+/** 마감 문구. 클럽 화면에는 시간대를 안내하지 않는다 (POL-0012). */
+function deadlineLabelOf({ studyKind, recruitDeadlineFormatted: at }: ApiStudy | ApiStudyDetail) {
+  if (!at) return undefined;
+  return studyKind === 'CLUB' ? `${at.localDate} ${at.localTime}` : formattedTimeLabel(at);
 }
 
 /** 화면 조건 → 백엔드 쿼리. enum 은 대문자로 올린다. */
@@ -96,7 +102,7 @@ export function toStudyFromDetail(api: ApiStudyDetail): Study {
     recruitmentTimeZoneLabel: api.recruitmentTimeZoneLabel,
     canApply: api.canApply,
     recruitDeadlineAt: api.recruitDeadlineAt ?? undefined,
-    deadlineLabel: api.recruitDeadlineFormatted ? formattedTimeLabel(api.recruitDeadlineFormatted) : undefined,
+    deadlineLabel: deadlineLabelOf(api),
     deadlineDays: api.recruitDeadlineFormatted?.dDay,
     deadlineReadAt: api.recruitDeadlineFormatted ? Date.now() : undefined,
     displayTimeZone: api.recruitDeadlineFormatted?.displayTimeZone ?? api.startAtFormatted?.displayTimeZone,

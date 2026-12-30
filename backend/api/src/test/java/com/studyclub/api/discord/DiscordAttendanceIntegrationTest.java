@@ -55,7 +55,7 @@ class DiscordAttendanceIntegrationTest {
 
     static final String API_KEY = "discord-integration-test-key";
 
-    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
+    private static final ZoneId UTC = ZoneId.of("UTC");
     private static final String DISCORD_STUDY_ID = "1327394882193883136";
     private static final String LEADER_DISCORD_ID = "1327394882193880001";
     private static final String MEMBER_DISCORD_ID = "1327394882193880002";
@@ -288,13 +288,12 @@ class DiscordAttendanceIntegrationTest {
     @Test
     @DisplayName("클럽_기수의_시작_전_날_회차에는_출석을_찍지_않는다")
     void 클럽_시작_전_날_회차에는_찍지_않는다() {
-        java.time.ZoneId kst = java.time.ZoneId.of("Asia/Seoul");
-        Instant todayKst = java.time.LocalDate.now(kst).atStartOfDay(kst).toInstant();
-        // 기수는 오늘 0시(KST)에 시작했고, 진행 중인 회차는 어제 날짜 — 시작 전 날이다
-        makeClub(todayKst);
+        Instant todayStart = LocalDate.now(UTC).atStartOfDay(UTC).toInstant();
+        // 기수는 오늘 0시(UTC)에 시작했고, 진행 중인 회차는 어제 날짜 — 시작 전 날이다
+        makeClub(todayStart);
         jdbcTemplate.update(
                 "UPDATE STUDY_MEETING SET SCHEDULED_AT = ? WHERE ID = ?",
-                Timestamp.from(todayKst.minus(1, ChronoUnit.DAYS)),
+                Timestamp.from(todayStart.minus(1, ChronoUnit.DAYS)),
                 meeting.getId());
 
         var response =
@@ -324,7 +323,7 @@ class DiscordAttendanceIntegrationTest {
     @DisplayName("클럽은_연결을_만든_지난_기수가_아니라_오늘이_속한_달의_기수에_찍는다")
     void 클럽은_오늘이_속한_달의_기수에_찍는다() {
         makeClub(Instant.now().minus(40, ChronoUnit.DAYS));
-        YearMonth thisMonth = YearMonth.now(KST);
+        YearMonth thisMonth = YearMonth.now(UTC);
         jdbcTemplate.update(
                 "UPDATE STUDY SET COHORT_MONTH = ? WHERE ID = ?",
                 thisMonth.minusMonths(1).atDay(1),
@@ -339,7 +338,7 @@ class DiscordAttendanceIntegrationTest {
                                 .category(StudyCategory.ALGORITHM)
                                 .description("설명")
                                 .status(StudyStatus.OPEN)
-                                .startAt(thisMonth.atDay(1).atStartOfDay(KST).toInstant())
+                                .startAt(thisMonth.atDay(1).atStartOfDay(UTC).toInstant())
                                 .cohortMonth(thisMonth.atDay(1))
                                 .build());
         StudyGroup currentGroup =
@@ -350,7 +349,7 @@ class DiscordAttendanceIntegrationTest {
                 studyMeetingRepo.save(
                         new StudyMeeting(
                                 currentGroup.getId(),
-                                LocalDate.now(KST).atStartOfDay(KST).toInstant(),
+                                LocalDate.now(UTC).atStartOfDay(UTC).toInstant(),
                                 Instant.now().minus(25, ChronoUnit.MINUTES),
                                 null));
         for (Long accountId : List.of(LEADER_ACCOUNT_ID, MEMBER_ACCOUNT_ID)) {
@@ -395,7 +394,7 @@ class DiscordAttendanceIntegrationTest {
         makeClub(Instant.now().minus(40, ChronoUnit.DAYS));
         jdbcTemplate.update(
                 "UPDATE STUDY SET COHORT_MONTH = ? WHERE ID = ?",
-                YearMonth.now(KST).minusMonths(1).atDay(1),
+                YearMonth.now(UTC).minusMonths(1).atDay(1),
                 studyId);
 
         var response = post(DISCORD_STUDY_ID, validBody(), API_KEY, String.class);
@@ -404,7 +403,7 @@ class DiscordAttendanceIntegrationTest {
         assertThat(studyAttendanceRepo.findAll()).isEmpty();
     }
 
-    /** 디스코드 출석은 오늘(KST)이 속한 달의 기수를 고르므로, 그 달 기수로 만든다. 시작 시각만 경우마다 바꾼다. */
+    /** 디스코드 출석은 오늘(UTC)이 속한 달의 기수를 고르므로, 그 달 기수로 만든다. 시작 시각만 경우마다 바꾼다. */
     private void makeClub(Instant cohortStartAt) {
         jdbcTemplate.update(
                 "UPDATE STUDY_PROGRAM SET STUDY_KIND = 'CLUB' WHERE ID ="
@@ -413,7 +412,7 @@ class DiscordAttendanceIntegrationTest {
         jdbcTemplate.update(
                 "UPDATE STUDY SET START_AT = ?, COHORT_MONTH = ? WHERE ID = ?",
                 Timestamp.from(cohortStartAt),
-                YearMonth.now(KST).atDay(1),
+                YearMonth.now(UTC).atDay(1),
                 studyId);
     }
 

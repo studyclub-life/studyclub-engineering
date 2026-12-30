@@ -64,6 +64,8 @@ export const apiStudyBoardSchema = z.object({
       studyId: z.number(),
       programId: z.number(),
       title: z.string(),
+      // 서버 배포 전 응답에는 없다
+      studyKind: z.enum(['STUDY', 'CLUB']).optional(),
       recruitStatus: z
         .union([z.undefined(), z.null(), z.literal('RECRUITING'), z.literal('RECRUIT_CLOSED')])
         .optional(),
