@@ -41,10 +41,30 @@ import {
   TimeZonePicker,
   TimeZoneField,
   HeatGrid,
+  MonthStepper,
+  DayAttendanceBoard,
+  TableCard,
+  SearchCombobox,
+  Flash,
+  MarkdownEditor,
 } from '@studyclub/ui';
-import type { HeatGridCell } from '@studyclub/ui';
+import type { DayAttendanceBook, DayBoardMember, HeatGridCell } from '@studyclub/ui';
 import type { BadgeTone, ButtonSize, ButtonVariant } from '@studyclub/ui';
 import { BookOpen, CalendarClock, CalendarDays, Globe, LayoutDashboard, Rocket, Search, Users } from 'lucide-react';
+
+function FlashDemo() {
+  const [count, setCount] = useState(0);
+  return (
+    <div className='flex items-center gap-3'>
+      <Flash flashKey={count || null} className='tnum type-body-sm'>
+        2026-12-05 19:00 KST
+      </Flash>
+      <Button size='sm' variant='secondary' onClick={() => setCount((n) => n + 1)}>
+        다시 빛내기
+      </Button>
+    </div>
+  );
+}
 
 const VARIANTS: ButtonVariant[] = ['primary', 'secondary', 'tertiary', 'danger', 'destructive'];
 const SIZES: ButtonSize[] = ['sm', 'md', 'lg'];
@@ -547,10 +567,10 @@ export default function ComponentsCatalog() {
         >
           <div className='flex flex-wrap items-start gap-8'>
             <Switch label='알림 받기' checked={alerts} onCheckedChange={setAlerts} />
-            <Switch label='사이트 공개' tone='success' checked={published} onCheckedChange={setPublished} />
+            <Switch label='알림 받기' tone='success' checked={published} onCheckedChange={setPublished} />
             <div className='flex flex-col items-start gap-1'>
               <Switch
-                label='사이트 공개'
+                label='알림 받기'
                 tone='success'
                 checked={false}
                 aria-disabled
@@ -608,7 +628,9 @@ export default function ComponentsCatalog() {
             <CapacityBar taken={4} total={20} showLabel />
             <CapacityBar taken={17} total={20} showLabel />
             <CapacityBar taken={20} total={20} showLabel />
-            <p className='type-label-sm text-fg-muted'>variant=&apos;goal&apos; — 목표 대비 진행. 경고색 없이, 채우면 success</p>
+            <p className='type-label-sm text-fg-muted'>
+              variant=&apos;goal&apos; — 목표 대비 진행. 경고색 없이, 채우면 success
+            </p>
             <CapacityBar variant='goal' taken={240} total={720} showLabel label='4시간 / 12시간' />
             <CapacityBar variant='goal' taken={760} total={720} showLabel label='12시간 40분 / 12시간 — 달성' />
           </div>
@@ -724,7 +746,7 @@ export default function ComponentsCatalog() {
 
         <Case
           title='StudyCard · StudyThumb'
-          note='스터디 목록 카드. 이미지가 없으면 StudyThumb 가 카테고리 그라디언트를 그린다.'
+          note='스터디 목록 카드. 제목 모바일 1줄 · PC 2줄, 썸네일은 64px 정사각형(사진은 가운데를 잘라 채움). StudyThumb 는 이미지가 없으면 카테고리 그라디언트를 그린다.'
         >
           <div className='grid gap-4 sm:grid-cols-2'>
             <StudyCard
@@ -742,6 +764,21 @@ export default function ComponentsCatalog() {
             <div className='overflow-hidden rounded-card border border-[var(--color-border)]'>
               <StudyThumb category='AI · ML' />
             </div>
+            <StudyCard
+              href='#'
+              category='AI · ML'
+              badge={{ label: '모집중 D-3', dotClassName: 'bg-recruiting-dot' }}
+              title='타입스크립트로 배우는 Next.js 완전 정복 기초부터 최신'
+              summary='제목은 30자까지, 카드에서는 PC 2줄(모바일 1줄)까지 보이고 넘치면 말줄임이며, 마우스를 올리면 전체가 보입니다.'
+            />
+            <StudyCard
+              href='#'
+              category='커리어'
+              badge={{ label: '진행중', dotClassName: 'bg-inprogress-dot' }}
+              title='가로 사진도 정사각형으로'
+              summary='올린 사진은 가운데를 64px 정사각형으로 잘라 채웁니다.'
+              image="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='640' height='360'><rect width='640' height='360' fill='%23fcd34d'/><circle cx='320' cy='180' r='110' fill='%23f97316'/></svg>"
+            />
           </div>
         </Case>
 
@@ -877,6 +914,104 @@ export default function ComponentsCatalog() {
           <HeatGridDemo />
         </Case>
 
+        <Case
+          title='MonthStepper'
+          note='출석 판 제목 옆 달 넘기기. 고를 수 있는 달만 오가고, 저장 안 한 고침이 있으면 두 화살표가 닫힌다.'
+        >
+          <MonthStepperDemo />
+        </Case>
+
+        <Case
+          title='DayAttendanceBoard'
+          note='클럽 기수의 날짜 출석 판(멤버 × 1일~말일). 위는 캡틴 편집, 아래는 크루 보기(내 줄 맨 위).'
+        >
+          <DayAttendanceBoardDemo />
+        </Case>
+
+        <Case
+          title='TableCard'
+          note='콘솔 표의 겉 상자. 가로로 넘치면 가려진 쪽 가장자리에 그늘, fitScreen 이면 높이를 화면에 맞추고 칸 제목 줄을 붙인다. stickyFirstColumn 이면 가로로 밀어도 첫 칸이 왼쪽에 남는다.'
+        >
+          <div className='grid gap-4'>
+            <div className='max-w-sm'>
+              <TableCard tableClassName='min-w-[36rem]'>
+                <thead>
+                  <tr>
+                    <th>닉네임</th>
+                    <th>반</th>
+                    <th>역할</th>
+                    <th>시간대</th>
+                    <th>디스코드 닉네임</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td className='font-semibold'>제이미</td>
+                    <td>A반</td>
+                    <td>네비게이터</td>
+                    <td>한국 · 서울</td>
+                    <td>제이미/BE/서울</td>
+                  </tr>
+                </tbody>
+              </TableCard>
+            </div>
+            <div className='max-w-sm'>
+              <TableCard stickyFirstColumn tableClassName='min-w-[36rem]'>
+                <thead>
+                  <tr>
+                    <th>디스코드 별명</th>
+                    <th>이메일</th>
+                    <th>시간대</th>
+                    <th>지원 사유</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td className='font-semibold'>제이미/BE/서울</td>
+                    <td>jamie@example.com</td>
+                    <td>한국 · 서울</td>
+                    <td>논문을 같이 읽고 싶습니다.</td>
+                  </tr>
+                </tbody>
+              </TableCard>
+            </div>
+            <div className='max-w-sm'>
+              <TableCard fitScreen>
+                <thead>
+                  <tr>
+                    <th>닉네임</th>
+                    <th>반</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {Array.from({ length: 12 }, (_, i) => (
+                    <tr key={i}>
+                      <td>크루{i + 1}</td>
+                      <td>{i % 2 ? 'B반' : 'A반'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </TableCard>
+            </div>
+          </div>
+        </Case>
+
+        <Case
+          title='SearchCombobox'
+          note='서버에서 찾아 고르는 칸(복제할 스터디). 치다 멈추면 찾아 목록 창을 띄우고, ↑↓ · Enter · 클릭으로 고른다. 「리액트」를 쳐 본다.'
+        >
+          <SearchComboboxDemo />
+        </Case>
+
+        <Case title='Flash' note='기준이 바뀌어 다시 적힌 값을 한 번 반짝인다. 백오피스 표시 시간대 변경.'>
+          <FlashDemo />
+        </Case>
+
+        <Case title='MarkdownEditor' note='마크다운을 받는 긴 글. 서식 단추와 작성 · 미리보기.'>
+          <MarkdownEditor label='상세 설명' value={'## 목표\n**매일** 참여해요.'} onChange={() => {}} />
+          <MarkdownEditor label='비활성' value='' onChange={() => {}} disabled rows={3} />
+        </Case>
+
         {/* new-component: pnpm --filter @studyclub/ui new-component 이 새 부품 칸을 이 줄 위에 넣는다 */}
       </div>
     </div>
@@ -889,6 +1024,34 @@ const HEAT_NAMES = ['지우', '민준', '서연', '하준', '도윤', '수아', 
 function heatSample(row: number, col: number): number {
   const evening = col >= 19 && col <= 22 ? 4 : col >= 9 && col <= 18 ? 2 : col >= 7 ? 1 : 0;
   return Math.max(0, evening + (row >= 5 ? 3 : 0) - (col < 7 ? 2 : 0));
+}
+
+const SEARCH_DEMO = ['리액트', '리액트 기초', '실전 리액트 프로젝트', '알고리즘 특강', '독일어'].map((title, i) => ({
+  value: String(40 - i),
+  label: `${title} · #${40 - i}`,
+}));
+
+function SearchComboboxDemo() {
+  const [keyword, setKeyword] = useState('');
+  const [picked, setPicked] = useState('');
+  const options = keyword ? SEARCH_DEMO.filter((o) => o.label.includes(keyword)) : [];
+  return (
+    <div className='grid max-w-3xl gap-4 sm:grid-cols-2'>
+      <div className='flex flex-col gap-2'>
+        <SearchCombobox
+          label='복제할 스터디'
+          placeholder='제목 · 한 줄 소개 검색'
+          size='sm'
+          options={options}
+          status={keyword && options.length === 0 ? '검색 결과가 없습니다.' : undefined}
+          onSearch={setKeyword}
+          onPick={setPicked}
+        />
+        {picked && <p className='type-label-sm text-fg-muted'>고른 값: {picked}</p>}
+      </div>
+      <SearchCombobox label='비활성' size='sm' disabled options={[]} onSearch={() => {}} onPick={() => {}} />
+    </div>
+  );
 }
 
 function HeatGridDemo() {
@@ -928,6 +1091,56 @@ function HeatGridDemo() {
         unit='명'
         describe={(r, c) => `${HEAT_DAYS[r]} ${c}시 · 0명`}
         hint='값이 없으면 모든 칸이 빈 칸 색이다'
+      />
+    </div>
+  );
+}
+
+const DAY_MONTH = '2026-12';
+const DAY_TODAY = '2026-12-09';
+const DAY_MEMBERS: DayBoardMember[] = [
+  { id: 'a', name: '새벽세시', extras: ['오전 5시'] },
+  { id: 'b', name: '모닝커피', extras: ['오전 6시'] },
+  { id: 'c', name: '꾸준함', extras: ['오전 5시'], leftOn: '2026-12-05' },
+];
+const DAY_BOOK: DayAttendanceBook = {
+  a: { '2026-12-01': 'present', '2026-12-02': 'late', '2026-12-03': 'present', '2026-12-04': 'excused' },
+  b: { '2026-12-01': 'absent', '2026-12-02': 'present', '2026-12-03': 'present' },
+  c: { '2026-12-01': 'present', '2026-12-02': 'present' },
+};
+
+function MonthStepperDemo() {
+  const [month, setMonth] = useState('2026-12');
+  return (
+    <div className='flex flex-wrap items-center gap-6'>
+      <MonthStepper months={['2026-10', '2026-11', '2026-12']} value={month} onChange={setMonth} />
+      <MonthStepper months={['2026-10', '2026-11', '2026-12']} value='2026-11' onChange={() => {}} locked />
+    </div>
+  );
+}
+
+function DayAttendanceBoardDemo() {
+  const [book, setBook] = useState(DAY_BOOK);
+  return (
+    <div className='flex w-full flex-col gap-8'>
+      <DayAttendanceBoard
+        month={DAY_MONTH}
+        today={DAY_TODAY}
+        members={DAY_MEMBERS}
+        book={book}
+        extraLabels={['목표 시간']}
+        note='칸을 누를 때마다 출석 → 지각 → 결석 → 휴가 → 기록 없음 순서로 바뀝니다. 오늘 뒤 날짜는 휴가만 미리 넣을 수 있습니다.'
+        current
+        onSubmit={(s) => setBook(s.book)}
+      />
+      <DayAttendanceBoard
+        month={DAY_MONTH}
+        today={DAY_TODAY}
+        members={DAY_MEMBERS}
+        book={book}
+        extraLabels={['목표 시간']}
+        meId='b'
+        note='출석은 캡틴이 디스코드 인증을 보고 입력합니다.'
       />
     </div>
   );

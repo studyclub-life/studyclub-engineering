@@ -1,9 +1,9 @@
 'use client';
 
-import { Badge, IconButton } from '@studyclub/ui';
+import { Badge, IconButton, TableCard } from '@studyclub/ui';
 import { RotateCw } from 'lucide-react';
 
-import { TableCard } from '@/components/ui';
+import { ZoneValue } from '@/components/ZoneValue';
 import { channelLabel, eventLabel, formatStamp, statusLabel, statusTone } from '@/features/notifications/labels';
 import { NOTIFICATION_PAGE_SIZE, type ApiNotification } from '@/features/notifications/types';
 import { useDisplayTimeZone } from '@/lib/use-display-timezone';
@@ -34,7 +34,9 @@ export function HistoryTable({
       <tbody>
         {rows.map((row) => (
           <tr key={row.id}>
-            <td className='tnum whitespace-nowrap text-fg-secondary'>{formatStamp(row.createdAt, tz)}</td>
+            <td className='tnum whitespace-nowrap text-fg-secondary'>
+              <ZoneValue>{formatStamp(row.createdAt, tz)}</ZoneValue>
+            </td>
             <td className='whitespace-nowrap'>{eventLabel(row.eventType)}</td>
             <td className='whitespace-nowrap text-fg-secondary'>{channelLabel(row.recipientType)}</td>
             <td className='max-w-0 truncate text-fg-secondary'>{row.recipientValue}</td>
@@ -42,7 +44,11 @@ export function HistoryTable({
               <StatusCell row={row} spinning={resending.has(row.id)} onResend={onResend} />
             </td>
             <td className='tnum whitespace-nowrap text-fg-secondary'>
-              {row.sentAt ? formatStamp(row.sentAt, tz) : <span className='text-fg-muted'>—</span>}
+              {row.sentAt ? (
+                <ZoneValue>{formatStamp(row.sentAt, tz)}</ZoneValue>
+              ) : (
+                <span className='text-fg-muted'>—</span>
+              )}
             </td>
           </tr>
         ))}

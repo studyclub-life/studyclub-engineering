@@ -9,15 +9,22 @@ import type { Locale } from '@studyclub/types';
 import { Button, FilterChip, Modal, cx } from '@studyclub/ui';
 import { ArrowLeft, ExternalLink } from 'lucide-react';
 
+import { useClubRoster } from '@/features/attendance/queries';
 import { getUser } from '@/features/auth/auth';
 import { StudyFeedbackButton } from '@/features/feedback/StudyFeedbackButton';
 import { pendingRetroCount } from '@/features/meeting-retro/model';
 import { useRetroStatus } from '@/features/meeting-retro/queries';
 import { useJoinedStudyMemberships } from '@/features/my-studies/queries';
+import { currentPath, memberEntryPath, profileCompletionPath } from '@/features/profile-fields/access';
+import { ProfileBackfillBanner } from '@/features/profile-fields/ProfileConsent';
+import { useProfileCompleted } from '@/features/profile-fields/use-profile-completed';
 import { type NavigatorGroup, type ScheduleRole } from '@/features/schedule/meetings';
 import { useStudyGroupInfo, useStudyMeetings } from '@/features/schedule/queries';
 import { StudyInfoCard } from '@/features/schedule/StudyInfoCard';
 import { useStudyDetail } from '@/features/studies/queries';
+import { track } from '@/lib/analytics';
+import { BACKOFFICE_URL } from '@/lib/backoffice';
+import { ApiError } from '@/lib/http';
 import { t } from '@/lib/i18n';
 
 type ManageCtx = {
@@ -28,12 +35,17 @@ type ManageCtx = {
   role: ScheduleRole;
   captain: boolean;
   canEdit: boolean;
+  /** 내 반을 보는 중인가 — 반 칩으로 같은 스터디의 다른 반을 보면 false */
+  ownGroup: boolean;
   setDirty: (dirty: boolean) => void;
 };
 
-const BACKOFFICE_BASE = process.env.NEXT_PUBLIC_BACKOFFICE_URL ?? 'http://localhost:4701';
-
 const Ctx = createContext<ManageCtx | null>(null);
+
+/** 403 · 404 만 「볼 수 없음」이다 — 참여하지 않았거나 없는 스터디. 그 밖의 실패는 다시 받으면 열릴 수 있다 */
+function isDenied(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 403 || error.status === 404);
+}
 
 export function useManage(): ManageCtx {
   const v = useContext(Ctx);
@@ -57,8 +69,16 @@ export function StudyManageShell({ children }: { children: ReactNode }) {
   const [leaveTo, setLeaveTo] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!getUser()) {
+    const user = getUser();
+    if (!user) {
       router.replace(`/${locale}/login?next=${encodeURIComponent(pathname)}`);
+      return;
+    }
+    // 프로필이 비어 있으면 기존 일정 읽기만 열려 있다. 출석 · 회고 · 공지 탭은 막힌 화면이다
+    const entry = memberEntryPath(user, locale, currentPath());
+    if (entry) {
+      track({ name: 'Profile Backfill Redirected', props: { source: 'gate' } });
+      router.replace(entry);
       return;
     }
     setReady(true);
@@ -89,8 +109,19 @@ export function StudyManageShell({ children }: { children: ReactNode }) {
     return () => document.removeEventListener('click', onClick, true);
   }, [anyDirty]);
 
-  const { data: study, isPending, isError } = useStudyDetail(Number(id));
-  const { data: groupInfo, isPending: groupPending, isError: groupError } = useStudyGroupInfo(Number(id));
+  const profileCompleted = useProfileCompleted();
+  const studyQuery = useStudyDetail(Number(id));
+  const groupQuery = useStudyGroupInfo(Number(id));
+  const { data: study, isPending } = studyQuery;
+  const { data: groupInfo, isPending: groupPending } = groupQuery;
+  const club = study?.kind === 'club';
+  // 클럽 기수의 첫 탭은 출석 판이다 — 보충 전에 열린 일정 읽기에 들지 않는다
+  useEffect(() => {
+    if (!profileCompleted && club) {
+      track({ name: 'Profile Backfill Redirected', props: { source: 'gate' } });
+      router.replace(profileCompletionPath(locale, currentPath()));
+    }
+  }, [profileCompleted, club, locale, router]);
   // 캡틴 여부는 내 스터디 명부(GET /api/me/studies 의 `captain`)가 정한다 — 회차 응답의 me 에는 캡틴 표시가 없다
   const { data: myStudies } = useJoinedStudyMemberships();
   const { data: retroStatus } = useRetroStatus(Number(id), groupInfo?.studyGroup.id);
@@ -106,6 +137,11 @@ export function StudyManageShell({ children }: { children: ReactNode }) {
   const viewingOther = otherGroupId !== undefined;
   const otherGroupQuery = useStudyMeetings(Number(id), otherGroupId ?? Number.NaN);
   const viewInfo = viewingOther ? otherGroupQuery.data : groupInfo;
+  // 명부에 없는 캡틴(신청하지 않음)은 participantId 가 null 이다. 신청한 캡틴은 명부의 captain 표시로 안다
+  const captainInRoster = Boolean(myStudies?.items.find((item) => item.studyId === Number(id))?.captain);
+  const captain = groupInfo?.me.participantId === null || captainInRoster;
+  // 클럽은 네비게이터가 없어 정보 카드에 캡틴 이름을 보인다 — 출석 판과 같은 명부의 담당 캡틴 줄에서 읽는다
+  const clubRoster = useClubRoster(Number(id), club ? groupInfo?.studyGroup.id : undefined, captain);
 
   function goTo(to: string) {
     if (anyDirty) setLeaveTo(to);
@@ -116,7 +152,28 @@ export function StudyManageShell({ children }: { children: ReactNode }) {
     return <div className='px-6 py-16 text-center type-body-sm text-fg-secondary'>불러오는 중…</div>;
   }
 
-  if (isError || !study || groupError || !groupInfo || !viewInfo) {
+  // 다시 받기만 실패하고 받아 둔 data 가 있으면 그대로 그린다 — 화면을 갈아엎으면 고치던 칸이 사라진다
+  const failed = [studyQuery, groupQuery, otherGroupQuery].filter((q) => q.isError && q.data === undefined);
+  if (failed.length > 0 && !failed.some((q) => isDenied(q.error))) {
+    return (
+      <div role='alert' className='mx-auto max-w-3xl px-6 py-16 text-center'>
+        <p className='font-semibold text-fg'>일정을 불러오지 못했습니다.</p>
+        <div className='mt-4 flex items-center justify-center gap-3'>
+          <Button
+            variant='secondary'
+            size='sm'
+            loading={failed.some((q) => q.isFetching)}
+            onClick={() => failed.forEach((q) => void q.refetch())}
+          >
+            다시 시도
+          </Button>
+          <StudyFeedbackButton key={pathname} locale={locale} />
+        </div>
+      </div>
+    );
+  }
+
+  if (!study || !groupInfo || !viewInfo) {
     return (
       <div className='mx-auto max-w-3xl px-6 py-16 text-center'>
         <p className='font-semibold text-fg'>이 스터디의 일정을 볼 수 없습니다.</p>
@@ -126,7 +183,7 @@ export function StudyManageShell({ children }: { children: ReactNode }) {
             href={`/${locale}/my/joined`}
             className='inline-block type-label-lg text-brand underline-offset-4 hover:underline'
           >
-            내 스터디룸으로
+            내 스터디로
           </Link>
           <StudyFeedbackButton key={pathname} locale={locale} />
         </div>
@@ -142,38 +199,44 @@ export function StudyManageShell({ children }: { children: ReactNode }) {
     startAt: viewInfo.studyGroup.startTime ?? '',
   };
   const canEdit = viewInfo.me.canEdit;
-  // 명부에 없는 캡틴(신청하지 않음)은 participantId 가 null 이다. 신청한 캡틴은 명부의 captain 표시로 안다
-  const captainInRoster = Boolean(myStudies?.items.find((item) => item.studyId === Number(id))?.captain);
-  const captain = groupInfo.me.participantId === null || captainInRoster;
+  const captainName = club
+    ? (clubRoster.data?.participants.find((p) => p.captain)?.displayName ??
+      (captain ? (getUser()?.nickname ?? null) : null))
+    : undefined;
   const role: ScheduleRole = captain ? 'captain' : canEdit ? 'navigator' : 'crew';
 
   const groupQs = viewingOther ? `?group=${groupId}` : '';
-  const tabs = [
-    { href: base, label: '일정', to: `${base}${groupQs}` },
-    { href: `${base}/attendance`, label: '출석', to: `${base}/attendance${groupQs}` },
-    // 공지는 보내는 사람(캡틴·네비게이터)만 쓴다. 반 멤버가 읽는 공지 목록은 없다 (POL-0010)
-    { href: `${base}/retro`, label: '회고', to: `${base}/retro` },
-    ...(groupInfo.me.canEdit ? [{ href: `${base}/notice`, label: '공지', to: `${base}/notice` }] : []),
-  ];
+  // 공지는 보내는 사람(캡틴·네비게이터)만 쓴다. 반 멤버가 읽는 공지 목록은 없다 (POL-0010)
+  const noticeTab = groupInfo.me.canEdit ? [{ href: `${base}/notice`, label: '공지', to: `${base}/notice` }] : [];
+  // 클럽은 「출석 · 공지」 — 첫 탭(주소 그대로)이 날짜 출석 판이다. 일정 · 회고가 없다 (ST-044)
+  const tabs = club
+    ? [{ href: base, label: '출석', to: base }, ...noticeTab]
+    : [
+        { href: base, label: '일정', to: `${base}${groupQs}` },
+        { href: `${base}/attendance`, label: '출석', to: `${base}/attendance${groupQs}` },
+        { href: `${base}/retro`, label: '회고', to: `${base}/retro` },
+        ...noticeTab,
+      ];
   // 쓸 수 있는데 안 쓴 회고가 있으면 회고 탭 옆 점. 명부에 없는 캡틴은 retroMine 이 null 이라 늘 0 (명부에 있는 캡틴은 크루와 같다)
   const pendingRetros = pendingRetroCount(retroStatus);
 
   return (
-    <Ctx.Provider value={{ study, group, groupId, locale, role, captain, canEdit, setDirty }}>
+    <Ctx.Provider value={{ study, group, groupId, locale, role, captain, canEdit, ownGroup: !viewingOther, setDirty }}>
       <div className='mx-auto max-w-6xl px-4 pb-16 pt-8 sm:px-6'>
         <Link
           href={`/${locale}/my/joined`}
           className='inline-flex items-center gap-1.5 type-label-lg text-fg-secondary hover:text-fg'
         >
-          <ArrowLeft size={15} /> 내 스터디룸
+          <ArrowLeft size={15} /> 내 스터디
         </Link>
         <header className='mt-3 flex items-center justify-between gap-3'>
           <h1 className='min-w-0 break-words type-headline-lg'>{t(study.title, locale)}</h1>
           <StudyFeedbackButton key={pathname} locale={locale} />
         </header>
-        {groupScoped && groupInfo.groups.length > 1 && (
+        {!profileCompleted && <ProfileBackfillBanner locale={locale} next={`${pathname}${groupQs}`} />}
+        {groupScoped && !club && groupInfo.groups.length > 1 && (
           // 백오피스 반 칩(GroupPicker)과 같은 모양 — 내 반이 기본값
-          <nav aria-label='반' className='mt-5 flex flex-wrap gap-1.5'>
+          <nav aria-label='반' className='mt-5 flex flex-wrap justify-end gap-1.5 sm:justify-start'>
             {groupInfo.groups.map((g) => (
               <FilterChip
                 key={g.id}
@@ -198,13 +261,14 @@ export function StudyManageShell({ children }: { children: ReactNode }) {
             driveUrlOverride={groupInfo.study.driveUrl}
             navigatorName={viewInfo.studyGroup.navigatorName}
             initialRules={viewInfo.studyGroup.rules}
+            captainName={captainName}
             leadingAction={
               captain ? (
                 <Button
                   size='sm'
                   variant='secondary'
                   trailingIcon={<ExternalLink size={14} />}
-                  onClick={() => window.open(`${BACKOFFICE_BASE}/studies/${study.id}?tab=attendance`, '_blank')}
+                  onClick={() => window.open(`${BACKOFFICE_URL}/studies/${study.id}?tab=attendance`, '_blank')}
                 >
                   백오피스 출석부
                 </Button>

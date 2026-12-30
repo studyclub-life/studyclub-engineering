@@ -5,12 +5,12 @@ import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { type Study, type StudyLifecycleStatus } from '@studyclub/types';
-import { Badge, Input, Pagination, Select, cx, type BadgeTone } from '@studyclub/ui';
-import { applyFormUrl, publishState, toISODate } from '@studyclub/utils';
-import { Search } from 'lucide-react';
+import { Badge, HelpPopover, Input, Pagination, Select, cx, type BadgeTone } from '@studyclub/ui';
+import { applyFormUrl, publishState, toISODate, zoneLabel } from '@studyclub/utils';
+import { ArrowDown, ArrowUp, Search } from 'lucide-react';
 
+import { ZoneValue } from '@/components/ZoneValue';
 import { formatInstant } from '@/features/events/format';
-import { TimezoneNote } from '@/features/notifications/components/TimezoneNote';
 import {
   CATEGORY_OPTIONS,
   FORM_OPTIONS,
@@ -53,25 +53,24 @@ import './studies-table.css';
  * 모든 조건은 서버에 전달한다. 받은 한 페이지의 순서와 전체 건수를 그대로 표시한다.
  */
 
-
 const STUDY_STATUS_GUIDE = [
   {
     label: '작성 중',
     tone: 'neutral' as const,
     description: '작성 중 · 모집 전. 사이트에 보이지 않는다.',
-    nextStep: '캡틴이 공개하며 모집을 시작하면 ‘개설’로 넘어간다.',
+    nextStep: '캡틴이 공개하며 모집을 시작하면 ‘시작 전’으로 넘어간다.',
   },
   {
-    label: '개설',
+    label: '시작 전',
     tone: 'recruiting' as const,
-    description: '개설 · 모집을 시작한 상태다.',
-    nextStep: '네비게이터가 첫 미팅을 등록하면 ‘진행 중’으로 넘어간다.',
+    description: '공개했고 진행 시작일 전이다. 모집중 · 마감은 「모집」 칸이 따로 말한다.',
+    nextStep: '진행 시작일이 지나면 ‘진행 중’으로 넘어간다.',
   },
   {
     label: '진행 중',
     tone: 'inprogress' as const,
-    description: '첫 미팅이 등록되어 운영 중인 상태다.',
-    nextStep: '네비게이터가 종료 처리하거나 마지막 미팅에서 N주가 지나면 ‘종료’로 넘어간다.',
+    description: '진행 시작일이 지났고 종료일 전이다. 추가 모집을 열면 진행 중에도 신청을 받는다.',
+    nextStep: '진행 종료일이 지나면 시스템이 ‘종료’로 바꾼다.',
   },
   {
     label: '종료',
@@ -112,7 +111,7 @@ function statusToneOf(status: StudyLifecycleStatus): BadgeTone {
  * 공개 설정 칸 — **공개는 여기서 켠다** (captain-publish-study 1 · 1-1). 누르면 바로 바뀌지 않고 확인 팝업이 먼저 뜬다.
  *
  * - 신청 폼이 없으면 공개하지 못한다 — 공개하는 순간 크루가 신청할 데 없는 스터디를 보게 된다
- * - 서버는 작성 중(DRAFT)만 공개하고, 개설(OPEN)만 비공개로 돌린다. 진행 중·종료된 스터디는 누를 수 없다
+ * - 서버는 작성 중(DRAFT)만 공개하고, 시작 전(OPEN)만 비공개로 돌린다. 진행 중·종료된 스터디는 누를 수 없다
  * - 누를 수 없을 때 이유는 말풍선으로 — disabled 버튼에는 마우스 이벤트가 오지 않아 title 이 뜨지 않는다.
  *   그래서 aria-disabled 로 막고(포커스·호버는 받는다) 「스터디 상태」 칸과 같은 말풍선을 띄운다.
  *   커서는 기본 그대로 둔다 — 금지 커서와 말풍선이 함께 뜨면 무엇을 봐야 할지 헷갈린다
@@ -200,11 +199,13 @@ function SortLabel({ label, active, onClick }: { label: string; active: SortDir 
       onClick={onClick}
       aria-label={`${label} ${active === 'asc' ? '내림차순으로' : '오름차순으로'} 정렬`}
       className={cx(
-        'whitespace-nowrap rounded-sm text-left underline-offset-4 hover:underline',
+        'inline-flex items-center gap-1 whitespace-nowrap rounded-sm text-left underline-offset-4 hover:underline',
         active && 'text-brand',
       )}
     >
       {label}
+      {active === 'asc' && <ArrowUp size={13} aria-hidden='true' />}
+      {active === 'desc' && <ArrowDown size={13} aria-hidden='true' />}
     </button>
   );
 }
@@ -333,8 +334,19 @@ function StatusTooltip({
   );
 }
 
+/** 클럽 기수의 진행 날짜는 누가 보든 서울 날짜라, 표시 시간대를 따르지 않고 빛나지도 않는다. */
+function isClub(study: Study) {
+  return study.kind === 'club' || study.program?.kind === 'club';
+}
+
 function displayDate(value: string | undefined, tz: string) {
   return zonedDate(value, tz) ?? toISODate(value) ?? '—';
+}
+
+/** 클럽 기수의 달. 달력 값이라 표시 시간대로 바꾸지 않는다 */
+function cohortMonthLabel(study: Study): string | null {
+  const [year, month] = study.cohortMonth?.split('-').map(Number) ?? [];
+  return year && month ? `${year}년 ${month}월` : null;
 }
 
 export function StudiesTable({ list }: { list: StudyListData }) {
@@ -433,7 +445,7 @@ export function StudiesTable({ list }: { list: StudyListData }) {
         />
         <FilterSelect
           value={studyStatus}
-          // 모집 마감순은 「개설」에만 뜻이 있다 — 상태를 바꾸면 최근 등록순으로 (spec 4.4)
+          // 모집 마감순은 「시작 전」에만 뜻이 있다 — 상태를 바꾸면 최근 등록순으로 (spec 4.4)
           onChange={(v) => setFilters({ status: v, sort: effectiveSort(filters.sort as SortOrder, v), page: '1' })}
           options={STATUS_OPTIONS}
         />
@@ -448,10 +460,21 @@ export function StudiesTable({ list }: { list: StudyListData }) {
           options={PUBLISH_OPTIONS}
         />
         <FilterSelect value={form} onChange={(v) => setFilters({ form: v, page: '1' })} options={FORM_OPTIONS} />
+        <HelpPopover label='스터디 관리 도움말'>
+          <span className='block font-semibold text-fg'>종료 vs 운영 종료</span>
+          <span className='mt-1 block'>
+            <strong>종료</strong>: 스터디 활동 기간이 끝난 상태입니다.
+          </span>
+          <span className='mt-1 block'>
+            <strong>운영 종료</strong>: 디스코드 채널 삭제 등 운영 마무리까지 끝난 상태입니다.
+          </span>
+          <span className='mt-2 block border-t border-border pt-2'>
+            {`모집·시작 날짜는 헤더 시간대 기준입니다 (${zoneLabel(displayTz, 'ko')})`}
+          </span>
+          <span className='mt-1 block'>담당 캡틴은 스터디 상세의 신청자 탭에서 바꿉니다.</span>
+        </HelpPopover>
         <span className='ml-auto shrink-0 whitespace-nowrap type-label-sm text-fg-muted'>{total}개</span>
       </div>
-
-      <TimezoneNote subject='모집·시작 날짜는' />
 
       <div className='card'>
         <div
@@ -460,19 +483,20 @@ export function StudiesTable({ list }: { list: StudyListData }) {
           onScroll={syncTableScroll}
           aria-label='테이블 가로 스크롤'
         >
-          <div className='h-3 min-w-[1500px]' />
+          <div className='h-3 min-w-[1600px]' />
         </div>
         <div
           ref={tableScrollRef}
           className='overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
           onScroll={syncTopScroll}
         >
-          <table className='bo-table min-w-[1500px]'>
+          <table className='bo-table min-w-[1600px]'>
             <thead>
               <tr>
                 {th('program', 'P-ID')}
                 {th('title', '스터디', '')}
                 {th('status', '스터디 상태')}
+                {th('ownerCaptain', '담당 캡틴')}
                 {th('category', '주제')}
                 {th('timezone', '시간대')}
                 {th('recruitStart', '모집 시작일')}
@@ -482,7 +506,7 @@ export function StudiesTable({ list }: { list: StudyListData }) {
                 {th('startAt', '스터디 시작일')}
                 {th('form', '신청 폼')}
                 {th('publish', '공개 상태')}
-                {th('author', '작성자')}
+                {th('author', '생성자')}
               </tr>
             </thead>
             <tbody>
@@ -499,9 +523,14 @@ export function StudiesTable({ list }: { list: StudyListData }) {
                     <td className='w-[42%] max-w-0'>
                       <Link
                         href={`/studies/${s.id}`}
-                        className='block truncate font-semibold underline-offset-4 hover:text-brand hover:underline'
+                        className='flex items-center gap-1.5 font-semibold underline-offset-4 hover:text-brand hover:underline'
                       >
-                        {tx(s.title)}
+                        <span className='truncate'>{tx(s.title)}</span>
+                        {cohortMonthLabel(s) && (
+                          <Badge tone='neutral' className='shrink-0'>
+                            {cohortMonthLabel(s)}
+                          </Badge>
+                        )}
                       </Link>
                     </td>
                     <td className='whitespace-nowrap'>
@@ -520,6 +549,13 @@ export function StudiesTable({ list }: { list: StudyListData }) {
                         }
                       />
                     </td>
+                    <td className='whitespace-nowrap type-label-sm text-fg-secondary'>
+                      {s.ownerCaptain ? (
+                        (s.ownerCaptain.nickname ?? <span className='text-fg-muted'>—</span>)
+                      ) : (
+                        <span className='text-fg-muted'>없음</span>
+                      )}
+                    </td>
                     <td className='whitespace-nowrap'>
                       <Badge tone='neutral'>{s.category ?? '—'}</Badge>
                     </td>
@@ -531,25 +567,41 @@ export function StudiesTable({ list }: { list: StudyListData }) {
                       )}
                     </td>
                     <td className='tnum whitespace-nowrap type-label-sm text-fg-secondary'>
-                      {displayDate(s.recruitment?.start, displayTz)}
+                      <ZoneValue when={Boolean(s.recruitment?.start)}>
+                        {displayDate(s.recruitment?.start, displayTz)}
+                      </ZoneValue>
                     </td>
-                    <td className='tnum whitespace-nowrap type-label-sm text-fg-secondary'>
-                      {s.recruitment?.deadline?.includes('T')
-                        ? formatInstant(s.recruitment.deadline, displayTz)
-                        : displayDate(s.recruitment?.deadline, displayTz)}
+                    <td
+                      className='tnum whitespace-nowrap type-label-sm text-fg-secondary'
+                      title={
+                        s.recruitment?.deadline?.includes('T')
+                          ? formatInstant(s.recruitment.deadline, displayTz)
+                          : undefined
+                      }
+                    >
+                      <ZoneValue when={Boolean(s.recruitment?.deadline)}>
+                        {displayDate(s.recruitment?.deadline, displayTz)}
+                      </ZoneValue>
                     </td>
                     <td>
                       <Badge tone={open ? 'recruiting' : 'closed'} dot className='px-2.5 py-1 font-semibold'>
-                        {open ? '모집중' : '마감'}
+                        {open ? '모집 중' : '마감'}
                       </Badge>
                     </td>
                     <td className='tnum whitespace-nowrap type-label-sm text-fg-secondary'>
-                      {/* 「현재/정원」 · 정원이 없으면 「현재 · 제한 없음」 (PRD 1) */}
                       {applied}
-                      <span className='text-fg-muted'>{capacity === undefined ? ' · 제한 없음' : `/${capacity}`}</span>
+                      {capacity === undefined ? (
+                        <Badge tone='neutral' className='ml-1.5'>
+                          제한 없음
+                        </Badge>
+                      ) : (
+                        <span className='text-fg-muted'>/{capacity}</span>
+                      )}
                     </td>
                     <td className='tnum whitespace-nowrap type-label-sm text-fg-secondary'>
-                      {zonedDate(s.startAt, displayTz) ?? toISODate(s.date) ?? '미정'}
+                      <ZoneValue when={!isClub(s) && Boolean(s.startAt)}>
+                        {zonedDate(s.startAt, isClub(s) ? 'Asia/Seoul' : displayTz) ?? toISODate(s.date) ?? '미정'}
+                      </ZoneValue>
                     </td>
                     <td
                       className='whitespace-nowrap text-center type-body-sm'
@@ -573,7 +625,7 @@ export function StudiesTable({ list }: { list: StudyListData }) {
               })}
               {pageRows.length === 0 && (
                 <tr>
-                  <td colSpan={13} className='text-center text-fg-muted'>
+                  <td colSpan={14} className='text-center text-fg-muted'>
                     조건에 맞는 스터디가 없습니다.
                   </td>
                 </tr>

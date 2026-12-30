@@ -42,6 +42,7 @@ import com.studyclub.domain.study.StudyGroupRepository;
 import com.studyclub.domain.study.StudyMeeting;
 import com.studyclub.domain.study.StudyMeetingRepository;
 import com.studyclub.domain.study.StudyRepository;
+import com.studyclub.domain.view.StudyViewRepository;
 import com.studyclub.notification.Notification;
 import com.studyclub.notification.NotificationEventType;
 import com.studyclub.notification.NotificationRepository;
@@ -96,6 +97,7 @@ public class AccountDeletionService {
     private final StudyGroupRepository studyGroupRepository;
     private final StudyMeetingRepository studyMeetingRepository;
     private final StudyBookmarkRepository studyBookmarkRepository;
+    private final StudyViewRepository studyViewRepository;
     private final StudyProposalRepository studyProposalRepository;
     private final StudyProposalInterestRepository studyProposalInterestRepository;
     private final StudyApplicationRepository studyApplicationRepository;
@@ -168,6 +170,7 @@ public class AccountDeletionService {
 
         // 관심 표시 파기.
         studyBookmarkRepository.deleteByAccountId(accountId);
+        studyViewRepository.anonymize(accountId);
         studyProposalInterestRepository.deleteByAccountId(accountId);
 
         // 제안 본문 — 물리 삭제 대신 OPEN 인 것만 CLOSED 로 전환한다. 다른 회원의 관심 표시를

@@ -133,7 +133,8 @@ class AccountDeletionCalendarIntegrationTest {
                                 nickname,
                                 null,
                                 SystemRole.MEMBER));
-        account.completeOnboarding(nickname, "Asia/Seoul", Instant.now());
+        account.completeOnboarding(
+                "홍길동", nickname, "개발자", "KR", "Seoul", "Asia/Seoul", Instant.now());
         return accountRepository.save(account);
     }
 

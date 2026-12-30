@@ -10,6 +10,7 @@ import { useForm } from 'react-hook-form';
 
 import { rulesSchema, type RulesValues } from './rules-schema';
 import { useDisplayTimeZone } from '@/features/profile/use-display-timezone';
+import { redirectIfProfileMissing, redirectIfProfileRequired } from '@/features/profile-fields/errors';
 import {
   canOpenDiscord,
   canOpenDrive,
@@ -26,6 +27,11 @@ import { RegularTime } from '@/features/schedule/RegularTime';
 import { saveStudyRules } from '@/features/schedule/repository';
 import { track } from '@/lib/analytics';
 
+// 규칙은 비어서 시작한다(서버 기본값 없음). 예시는 고치는 사람의 빈 칸에만 보여 실제 규칙처럼 읽히지 않게 한다
+const RULES_PLACEHOLDER = '예: 각 회차 발표자는 두 명입니다. 발표 1시간, Q&A 20분입니다.';
+// 클럽은 발표가 없다. 하루를 언제부터 세는지를 규칙에 적는다 (POL-0012)
+const CLUB_RULES_PLACEHOLDER = '예: 하루는 새벽 4시부터 셉니다.';
+
 export function StudyInfoCard({
   study,
   group,
@@ -37,6 +43,7 @@ export function StudyInfoCard({
   navigatorName,
   initialRules,
   leadingAction,
+  captainName,
 }: {
   study: Study;
   group: NavigatorGroup;
@@ -49,8 +56,15 @@ export function StudyInfoCard({
   initialRules?: string | null;
   /** 바로가기 줄 맨 앞(「디스코드」 왼쪽)에 붙일 버튼 — 캡틴의 「백오피스 출석부」 (10-18 D4). */
   leadingAction?: React.ReactNode;
+  /** 클럽 기수 — 모임 시각이 없고 네비게이터도 없어 그 자리에 캡틴을 보인다 (ST-044). undefined 면 스터디. */
+  captainName?: string | null;
 }) {
+  const club = captainName !== undefined;
+  // 휴대폰에서는 접은 채 시작한다 — 펼친 카드가 표를 첫 화면 밖으로 민다. 서버 렌더와 맞추려고 처음엔 펼쳐 두고, 붙은 뒤에 접는다
   const [open, setOpen] = useState(true);
+  useEffect(() => {
+    if (window.matchMedia?.('(max-width: 639px)').matches) setOpen(false);
+  }, []);
   const [rulesExpanded, setRulesExpanded] = useState(false);
   const { watch, setValue, getValues, reset, handleSubmit, formState } = useForm<RulesValues>({
     defaultValues: { rules: initialRules ?? '' },
@@ -98,14 +112,25 @@ export function StudyInfoCard({
     <section className='card px-5 py-4'>
       <div className='flex flex-wrap items-center justify-between gap-3'>
         <dl className='flex flex-wrap gap-x-6 gap-y-1 type-body-sm'>
-          <div className='flex min-w-0 gap-2'>
-            <dt className='shrink-0 text-fg-muted'>스터디 시간</dt>
-            <dd className='min-w-0 tnum font-semibold text-fg'>{startAt ? <RegularTime summary={time} /> : '미정'}</dd>
-          </div>
-          <div className='flex gap-2'>
-            <dt className='text-fg-muted'>네비게이터</dt>
-            <dd className='font-semibold text-fg'>{navigator}</dd>
-          </div>
+          {club ? (
+            <div className='flex gap-2'>
+              <dt className='text-fg-muted'>캡틴</dt>
+              <dd className='font-semibold text-fg'>{captainName ?? '-'}</dd>
+            </div>
+          ) : (
+            <>
+              <div className='flex min-w-0 gap-2'>
+                <dt className='shrink-0 text-fg-muted'>스터디 시간</dt>
+                <dd className='min-w-0 tnum font-semibold text-fg'>
+                  {startAt ? <RegularTime summary={time} /> : '미정'}
+                </dd>
+              </div>
+              <div className='flex gap-2'>
+                <dt className='text-fg-muted'>네비게이터</dt>
+                <dd className='font-semibold text-fg'>{navigator}</dd>
+              </div>
+            </>
+          )}
         </dl>
         <div className='flex w-full items-center justify-between gap-1.5 sm:w-auto sm:justify-start'>
           <div className='flex flex-wrap items-center gap-1.5'>
@@ -136,7 +161,7 @@ export function StudyInfoCard({
               </ButtonLink>
             )}
             {pendingLinks && (
-              <span className='type-label-sm text-fg-muted'>{pendingLinks} 링크는 아직 준비 중이에요</span>
+              <span className='type-label-sm text-fg-muted'>{pendingLinks} 링크는 아직 준비 중입니다</span>
             )}
           </div>
           <IconButton
@@ -160,9 +185,12 @@ export function StudyInfoCard({
           <Textarea
             aria-label='스터디 규칙'
             value={rules}
+            placeholder={club ? CLUB_RULES_PLACEHOLDER : RULES_PLACEHOLDER}
             error={formState.errors.rules?.message}
             maxLength={500}
             showCount
+            // 보충 전 회원은 쓰기 시작 전에 보충 입력으로 보낸다 — 다 쓴 뒤 저장이 막히면 입력을 잃는다
+            onFocus={() => void redirectIfProfileMissing()}
             onChange={(e) => {
               setRules(e.target.value);
               onDirty(e.target.value !== saved);
@@ -199,7 +227,7 @@ export function StudyInfoCard({
             )}
             <Button
               size='sm'
-              variant='secondary'
+              variant='tertiary'
               disabled={savingRules}
               onClick={() => {
                 setRulesError(null);
@@ -207,21 +235,22 @@ export function StudyInfoCard({
                 onDirty(false);
               }}
             >
-              취소
+              변경 취소
             </Button>
             <Button
               size='sm'
               loading={savingRules}
               onClick={handleSubmit(async (values) => {
-                if (savingRules) return;
+                if (savingRules || redirectIfProfileMissing()) return;
                 setSavingRules(true);
                 setRulesError(null);
                 try {
                   await saveStudyRules(Number(study.id), groupId, values.rules);
                   reset({ rules: values.rules }, { keepValues: true });
                   onDirty(getValues('rules') !== values.rules);
-                } catch {
-                  setRulesError('규칙을 저장하지 못했습니다. 잠시 뒤 다시 저장해 주세요.');
+                } catch (e) {
+                  if (redirectIfProfileRequired(e)) return;
+                  setRulesError('규칙을 저장하지 못했습니다. 다시 저장해 주세요.');
                 } finally {
                   setSavingRules(false);
                 }

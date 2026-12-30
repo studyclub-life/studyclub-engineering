@@ -94,7 +94,7 @@ class StudyDiscordLinkIntegrationTest {
         assertThat(studyDiscordLinkRepository.findByDiscordStudyId(CATEGORY_ID))
                 .hasValueSatisfying(
                         link -> {
-                            assertThat(link.getStudyId()).isEqualTo(studyId);
+                            assertThat(link.getProgramId()).isEqualTo(programIdOf(studyId));
                             assertThat(link.getDiscordRoleId()).isEqualTo(ROLE_ID);
                         });
         assertThat(bot.requests).hasSize(1);
@@ -107,6 +107,21 @@ class StudyDiscordLinkIntegrationTest {
     }
 
     @Test
+    @DisplayName("성공_채널_주소를_넣고_등록하면_201_이고_봇을_부르지_않는다")
+    void 성공_채널_주소를_넣고_등록하면_201_이고_봇을_부르지_않는다() {
+        bot.respond(201, created());
+
+        Long studyId =
+                createStudy(
+                        "알고리즘 스터디",
+                        Map.of("discordChannelUrl", "https://discord.com/channels/123/456"));
+
+        assertThat(studyRepository.existsById(studyId)).isTrue();
+        assertThat(bot.requests).isEmpty();
+        assertThat(studyDiscordLinkRepository.existsForStudy(studyId)).isFalse();
+    }
+
+    @Test
     @DisplayName("실패_봇이_409_를_줘도_스터디_등록은_201_이고_연결만_비어_있다")
     void 실패_봇이_409_를_줘도_스터디_등록은_201_이고_연결만_비어_있다() {
         bot.respond(409, "{\"detail\":\"a study with this name exists or is being created\"}");
@@ -114,7 +129,7 @@ class StudyDiscordLinkIntegrationTest {
         Long studyId = createStudy("알고리즘 스터디");
 
         assertThat(studyRepository.existsById(studyId)).isTrue();
-        assertThat(studyDiscordLinkRepository.existsByStudyId(studyId)).isFalse();
+        assertThat(studyDiscordLinkRepository.existsForStudy(studyId)).isFalse();
     }
 
     @Test
@@ -125,7 +140,7 @@ class StudyDiscordLinkIntegrationTest {
         Long studyId = createStudy("알고리즘 스터디");
 
         assertThat(studyRepository.existsById(studyId)).isTrue();
-        assertThat(studyDiscordLinkRepository.existsByStudyId(studyId)).isFalse();
+        assertThat(studyDiscordLinkRepository.existsForStudy(studyId)).isFalse();
     }
 
     @Test
@@ -146,7 +161,7 @@ class StudyDiscordLinkIntegrationTest {
         assertThat(response.getBody())
                 .containsEntry("discordStudyId", CATEGORY_ID)
                 .containsEntry("discordRoleId", ROLE_ID);
-        assertThat(studyDiscordLinkRepository.existsByStudyId(studyId)).isTrue();
+        assertThat(studyDiscordLinkRepository.existsForStudy(studyId)).isTrue();
         assertThat(bot.requests.getFirst().body()).contains("\"studyName\":\"알고리즘 스터디 2기\"");
     }
 
@@ -166,6 +181,57 @@ class StudyDiscordLinkIntegrationTest {
     }
 
     @Test
+    @DisplayName("성공_다음_달_기수를_만들면_봇을_부르지_않고_클럽의_연결을_같이_쓴다")
+    void 성공_다음_달_기수를_만들면_봇을_부르지_않고_클럽의_연결을_같이_쓴다() {
+        bot.respond(201, created());
+        Long firstCohort = createStudy("알고리즘 클럽");
+        bot.reset();
+
+        var created =
+                rest.postForEntity(
+                        "/api/admin/studies/" + firstCohort + "/next-cohort",
+                        authenticated(ADMIN_ID, Map.of()),
+                        Map.class);
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        Long nextCohort = ((Number) created.getBody().get("studyId")).longValue();
+        var retry =
+                rest.postForEntity(linkPath(nextCohort), authenticated(ADMIN_ID, null), Map.class);
+
+        assertThat(bot.requests).isEmpty();
+        assertThat(studyDiscordLinkRepository.findForStudy(nextCohort))
+                .hasValueSatisfying(
+                        link -> assertThat(link.getDiscordStudyId()).isEqualTo(CATEGORY_ID));
+        assertThat(retry.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    @Test
+    @DisplayName("실패_채널_주소가_있으면_재시도는_봇을_부르지_않고_409_이고_주소를_지우면_만든다")
+    void 실패_채널_주소가_있으면_재시도는_봇을_부르지_않고_409() {
+        bot.respond(409, DUPLICATE_NAME);
+        Long studyId = createStudy("알고리즘 스터디");
+        bot.reset();
+        bot.respond(201, created());
+        jdbcTemplate.update(
+                "UPDATE STUDY SET DISCORD_CHANNEL_URL = ? WHERE ID = ?",
+                "https://discord.com/channels/123/456",
+                studyId);
+
+        var rejected =
+                rest.postForEntity(linkPath(studyId), authenticated(ADMIN_ID, null), Map.class);
+
+        assertThat(rejected.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(rejected.getBody()).containsEntry("errorCode", "CONFLICT");
+        assertThat(bot.requests).isEmpty();
+        assertThat(studyDiscordLinkRepository.existsForStudy(studyId)).isFalse();
+
+        jdbcTemplate.update("UPDATE STUDY SET DISCORD_CHANNEL_URL = NULL WHERE ID = ?", studyId);
+        var created =
+                rest.postForEntity(linkPath(studyId), authenticated(ADMIN_ID, null), Map.class);
+
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+    }
+
+    @Test
     @DisplayName("실패_재시도에서_봇이_409_를_주면_409")
     void 실패_재시도에서_봇이_409_를_주면_409() {
         bot.respond(409, DUPLICATE_NAME);
@@ -175,7 +241,7 @@ class StudyDiscordLinkIntegrationTest {
                 rest.postForEntity(linkPath(studyId), authenticated(ADMIN_ID, null), Map.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(studyDiscordLinkRepository.existsByStudyId(studyId)).isFalse();
+        assertThat(studyDiscordLinkRepository.existsForStudy(studyId)).isFalse();
     }
 
     @Test
@@ -202,7 +268,7 @@ class StudyDiscordLinkIntegrationTest {
                 rest.postForEntity(linkPath(studyId), authenticated(ADMIN_ID, null), Map.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
-        assertThat(studyDiscordLinkRepository.existsByStudyId(studyId)).isFalse();
+        assertThat(studyDiscordLinkRepository.existsForStudy(studyId)).isFalse();
     }
 
     @Test
@@ -249,19 +315,39 @@ class StudyDiscordLinkIntegrationTest {
     }
 
     private Long createStudy(String title) {
+        return createStudy(title, Map.of());
+    }
+
+    private Long createStudy(String title, Map<String, Object> extra) {
+        Map<String, Object> body =
+                new java.util.HashMap<>(
+                        Map.of(
+                                "title",
+                                title,
+                                "recruitDeadline",
+                                java.time.Instant.now().plusSeconds(86_400).toString(),
+                                "oneLineSummary",
+                                "한 줄 소개",
+                                "category",
+                                "ALGORITHM",
+                                "studyKind",
+                                "CLUB",
+                                "programTitle",
+                                title,
+                                "startAt",
+                                "2099-01-01",
+                                "endAt",
+                                "2099-01-31"));
+        body.putAll(extra);
         var response =
-                rest.postForEntity(
-                        "/api/admin/studies",
-                        authenticated(
-                                ADMIN_ID,
-                                Map.of(
-                                        "title", title,
-                                        "oneLineSummary", "한 줄 소개",
-                                        "category", "ALGORITHM")),
-                        Void.class);
+                rest.postForEntity("/api/admin/studies", authenticated(ADMIN_ID, body), Void.class);
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         String path = response.getHeaders().getLocation().getPath();
         return Long.parseLong(path.substring(path.lastIndexOf('/') + 1));
+    }
+
+    private Long programIdOf(Long studyId) {
+        return studyRepository.findById(studyId).orElseThrow().getProgramId();
     }
 
     private static String linkPath(Long studyId) {
@@ -287,9 +373,9 @@ class StudyDiscordLinkIntegrationTest {
         }
         Timestamp now = Timestamp.from(Instant.now());
         jdbcTemplate.update(
-                "INSERT INTO ACCOUNT (ID, EMAIL, NICKNAME, SYSTEM_ROLE, TIME_ZONE, DISCORD_ID,"
+                "INSERT INTO ACCOUNT (REAL_NAME, JOB_TITLE, COUNTRY_CODE, CITY, ID, EMAIL, NICKNAME, SYSTEM_ROLE, TIME_ZONE, DISCORD_ID,"
                         + " ONBOARDING_COMPLETED_AT, CREATED_AT, UPDATED_AT)"
-                        + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        + " VALUES ('홍길동', 'BE', 'KR', 'Seoul', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 id,
                 "discord-link-" + id + "@example.test",
                 "discord_link_" + id,

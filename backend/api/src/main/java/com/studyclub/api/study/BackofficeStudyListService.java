@@ -1,5 +1,6 @@
 package com.studyclub.api.study;
 
+import com.studyclub.api.studygroup.OwnerCaptainResponse;
 import com.studyclub.common.error.BusinessException;
 import com.studyclub.common.error.ErrorCode;
 import com.studyclub.common.time.TimeZoneFormatService;
@@ -10,6 +11,7 @@ import com.studyclub.domain.participant.ParticipantRole;
 import com.studyclub.domain.participant.StudyParticipantRepository;
 import com.studyclub.domain.study.RecruitmentTimeZones;
 import com.studyclub.domain.study.Study;
+import com.studyclub.domain.study.StudyKind;
 import com.studyclub.domain.study.StudyProgram;
 import com.studyclub.domain.study.StudyProgramRepository;
 import com.studyclub.domain.study.StudyRecruitment;
@@ -21,6 +23,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -95,7 +98,49 @@ public class BackofficeStudyListService {
                 toSummaries(studies, asOf, displayTimeZone), total, offset, limit, displayTimeZone);
     }
 
+    public AdminStudySearchResponse searchStudies(
+            String keyword,
+            StudyKind studyKind,
+            List<StudyStatus> statuses,
+            int offset,
+            int limit) {
+        if (keyword == null) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "keyword 값이 비어 있습니다.");
+        }
+        BackofficeStudyListFilter filter =
+                new BackofficeStudyListFilter(
+                        null,
+                        studyKind,
+                        null,
+                        null,
+                        null,
+                        null,
+                        BackofficeStudySort.ID_DESC,
+                        keyword,
+                        null,
+                        null,
+                        statuses);
+        validate(filter, offset, limit);
+        Instant asOf = Instant.now();
+        long total = backofficeStudyDao.count(filter, asOf);
+        if (total == 0) {
+            return new AdminStudySearchResponse(List.of(), 0, offset, limit);
+        }
+        List<AdminStudySearchResponse.Item> items =
+                backofficeStudyDao.getIdAndTitles(filter, asOf, offset, limit).stream()
+                        .map(row -> new AdminStudySearchResponse.Item(row.id(), row.title()))
+                        .toList();
+        return new AdminStudySearchResponse(items, total, offset, limit);
+    }
+
     private void validate(BackofficeStudyListFilter filter, int offset, int limit) {
+        if (filter.statuses() != null
+                && (filter.status() != null
+                        || filter.statuses().isEmpty()
+                        || filter.statuses().contains(null))) {
+            throw new BusinessException(
+                    ErrorCode.INVALID_INPUT, "statuses: status와 함께 지정하거나 비울 수 없습니다.");
+        }
         if (filter.recruitStatus() != null && filter.recruitFilter() != null) {
             throw new BusinessException(
                     ErrorCode.INVALID_INPUT, "recruitStatus와 recruitFilter는 함께 지정할 수 없습니다.");
@@ -103,13 +148,17 @@ public class BackofficeStudyListService {
         if (filter.keyword() != null && filter.keyword().isBlank()) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "keyword 값이 비어 있습니다.");
         }
-        if (offset < 0 || limit < 1 || limit > 100) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, "offset·limit 이 올바르지 않습니다.");
-        }
+        validatePage(offset, limit);
         if (filter.effectiveSort() == BackofficeStudySort.RECRUITMENT
                 && filter.status() != StudyStatus.OPEN) {
             throw new BusinessException(
                     ErrorCode.INVALID_INPUT, "sort=RECRUITMENT 는 status=OPEN 과 함께 요청해야 합니다.");
+        }
+    }
+
+    private static void validatePage(int offset, int limit) {
+        if (offset < 0 || limit < 1 || limit > 100) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "offset·limit 이 올바르지 않습니다.");
         }
     }
 
@@ -146,19 +195,18 @@ public class BackofficeStudyListService {
                         .stream()
                         .collect(Collectors.toMap(StudyProgram::getId, p -> p));
 
-        // 작성자 닉네임 — 한 번에 받는다(행마다 부르면 N+1)
-        List<Long> authorIds =
+        // 생성자 · 담당 캡틴 — 한 번에 받는다(행마다 부르면 N+1)
+        List<Long> accountIds =
                 studies.stream()
-                        .map(Study::getCreatedBy)
+                        .flatMap(s -> Stream.of(s.getCreatedBy(), s.getOwnerCaptainId()))
                         .filter(Objects::nonNull)
                         .distinct()
                         .toList();
-        Map<Long, String> authorNicknames =
-                authorIds.isEmpty()
+        Map<Long, Account> accounts =
+                accountIds.isEmpty()
                         ? Map.of()
-                        : accountRepository.findAllById(authorIds).stream()
-                                .filter(a -> a.getNickname() != null)
-                                .collect(Collectors.toMap(Account::getId, Account::getNickname));
+                        : accountRepository.findAllById(accountIds).stream()
+                                .collect(Collectors.toMap(Account::getId, a -> a));
 
         return studies.stream()
                 .map(
@@ -204,14 +252,30 @@ public class BackofficeStudyListService {
                                     study.getStartAt(),
                                     TimeZoneFormatService.format(
                                             study.getStartAt(), displayTimeZone),
+                                    program.getStudyKind() == StudyKind.CLUB
+                                            ? Objects.toString(study.clubCohortMonth(), null)
+                                            : null,
                                     RecruitmentTimeZonesView.from(timeZones),
                                     timeZones.label(),
                                     hasQuestions(study.getApplicationForm()),
                                     study.getCreatedBy() == null
                                             ? null
-                                            : authorNicknames.get(study.getCreatedBy()));
+                                            : Optional.ofNullable(
+                                                            accounts.get(study.getCreatedBy()))
+                                                    .map(Account::getNickname)
+                                                    .orElse(null),
+                                    ownerCaptain(study, accounts));
                         })
                 .toList();
+    }
+
+    private static OwnerCaptainResponse.OwnerCaptain ownerCaptain(
+            Study study, Map<Long, Account> accounts) {
+        if (study.getOwnerCaptainId() == null) return null;
+        Account captain = accounts.get(study.getOwnerCaptainId());
+        return captain == null
+                ? null
+                : new OwnerCaptainResponse.OwnerCaptain(captain.getId(), captain.getNickname());
     }
 
     private boolean hasQuestions(String applicationForm) {

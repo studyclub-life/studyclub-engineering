@@ -208,6 +208,56 @@ class CalendarConnectionIntegrationTest {
     }
 
     @Test
+    @DisplayName("공통 킥오프와 내 분반 회차만 등록한다 — 킥오프는 0회차이고 다른 분반 회차는 제외된다")
+    void syncIncludesSharedKickoffWithoutRenumberingRegularMeetings() {
+        StudyGroup myGroup = groupRepository.findById(meetingA.getStudyGroupId()).orElseThrow();
+        StudyGroup kickoffGroup =
+                groupRepository.save(StudyGroup.createKickoff(myGroup.getStudyId()));
+        StudyMeeting kickoff =
+                meetingRepository.save(
+                        StudyMeeting.schedule(
+                                kickoffGroup.getId(),
+                                Instant.now().plus(Duration.ofDays(1)),
+                                "킥오프"));
+        StudyGroup otherGroup =
+                groupRepository.save(StudyGroup.create(myGroup.getStudyId(), "목요반"));
+        meetingRepository.save(
+                StudyMeeting.schedule(
+                        otherGroup.getId(), Instant.now().plus(Duration.ofDays(2)), "다른 반 회차"));
+        CalendarConnection connection = seed(CalendarConnectionStoredStatus.CONNECTED, "cal-1");
+
+        syncService.reconcile(connection.getId());
+
+        assertThat(links(connection))
+                .extracting(CalendarEventLink::getStudyMeetingId)
+                .containsExactlyInAnyOrder(kickoff.getId(), meetingA.getId(), meetingB.getId());
+        verify(gateway)
+                .insertEvent(
+                        eq("access"),
+                        eq("cal-1"),
+                        argThat(
+                                p ->
+                                        p.id().equals(CalendarGoogleIds.eventId(kickoff.getId()))
+                                                && p.summary().equals("DDIA 킥오프")));
+        verify(gateway)
+                .insertEvent(
+                        eq("access"),
+                        eq("cal-1"),
+                        argThat(
+                                p ->
+                                        p.id().equals(CalendarGoogleIds.eventId(meetingA.getId()))
+                                                && p.summary().equals("DDIA 1회차")));
+        verify(gateway)
+                .insertEvent(
+                        eq("access"),
+                        eq("cal-1"),
+                        argThat(
+                                p ->
+                                        p.id().equals(CalendarGoogleIds.eventId(meetingB.getId()))
+                                                && p.summary().equals("DDIA 2회차")));
+    }
+
+    @Test
     @DisplayName("실패 - 이미 CONNECTED 면 409 CALENDAR_ALREADY_CONNECTED 이고 인가 코드를 교환하지 않는다")
     void connectWhenConnected() {
         seed(CalendarConnectionStoredStatus.CONNECTED, "cal-1");
@@ -936,7 +986,11 @@ class CalendarConnectionIntegrationTest {
                                 null,
                                 SystemRole.MEMBER));
         created.completeOnboarding(
+                "홍길동",
                 "n" + UUID.randomUUID().toString().replace("-", "").substring(0, 10),
+                "개발자",
+                "KR",
+                "Seoul",
                 "Asia/Seoul",
                 Instant.now());
         return accountRepository.save(created);

@@ -63,7 +63,7 @@ class StudyApplicationSubmissionIntegrationTest {
     }
 
     @Test
-    @DisplayName("성공 - 신청 제출은 신청서와 계정 별명을 저장하고 기본 반 명부에 넣는다")
+    @DisplayName("성공 - 별명이 없는 계정에는 신청서에 적은 별명을 저장하고 기본 반 명부에 넣는다")
     void submitsApplicationAndJoinsDefaultGroup() {
         var response =
                 rest.postForEntity(
@@ -81,12 +81,7 @@ class StudyApplicationSubmissionIntegrationTest {
                                 RECRUITMENT_ID,
                                 LINKED_ACCOUNT_ID))
                 .isEqualTo(1L);
-        assertThat(
-                        jdbcTemplate.queryForObject(
-                                "SELECT DISCORD_NICKNAME FROM ACCOUNT WHERE ID = ?",
-                                String.class,
-                                LINKED_ACCOUNT_ID))
-                .isEqualTo("새 별명");
+        assertThat(accountNickname()).isEqualTo("새 별명");
         assertThat(
                         jdbcTemplate.queryForList(
                                 "SELECT STUDY_GROUP_ID, STATUS, PARTICIPANT_ROLE FROM STUDY_PARTICIPANT"
@@ -221,8 +216,54 @@ class StudyApplicationSubmissionIntegrationTest {
     }
 
     @Test
-    @DisplayName("성공 - 연동 때 받아 둔 서버 별명이 있으면 요청의 별명 대신 그 값을 쓴다")
-    void usesStoredDiscordNicknameOverRequest() {
+    @DisplayName("성공 - 계정 별명이 공백뿐이면 없는 것으로 보고 입력한 별명을 저장한다")
+    void savesNicknameToAccountWhoseNicknameIsBlank() {
+        jdbcTemplate.update(
+                "UPDATE ACCOUNT SET DISCORD_NICKNAME = ? WHERE ID = ?", " ", LINKED_ACCOUNT_ID);
+
+        var response =
+                rest.postForEntity(
+                        "/api/studies/" + STUDY_ID + "/applications",
+                        authenticatedRequest(LINKED_ACCOUNT_ID, validRequest()),
+                        Void.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(accountNickname()).isEqualTo("새 별명");
+    }
+
+    @Test
+    @DisplayName("실패 - 별명이 비어 있으면 400이고 계정 별명은 비어 있는 채다")
+    void keepsAccountNicknameEmptyWhenSubmissionFails() {
+        var response =
+                rest.postForEntity(
+                        "/api/studies/" + STUDY_ID + "/applications",
+                        authenticatedRequest(
+                                LINKED_ACCOUNT_ID,
+                                Map.of(
+                                        "discordNickname",
+                                        "  ",
+                                        "availableDays",
+                                        List.of("mon"),
+                                        "scheduleAgreed",
+                                        true,
+                                        "answers",
+                                        Map.of("reason", "함께 읽고 싶습니다."))),
+                        Map.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(accountNickname()).isNull();
+    }
+
+    private String accountNickname() {
+        return jdbcTemplate.queryForObject(
+                "SELECT DISCORD_NICKNAME FROM ACCOUNT WHERE ID = ?",
+                String.class,
+                LINKED_ACCOUNT_ID);
+    }
+
+    @Test
+    @DisplayName("성공 - 지원자가 고친 별명은 신청서에만 저장하고 계정 별명은 그대로 둔다")
+    void savesRequestNicknameWithoutChangingAccount() {
         jdbcTemplate.update(
                 "UPDATE ACCOUNT SET DISCORD_NICKNAME = ? WHERE ID = ?",
                 "서버별명/SWE",
@@ -241,8 +282,8 @@ class StudyApplicationSubmissionIntegrationTest {
                                 String.class,
                                 RECRUITMENT_ID,
                                 LINKED_ACCOUNT_ID))
-                .contains("\"discordNickname\":\"서버별명/SWE\"")
-                .doesNotContain("새 별명");
+                .contains("\"discordNickname\":\"새 별명\"")
+                .doesNotContain("서버별명/SWE");
         assertThat(
                         jdbcTemplate.queryForObject(
                                 "SELECT DISCORD_NICKNAME FROM ACCOUNT WHERE ID = ?",
@@ -362,6 +403,34 @@ class StudyApplicationSubmissionIntegrationTest {
                                 Long.class,
                                 GROUP_ID))
                 .isEqualTo(2L);
+    }
+
+    @Test
+    @DisplayName("성공 - 킥오프 반에는 신청자를 넣지 않는다 — 일반 반이 없으면 기본반을 만들어 넣는다")
+    void skipsKickoffGroupWhenJoining() {
+        // 킥오프 반이 ID 가 가장 작은 반이 되게 한다
+        jdbcTemplate.update("UPDATE STUDY_GROUP SET GROUP_TYPE = 'KICKOFF' WHERE ID = ?", GROUP_ID);
+
+        var response =
+                rest.postForEntity(
+                        "/api/studies/" + STUDY_ID + "/applications",
+                        authenticatedRequest(LINKED_ACCOUNT_ID, validRequest()),
+                        Void.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        Long joinedGroupId =
+                jdbcTemplate.queryForObject(
+                        "SELECT STUDY_GROUP_ID FROM STUDY_PARTICIPANT WHERE STUDY_ID = ? AND ACCOUNT_ID = ?",
+                        Long.class,
+                        STUDY_ID,
+                        LINKED_ACCOUNT_ID);
+        assertThat(joinedGroupId).isNotEqualTo(GROUP_ID);
+        assertThat(
+                        jdbcTemplate.queryForObject(
+                                "SELECT GROUP_TYPE FROM STUDY_GROUP WHERE ID = ?",
+                                String.class,
+                                joinedGroupId))
+                .isEqualTo("REGULAR");
     }
 
     @Test
@@ -982,11 +1051,10 @@ class StudyApplicationSubmissionIntegrationTest {
         List<String> errors =
                 List.of(
                         "discordNickname: empty",
-                        "availableDays: empty",
                         "answers: empty",
                         "availableDays: max",
                         "availableDays: enum");
-        for (String missing : List.of("discordNickname", "availableDays", "answers")) {
+        for (String missing : List.of("discordNickname", "answers")) {
             Map<String, Object> body = new HashMap<>(validRequest());
             body.remove(missing);
             invalidBodies.add(body);
@@ -1012,6 +1080,53 @@ class StudyApplicationSubmissionIntegrationTest {
     }
 
     @Test
+    @DisplayName("성공 - 클럽은 진행 일정이 있어도 일정 확인을 요구하지 않는다 (POL-0012)")
+    void clubNeedsNoScheduleAgreement() {
+        jdbcTemplate.update("UPDATE STUDY_PROGRAM SET STUDY_KIND = 'CLUB' WHERE ID = ?", STUDY_ID);
+        var form =
+                rest.exchange(
+                        "/api/studies/" + STUDY_ID + "/application-form",
+                        org.springframework.http.HttpMethod.GET,
+                        authenticatedRequest(LINKED_ACCOUNT_ID, null),
+                        Map.class);
+        assertThat(form.getBody())
+                .containsEntry("schedule", "매주 수 20:00")
+                .containsEntry("scheduleConfirmRequired", false);
+
+        Map<String, Object> body = new HashMap<>(validRequest());
+        body.remove("scheduleAgreed");
+        var response =
+                rest.postForEntity(
+                        "/api/studies/" + STUDY_ID + "/applications",
+                        authenticatedRequest(LINKED_ACCOUNT_ID, body),
+                        Void.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+    }
+
+    @Test
+    @DisplayName("성공 - 예전 화면이 클럽에 동의값을 보내도 받고 저장하지 않는다")
+    void clubIgnoresScheduleAgreement() {
+        jdbcTemplate.update("UPDATE STUDY_PROGRAM SET STUDY_KIND = 'CLUB' WHERE ID = ?", STUDY_ID);
+
+        var response =
+                rest.postForEntity(
+                        "/api/studies/" + STUDY_ID + "/applications",
+                        authenticatedRequest(LINKED_ACCOUNT_ID, validRequest()),
+                        Void.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(
+                        jdbcTemplate.queryForObject(
+                                "SELECT FORM_ANSWER FROM STUDY_APPLICATION WHERE RECRUITMENT_ID = ?"
+                                        + " AND ACCOUNT_ID = ?",
+                                String.class,
+                                RECRUITMENT_ID,
+                                LINKED_ACCOUNT_ID))
+                .doesNotContain("scheduleAgreed");
+    }
+
+    @Test
     @DisplayName("성공 - 일정 없는 폼의 false 동의값은 답변 JSON에 저장하지 않는다")
     void omitsFalseAgreementWithoutSchedule() {
         jdbcTemplate.update("UPDATE STUDY SET SCHEDULE = NULL WHERE ID = ?", STUDY_ID);
@@ -1033,8 +1148,12 @@ class StudyApplicationSubmissionIntegrationTest {
     }
 
     @Test
-    @DisplayName("성공 - 본인 계정 조회는 제출한 서버 별명을 반환한다")
-    void ownAccountReturnsSubmittedNickname() {
+    @DisplayName("성공 - 본인 계정 조회의 서버 별명은 계산값이고 신청서에 적은 별명으로 바뀌지 않는다")
+    void ownAccountKeepsComputedNickname() {
+        jdbcTemplate.update(
+                "UPDATE ACCOUNT SET DISCORD_NICKNAME = ? WHERE ID = ?",
+                "홍길동/BE/서울",
+                LINKED_ACCOUNT_ID);
         var submitted =
                 rest.postForEntity(
                         "/api/studies/" + STUDY_ID + "/applications",
@@ -1050,7 +1169,7 @@ class StudyApplicationSubmissionIntegrationTest {
                         Map.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(response.getBody()).containsEntry("discordNickname", "새 별명");
+        assertThat(response.getBody()).containsEntry("discordNickname", "홍길동/BE/서울");
 
         var other =
                 rest.exchange(
@@ -1248,9 +1367,9 @@ class StudyApplicationSubmissionIntegrationTest {
 
     private void insertAccount(Long id, String email, String discordId, Timestamp now) {
         jdbcTemplate.update(
-                "INSERT INTO ACCOUNT (ID, EMAIL, NICKNAME, SYSTEM_ROLE, TIME_ZONE, DISCORD_ID,"
+                "INSERT INTO ACCOUNT (REAL_NAME, JOB_TITLE, COUNTRY_CODE, CITY, ID, EMAIL, NICKNAME, SYSTEM_ROLE, TIME_ZONE, DISCORD_ID,"
                         + " ONBOARDING_COMPLETED_AT, CREATED_AT, UPDATED_AT)"
-                        + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        + " VALUES ('홍길동', 'BE', 'KR', 'Seoul', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 id,
                 email,
                 "submit_" + id,
@@ -1378,13 +1497,14 @@ class StudyApplicationSubmissionIntegrationTest {
     private void insertGroup(Timestamp now) {
         jdbcTemplate.update(
                 "INSERT INTO STUDY_GROUP (ID, STUDY_ID, NAME, START_AT, TIMEZONE, CAPACITY,"
-                        + " CREATED_AT, UPDATED_AT) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        + " GROUP_TYPE, CREATED_AT, UPDATED_AT) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 GROUP_ID,
                 STUDY_ID,
                 "기본 분반",
                 null,
                 "Asia/Seoul",
                 null,
+                "REGULAR",
                 now,
                 now);
     }

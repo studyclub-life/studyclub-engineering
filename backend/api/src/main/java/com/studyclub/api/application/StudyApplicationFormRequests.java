@@ -18,7 +18,9 @@ public final class StudyApplicationFormRequests {
             @Schema(description = "설문 설명 마크다운 원문. 비우면 스터디 한 줄 소개를 사용합니다.")
                     @Size(max = 5_000, message = "description: 길이 제한을 넘었습니다.") String description,
             @Schema(description = "캡틴 추가 질문 목록. 빈 배열 허용, null 불가")
-                    @NotNull(message = "questions는 필수입니다.") List<@Valid @NotNull ApplicationFormQuestionRequest> questions) {}
+                    @NotNull(message = "questions는 필수입니다.") List<@Valid @NotNull ApplicationFormQuestionRequest> questions,
+            @Schema(description = "「참여 가능한 요일」 문항을 묻는지. 생략하면 저장돼 있던 값을 그대로 둡니다. 처음 값은 true.")
+                    Boolean askAvailableDays) {}
 
     @Schema(description = "신청 폼 추가 질문 저장 요청")
     public record ApplicationFormQuestionRequest(
@@ -29,7 +31,14 @@ public final class StudyApplicationFormRequests {
             @Schema(
                             description = "질문 타입",
                             example = "TEXT",
-                            allowableValues = {"TEXT", "TEXTAREA", "RADIO", "CHECKBOX", "SELECT"})
+                            allowableValues = {
+                                "TEXT",
+                                "TEXTAREA",
+                                "RADIO",
+                                "CHECKBOX",
+                                "SELECT",
+                                "TIME"
+                            })
                     @NotBlank(message = "questions[].type 값을 입력해 주세요.") String type,
             @Schema(description = "필수 응답 여부", example = "true")
                     @NotNull(message = "required는 필수입니다.") Boolean required,
@@ -39,6 +48,6 @@ public final class StudyApplicationFormRequests {
             @Schema(description = "RADIO/CHECKBOX/SELECT 전용 선택지")
                     List<@NotBlank(message = "questions[].options[] 값을 입력해 주세요.") String> options,
             @Schema(description = "RADIO/CHECKBOX 전용 기타 직접 입력 허용 여부") Boolean allowOther,
-            @Schema(description = "클럽 출석부 명단에 이 질문의 답을 보여줄지 — 클럽 기수 전용, 질문 하나만 true 가능")
+            @Schema(description = "클럽 출석부 명단에 이 질문의 답을 보여줄지 — 클럽 기수 전용, 질문 2개까지 true 가능")
                     Boolean showInRoster) {}
 }

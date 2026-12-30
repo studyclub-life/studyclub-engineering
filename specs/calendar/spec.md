@@ -1,4 +1,4 @@
-# 구글 캘린더 연동 API Spec: 내 스터디룸의 분반 일정을 Google 캘린더 ‘StudyClub’ 에 자동 반영한다
+# 구글 캘린더 연동 API Spec: 내 스터디의 분반 일정을 Google 캘린더 ‘StudyClub’ 에 자동 반영한다
 
 > ERD: [STUDY_MEETING](../../docs/erd/STUDY_MEETING.md) · [STUDY_PARTICIPANT](../../docs/erd/STUDY_PARTICIPANT.md) · [STUDY_GROUP](../../docs/erd/STUDY_GROUP.md) · [ACCOUNT](../../docs/erd/ACCOUNT.md). 새 테이블: [CALENDAR_CONNECTION](../../docs/erd/CALENDAR_CONNECTION.md) · [CALENDAR_EVENT_LINK](../../docs/erd/CALENDAR_EVENT_LINK.md) (초안은 아래 [데이터 모델](#데이터-모델-제안))
 > 생성일: 2026-11-29
@@ -19,8 +19,8 @@
 | # | 기능 | 방식 | 이 스펙 |
 |---|---|---|---|
 | A | 참가 확정 행사 한 건을 「구글 캘린더에 추가」 | 브라우저가 Google 일정 작성 링크(`action=TEMPLATE`)를 새 탭으로 연다. 저장은 사람이 Google 에서 한다. 서버·계정 연결 없음 | 새 API 없음. 쓰는 응답 필드와 판정 문제만 [행사 한 건 저장](#행사-한-건-저장-a-새-api-없음)에 적는다 |
-| B | 스터디 일정표의 「다음 회차 Google 캘린더에 추가」 | 같은 일정 작성 링크. core-front 에 이미 있다 (`features/schedule/google-calendar.ts`) | 변경 없음. PRD 개발 범위 표도 「없음」 |
-| **C** | **내 스터디룸 「구글 캘린더 연동」** | **Google OAuth 로 사용자 계정에 전용 보조 캘린더 ‘StudyClub’ 을 만들고, 내 분반 회차를 서버가 등록·갱신한다** | **이 스펙의 본문** |
+| B | 스터디 일정표의 「구글 캘린더에 추가」(다음 회차 한 건) | 같은 일정 작성 링크. core-front 에 이미 있다 (`features/schedule/google-calendar.ts`) | 변경 없음. PRD 개발 범위 표도 「없음」 |
+| **C** | **내 스터디 「구글 캘린더 연동」** | **Google OAuth 로 사용자 계정에 전용 보조 캘린더 ‘StudyClub’ 을 만들고, 내 분반 회차를 서버가 등록·갱신한다** | **이 스펙의 본문** |
 
 ## 엔드포인트 목록
 
@@ -73,7 +73,7 @@
 ## 용어와 판정
 
 - **연동 대상 스터디(N)**: 내 명부 행이 `ACTIVE` 이고 [내 스터디](../my-studies/spec.md) 의 `relation ∈ {UPCOMING, ONGOING}` 인 스터디. 같은 메서드로 계산한다 (`Study` · `StudyParticipant` 의 기존 판정을 재사용하고 새로 만들지 않는다)
-- **내 분반 회차**: 그 스터디에서 내 `STUDY_PARTICIPANT.STUDY_GROUP_ID` 반의 `STUDY_MEETING` (킥오프 포함)
+- **내 분반 회차**: 그 스터디에서 내 `STUDY_PARTICIPANT.STUDY_GROUP_ID` 반의 `STUDY_MEETING`과 스터디 공통 `GROUP_TYPE=KICKOFF` 반의 킥오프 회차. 정규 회차 변경은 해당 분반 참여자에게, 킥오프 변경은 해당 스터디의 전체 `ACTIVE` 참여자에게 동기화한다.
 - **대상 일정(M)**: 연동 대상 스터디의 내 분반 회차 중 **종료 전**인 것. 종료 = `SCHEDULED_AT + 1시간`. 현재 주·목록 탭·역할 필터와 무관하다
 - **일정 내용**(PRD §1-2 「정책」)
   - 제목: 스터디명, 회차 표시(킥오프는 「킥오프」, 정규는 N회차), 회차 제목 순으로 잇고 같은 문구는 한 번만 쓴다. 회차 번호는 [study-meeting](../study-meeting/spec.md) 의 계산 규칙(킥오프 0, 정규는 `SCHEDULED_AT` 순번)을 따른다

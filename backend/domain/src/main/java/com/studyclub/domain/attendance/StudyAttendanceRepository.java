@@ -11,6 +11,8 @@ import org.springframework.data.repository.query.Param;
 
 public interface StudyAttendanceRepository extends JpaRepository<StudyAttendance, Long> {
 
+    boolean existsByStudyMeetingId(Long studyMeetingId);
+
     /** 미팅 목록에 속하는 모든 출석 레코드. uk_study_attendance_meeting_account 인덱스 활용. */
     List<StudyAttendance> findByStudyMeetingIdIn(Collection<Long> studyMeetingIds);
 
@@ -133,4 +135,13 @@ public interface StudyAttendanceRepository extends JpaRepository<StudyAttendance
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM StudyAttendance a WHERE a.studyMeetingId IN :studyMeetingIds")
     int deleteByStudyMeetingIdIn(@Param("studyMeetingIds") Collection<Long> studyMeetingIds);
+
+    /**
+     * 여러 회차의 출석을 한 문장으로 지우되 영속성 컨텍스트는 비우지 않는다 — 호출자가 이어서 스터디 엔티티를 고친다(클럽 기수 시작일 수정의 회차 다시 만들기). 비우면
+     * 그 뒤에 바꾼 디스코드 · 자료실 링크 · 썸네일이 detached 엔티티에 들어가 저장되지 않는다.
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("DELETE FROM StudyAttendance a WHERE a.studyMeetingId IN :studyMeetingIds")
+    int deleteByStudyMeetingIdInKeepingContext(
+            @Param("studyMeetingIds") Collection<Long> studyMeetingIds);
 }

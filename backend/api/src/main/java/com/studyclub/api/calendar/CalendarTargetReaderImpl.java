@@ -6,8 +6,11 @@ import com.studyclub.domain.calendar.CalendarTargetReader;
 import com.studyclub.domain.participant.ParticipantStatus;
 import com.studyclub.domain.participant.StudyParticipant;
 import com.studyclub.domain.participant.StudyParticipantRepository;
+import com.studyclub.domain.study.GroupType;
 import com.studyclub.domain.study.MeetingSchedule;
 import com.studyclub.domain.study.Study;
+import com.studyclub.domain.study.StudyGroup;
+import com.studyclub.domain.study.StudyGroupRepository;
 import com.studyclub.domain.study.StudyMeeting;
 import com.studyclub.domain.study.StudyMeetingRepository;
 import com.studyclub.domain.study.StudyRepository;
@@ -30,14 +33,17 @@ public class CalendarTargetReaderImpl implements CalendarTargetReader {
     private final StudyParticipantRepository studyParticipantRepository;
     private final StudyRepository studyRepository;
     private final StudyMeetingRepository studyMeetingRepository;
+    private final StudyGroupRepository studyGroupRepository;
 
     public CalendarTargetReaderImpl(
             StudyParticipantRepository studyParticipantRepository,
             StudyRepository studyRepository,
-            StudyMeetingRepository studyMeetingRepository) {
+            StudyMeetingRepository studyMeetingRepository,
+            StudyGroupRepository studyGroupRepository) {
         this.studyParticipantRepository = studyParticipantRepository;
         this.studyRepository = studyRepository;
         this.studyMeetingRepository = studyMeetingRepository;
+        this.studyGroupRepository = studyGroupRepository;
     }
 
     @Override
@@ -55,8 +61,18 @@ public class CalendarTargetReaderImpl implements CalendarTargetReader {
         Map<Long, Study> studies =
                 studyRepository.findAllById(studyIds).stream()
                         .collect(Collectors.toMap(Study::getId, Function.identity()));
+        Map<Long, StudyGroup> kickoffGroups =
+                studyGroupRepository
+                        .findByStudyIdInAndGroupType(studyIds, GroupType.KICKOFF)
+                        .stream()
+                        .collect(Collectors.toMap(StudyGroup::getStudyId, Function.identity()));
         List<Long> groupIds =
-                participants.stream().map(StudyParticipant::getStudyGroupId).distinct().toList();
+                new ArrayList<>(
+                        participants.stream()
+                                .map(StudyParticipant::getStudyGroupId)
+                                .distinct()
+                                .toList());
+        kickoffGroups.values().stream().map(StudyGroup::getId).forEach(groupIds::add);
         Map<Long, List<StudyMeeting>> meetingsByGroup =
                 studyMeetingRepository.findByStudyGroupIdInOrderByScheduledAt(groupIds).stream()
                         .collect(Collectors.groupingBy(StudyMeeting::getStudyGroupId));
@@ -78,7 +94,15 @@ public class CalendarTargetReaderImpl implements CalendarTargetReader {
             List<StudyMeeting> meetings =
                     meetingsByGroup.getOrDefault(participant.getStudyGroupId(), List.of());
             Map<Long, Integer> numbers = MeetingSchedule.numbersOf(meetings);
-            for (StudyMeeting meeting : meetings) {
+            List<StudyMeeting> includingKickoff = new ArrayList<>(meetings);
+            StudyGroup kickoffGroup = kickoffGroups.get(study.getId());
+            if (kickoffGroup != null) {
+                // 킥오프는 스터디 공통 반의 첫 회차이며, 정규 회차 번호에는 포함하지 않는다.
+                meetingsByGroup.getOrDefault(kickoffGroup.getId(), List.of()).stream()
+                        .findFirst()
+                        .ifPresent(includingKickoff::add);
+            }
+            for (StudyMeeting meeting : includingKickoff) {
                 Instant end = meeting.getScheduledAt().plus(MEETING_END_GRACE);
                 if (!now.isBefore(end)) {
                     continue;

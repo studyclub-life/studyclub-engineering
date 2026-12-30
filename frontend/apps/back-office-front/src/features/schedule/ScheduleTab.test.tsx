@@ -9,6 +9,9 @@ import { fakeServer } from '@/features/schedule/fake-server';
 import { ScheduleTab } from '@/features/schedule/ScheduleTab';
 import type { ApiStudyDetail } from '@/features/studies/types';
 
+/** 반별 스터디 시간을 정하지 않은 반 */
+const NO_SCHEDULE = { daysOfWeek: [], startTime: null, timezone: 'Asia/Seoul' };
+
 const detail = {
   id: 107,
   title: 'DDIA 2판',
@@ -22,7 +25,6 @@ const participant = (id: number, nickname: string, status: Participant['status']
   availableDays: [],
   nickname,
   discordNickname: null,
-  email: `${id}@example.com`,
   timeZone: 'Asia/Seoul',
   groupId: 1,
   participantRole: 'MEMBER',
@@ -36,7 +38,8 @@ const participants: ParticipantsResponse = {
   participantCount: 2,
   recruitmentCapacity: null,
   ownerCaptain: null,
-  groups: [{ groupId: 1, name: '기본반', isDefault: true, canDelete: false }],
+  captainCandidates: [],
+  groups: [{ groupId: 1, name: '기본반', isDefault: true, canDelete: false, ...NO_SCHEDULE }],
   participants: [
     participant(1, '김크루', 'ACTIVE'),
     participant(2, '이크루', 'ACTIVE'),
@@ -44,11 +47,11 @@ const participants: ParticipantsResponse = {
   ],
 };
 
-function mount(onDirtyChange = vi.fn()) {
+function mount(onDirtyChange = vi.fn(), study: ApiStudyDetail = detail) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <ScheduleTab detail={detail} groupId='' onGroup={vi.fn()} onDirtyChange={onDirtyChange} guard={(go) => go()} />
+      <ScheduleTab detail={study} groupId='' onGroup={vi.fn()} onDirtyChange={onDirtyChange} guard={(go) => go()} />
     </QueryClientProvider>,
   );
   return { onDirtyChange };
@@ -117,7 +120,7 @@ describe('일정 탭', () => {
     await userEvent.click(screen.getByRole('button', { name: '스터디 시간 정하기' }));
     const dialog = screen.getByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: '저장' }));
-    expect(within(dialog).getByText('요일을 하나 이상 골라 주세요.')).toBeVisible();
+    expect(within(dialog).getByText('요일을 하나 이상 고르세요.')).toBeVisible();
     await userEvent.click(within(dialog).getByRole('button', { name: '금' }));
     await setTime('스터디 시간', '19:05', within(dialog));
     await userEvent.click(within(dialog).getByRole('button', { name: '저장' }));
@@ -129,7 +132,45 @@ describe('일정 탭', () => {
     expect(screen.getByText('미지정')).toBeVisible();
     expect(screen.getByRole('link', { name: '디스코드' })).toHaveAttribute('href', detail.discordChannelUrl);
     expect(screen.queryByRole('link', { name: '자료실' })).not.toBeInTheDocument();
-    expect(screen.getByText('아직 회차가 없습니다. 「회차 추가」로 만드세요.')).toBeVisible();
+    // 회차가 없으면 「회차 추가」는 빈 칸 안의 채운 버튼 하나뿐이다 — 제목 줄에는 없다
+    expect(screen.getByText('아직 회차가 없습니다.')).toBeVisible();
+    expect(screen.getAllByRole('button', { name: '회차 추가' })).toHaveLength(1);
+  });
+
+  it('서버가 모든 반에 붙여 주는 킥오프만 있는 반도 스터디 시간이 없으면 안내부터 보인다', async () => {
+    // 킥오프는 스터디에 하나 — 서버는 반마다 회차 목록 맨 앞에 붙여 준다 (StudyMeetingService)
+    server = fakeServer({
+      participants,
+      meetings: [{ id: 1, groupId: 1, type: 'KICKOFF', scheduledAt: '2099-01-01T11:30:00.000Z', title: '킥오프' }],
+    });
+    vi.stubGlobal('fetch', vi.fn(server.fetch));
+    mount();
+
+    expect(await screen.findByText('아직 이 반의 스터디 시간이 없습니다.')).toBeVisible();
+    expect(screen.getByRole('button', { name: '스터디 시간 정하기' })).toBeVisible();
+  });
+
+  it('시작 전 회차가 킥오프뿐이면 시각을 바꿔도 회차를 옮길지 묻지 않는다 — 킥오프는 반 시각을 따라가지 않는다', async () => {
+    server = fakeServer({
+      participants,
+      meetings: [{ id: 1, groupId: 1, type: 'KICKOFF', scheduledAt: '2099-01-01T11:30:00.000Z', title: '킥오프' }],
+      startTime: { 1: '20:30' },
+      daysOfWeek: { 1: ['wed'] },
+    });
+    vi.stubGlobal('fetch', vi.fn(server.fetch));
+    mount();
+
+    await userEvent.click(await screen.findByRole('button', { name: '스터디 시간 수정' }));
+    await setTime('스터디 시간', '21:00', within(screen.getByRole('dialog')));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '저장' }));
+
+    expect(screen.queryByText('회차도 옮길까요?')).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(server.calls.filter((c) => c.method === 'PATCH').at(-1)?.body).toMatchObject({
+        startTime: '21:00',
+        moveUpcomingMeetings: false,
+      }),
+    );
   });
 
   it('시각을 바꾸면 시작 전 회차를 옮길지 묻고, 「옮기기」면 회차 옮기기를 함께 보낸다', async () => {
@@ -141,7 +182,8 @@ describe('일정 탭', () => {
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '저장' }));
 
     const ask = screen.getByRole('dialog');
-    expect(within(ask).getByText(/아직 시작 안 한 회차 5개도 새 시각으로 옮길까요/)).toBeVisible();
+    expect(within(ask).getByRole('heading', { name: '회차도 옮길까요?' })).toBeVisible();
+    expect(within(ask).getByText(/아직 시작 안 한 회차가 5개 있습니다/)).toBeVisible();
     await userEvent.click(within(ask).getByRole('button', { name: '옮기기' }));
 
     await waitFor(() =>
@@ -152,7 +194,7 @@ describe('일정 탭', () => {
     );
   });
 
-  it('「반 정보만 바꾸기」면 회차를 옮기지 않고, 요일만 바꾸면 묻지 않는다', async () => {
+  it('「스터디 시간만 바꾸기」면 회차를 옮기지 않고, 요일만 바꾸면 묻지 않는다', async () => {
     mount();
     await setTimeAndAddMeetings();
 
@@ -161,7 +203,7 @@ describe('일정 탭', () => {
     fireEvent.change(within(screen.getByRole('dialog')).getByRole('combobox'), { target: { value: '뉴욕' } });
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('option', { name: /뉴욕/ }));
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '저장' }));
-    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '반 정보만 바꾸기' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '스터디 시간만 바꾸기' }));
     await waitFor(() =>
       expect(server.calls.filter((c) => c.method === 'PATCH').at(-1)?.body).toMatchObject({
         timezone: 'America/New_York',
@@ -172,7 +214,7 @@ describe('일정 탭', () => {
     await userEvent.click(screen.getByRole('button', { name: '스터디 시간 수정' }));
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '금' }));
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '저장' }));
-    expect(screen.queryByText(/새 시각으로 옮길까요/)).not.toBeInTheDocument();
+    expect(screen.queryByText('회차도 옮길까요?')).not.toBeInTheDocument();
     await waitFor(() => expect(server.calls.filter((c) => c.method === 'PATCH')).toHaveLength(3));
     expect(server.calls.filter((c) => c.method === 'PATCH').at(-1)?.body).toMatchObject({
       moveUpcomingMeetings: false,
@@ -194,7 +236,6 @@ describe('일정 탭', () => {
     const rows = screen.getAllByRole('row').slice(1);
     expect(rows).toHaveLength(5);
     expect(within(rows[0]).getByText('1')).toBeVisible();
-    expect(screen.getByRole('button', { name: '킥오프 정하기' })).toBeVisible();
   });
 
   it('회차 추가 창에서 시 · 분을 고르면 그 시각(HH:mm)으로 회차를 만든다', async () => {
@@ -229,46 +270,35 @@ describe('일정 탭', () => {
     expect((put?.body as { scheduledAt: string }).scheduledAt).toMatch(/T12:45:00(\.000)?Z$/);
   });
 
-  it('킥오프는 「킥오프 정하기」로만 정한다 — 1회차보다 앞이어야 하고, 표에서는 고치지 않는다', async () => {
-    mount();
-    await setTimeAndAddMeetings();
-    const first = (screen.getByLabelText('1회차 일자 (KST)') as HTMLInputElement).value;
-
-    await userEvent.click(screen.getByRole('button', { name: '킥오프 정하기' }));
-    let dialog = screen.getByRole('dialog', { name: '킥오프 정하기' });
-    // 처음 값은 1회차 한 주 전 · 반의 스터디 시각
-    expect(within(dialog).getByRole('textbox', { name: /일자/ })).not.toHaveValue(first);
-    expect(timeValue(/시작 시각/, within(dialog))).toBe('20:30');
-
-    const date = within(dialog).getByRole('textbox', { name: /일자/ });
-    await userEvent.clear(date);
-    await userEvent.type(date, first);
-    await userEvent.click(within(dialog).getByRole('button', { name: '저장' }));
-    expect(within(dialog).getByText('이 날에는 이미 1회차가 있습니다.')).toBeVisible();
-
-    await userEvent.clear(date);
-    await userEvent.type(date, '2020-01-01');
-    await setTime(/시작 시각/, '08:05', within(dialog));
-    await userEvent.click(within(dialog).getByRole('button', { name: '저장' }));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(server.calls.find((c) => c.path.endsWith('/kickoff'))).toMatchObject({
-      method: 'PUT',
-      path: '/api/admin/studies/107/groups/1/kickoff',
-      body: { scheduledAt: '2019-12-31T23:05:00.000Z' },
+  it('킥오프 회차는 표에서 고치지 않는다 — 회차 칸 「킥오프」, 체크박스 · 칸이 없다', async () => {
+    // 킥오프는 스터디 등록 시 kickoffAt 으로 설정 — schedule 탭에서는 읽기 전용으로만 표시된다
+    server = fakeServer({
+      participants,
+      meetings: [{ id: 1, groupId: 1, type: 'KICKOFF', scheduledAt: '2026-01-01T11:30:00.000Z', title: '킥오프' }],
+      startTime: { 1: '20:30' },
+      daysOfWeek: { 1: ['wed'] },
     });
+    vi.stubGlobal('fetch', vi.fn(server.fetch));
+    mount();
 
-    // 지난 날도 받는다. 킥오프는 맨 위 0회차 — 지울 수 없고, 칸을 고치지 않고, 발표자가 없다
-    await screen.findByRole('button', { name: '킥오프 수정' });
-    const kickoff = screen.getAllByRole('row')[1];
-    expect(within(kickoff).getByText('0')).toBeVisible();
+    // 킥오프는 맨 위 — 회차 칸이 「킥오프」라 제목 칸에 서버 이름을 또 적지 않는다
+    const kickoff = (await screen.findAllByRole('row'))[1];
+    expect(within(kickoff).getAllByText('킥오프')).toHaveLength(1);
+    expect(kickoff).toHaveAttribute('title', '킥오프 일시는 정보 탭에서 바꾸세요.');
     expect(within(kickoff).queryByRole('checkbox')).not.toBeInTheDocument();
     expect(within(kickoff).queryByRole('textbox')).not.toBeInTheDocument();
     expect(within(kickoff).queryByRole('combobox')).not.toBeInTheDocument();
-    expect(screen.getByText('전체 5 · 예정 5')).toBeVisible();
 
-    await userEvent.click(screen.getByRole('button', { name: '킥오프 수정' }));
-    dialog = screen.getByRole('dialog', { name: '킥오프 수정' });
-    expect(within(dialog).getByRole('textbox', { name: /일자/ })).toHaveValue('2020-01-01');
+    // 정규 회차가 없어도 킥오프는 표시 — 정규 회차 수는 킥오프를 세지 않는다
+    expect(screen.getByText('전체 0 · 예정 0')).toBeVisible();
+    // 고칠 정규 회차가 없으니 작업 바는 없고, 킥오프 줄 아래 빈 안내에 채운 「회차 추가」 하나만 둔다
+    expect(screen.getByText('아직 회차가 없습니다.')).toBeVisible();
+    expect(screen.getAllByRole('button', { name: '회차 추가' })).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: '저장' })).not.toBeInTheDocument();
+
+    // schedule 탭에서 킥오프를 정하는 버튼이 없다
+    expect(screen.queryByRole('button', { name: '킥오프 정하기' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '킥오프 수정' })).not.toBeInTheDocument();
   });
 
   it('발표자는 참여 명단의 참여 중인 사람 중에서 고르고, 같은 사람을 두 칸에 넣으면 저장이 막힌다', async () => {
@@ -281,7 +311,7 @@ describe('일정 탭', () => {
 
     await userEvent.selectOptions(p1, '김크루');
     await userEvent.selectOptions(screen.getByRole('combobox', { name: '1회차 발표자2' }), '김크루');
-    expect(screen.getByText('발표자1과 다른 사람을 골라 주세요.')).toBeVisible();
+    expect(screen.getByText('발표자1과 다른 사람을 고르세요.')).toBeVisible();
     expect(screen.getByText('고칠 칸 1개')).toBeVisible();
     expect(screen.getByRole('button', { name: '저장' })).toBeDisabled();
     expect(onDirtyChange).toHaveBeenLastCalledWith(true);
@@ -334,7 +364,7 @@ describe('일정 탭', () => {
     await userEvent.click(screen.getByRole('button', { name: '삭제' }));
 
     const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByText(/회차 2개\(2회차, 3회차\)를 지울까요\?/)).toBeVisible();
+    expect(within(dialog).getByText(/회차 2개\(2회차, 3회차\)를 삭제할까요\?/)).toBeVisible();
     await waitFor(() => expect(within(dialog).getByRole('button', { name: '취소' })).toHaveFocus());
     await userEvent.click(within(dialog).getByRole('button', { name: '삭제' }));
 
@@ -344,12 +374,85 @@ describe('일정 탭', () => {
     expect((del?.body as { meetingIds: number[] }).meetingIds).toHaveLength(2);
   });
 
+  it('끝난 스터디는 회차를 보기만 한다 — 회차 추가 · 체크박스 · 작업 바 · 칸이 없고, 규칙은 고친다', async () => {
+    server = fakeServer({
+      participants,
+      meetings: [
+        { id: 1, groupId: 1, type: 'KICKOFF', scheduledAt: '2026-01-01T11:30:00.000Z', title: '킥오프' },
+        { id: 2, groupId: 1, type: 'REGULAR', scheduledAt: '2026-01-08T11:30:00.000Z', title: null },
+        { id: 3, groupId: 1, type: 'REGULAR', scheduledAt: '2099-01-15T11:30:00.000Z', title: null },
+      ],
+      startTime: { 1: '20:30' },
+      daysOfWeek: { 1: ['wed'] },
+    });
+    vi.stubGlobal('fetch', vi.fn(server.fetch));
+    mount(vi.fn(), { ...detail, phase: 'CLOSED' });
+
+    expect(await screen.findByText('전체 2 · 예정 1')).toBeVisible();
+    expect(screen.queryByRole('button', { name: '회차 추가' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '삭제' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: /2회차/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: /2회차/ })).not.toBeInTheDocument();
+    // 적은 제목이 하나도 없으면 빈 제목 열을 두지 않는다
+    expect(screen.queryByRole('columnheader', { name: '제목' })).not.toBeInTheDocument();
+    // 규칙과 스터디 시간은 서버가 막지 않는다
+    expect(screen.getByRole('textbox', { name: '스터디 규칙' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '스터디 시간 수정' })).toBeVisible();
+  });
+
+  it('끝난 스터디는 시작 전 회차가 있어도 옮길지 묻지 않고 스터디 시간만 저장한다 — 서버가 옮기기를 409 로 막는다', async () => {
+    server = fakeServer({
+      participants,
+      meetings: [{ id: 3, groupId: 1, type: 'REGULAR', scheduledAt: '2099-01-15T11:30:00.000Z', title: null }],
+      startTime: { 1: '20:30' },
+      daysOfWeek: { 1: ['wed'] },
+    });
+    vi.stubGlobal('fetch', vi.fn(server.fetch));
+    mount(vi.fn(), { ...detail, phase: 'CLOSED' });
+
+    await userEvent.click(await screen.findByRole('button', { name: '스터디 시간 수정' }));
+    await setTime('스터디 시간', '21:00', within(screen.getByRole('dialog')));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '저장' }));
+
+    expect(screen.queryByText('회차도 옮길까요?')).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(server.calls.filter((c) => c.method === 'PATCH').at(-1)?.body).toMatchObject({
+        startTime: '21:00',
+        moveUpcomingMeetings: false,
+      }),
+    );
+  });
+
+  it('회차를 못 읽으면 서버 문구와 「다시 시도」가 보이고, 누르면 다시 읽는다', async () => {
+    let fail = true;
+    const base = server.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: string | URL | Request, init?: RequestInit) =>
+        fail && String(input).includes('/meetings')
+          ? Promise.resolve(
+              new Response(JSON.stringify({ code: 'INTERNAL', message: '서버 점검 중입니다.' }), {
+                status: 500,
+              }),
+            )
+          : base(input, init),
+      ),
+    );
+    mount();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('서버 점검 중입니다.');
+    fail = false;
+    await userEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+    expect(await screen.findByText('아직 이 반의 스터디 시간이 없습니다.')).toBeVisible();
+  });
+
   it('신청자 탭의 서버 반이 둘이면 반 칩이 서고, 발표자는 그 반 사람만 고른다', async () => {
     const twoGroups: ParticipantsResponse = {
       ...participants,
       groups: [
-        { groupId: 1, name: '목요일반', isDefault: true, canDelete: false },
-        { groupId: 2, name: '금요일반', isDefault: false, canDelete: false },
+        { groupId: 1, name: '목요일반', isDefault: true, canDelete: false, ...NO_SCHEDULE },
+        { groupId: 2, name: '금요일반', isDefault: false, canDelete: false, ...NO_SCHEDULE },
       ],
       participants: [participant(1, '김크루', 'ACTIVE'), { ...participant(2, '이크루', 'ACTIVE'), groupId: 2 }],
     };

@@ -2,6 +2,7 @@ package com.studyclub.domain.study;
 
 import com.studyclub.common.error.BusinessException;
 import com.studyclub.common.error.ErrorCode;
+import com.studyclub.common.time.TimeZoneFormatService;
 import com.studyclub.domain.support.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -12,7 +13,10 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
@@ -33,6 +37,10 @@ import org.hibernate.type.SqlTypes;
 @Entity
 @Table(
         name = "STUDY",
+        uniqueConstraints =
+                @UniqueConstraint(
+                        name = "uk_study_program_cohort_month",
+                        columnNames = {"PROGRAM_ID", "COHORT_MONTH"}),
         indexes =
                 @Index(name = "idx_study_program_study_status", columnList = "PROGRAM_ID, STATUS"))
 @Getter
@@ -103,9 +111,17 @@ public class Study extends BaseEntity {
     @Column(name = "OWNER_CAPTAIN_ID")
     private Long ownerCaptainId;
 
+    @Column(name = "COHORT_MONTH")
+    private LocalDate cohortMonth;
+
     private static final long CLOSING_SOON_DAYS = 3;
     private static final DateTimeFormatter END_LABEL =
             DateTimeFormatter.ofPattern("M/d(E) HH:mm z", Locale.KOREAN);
+
+    /** 디스코드 카테고리 · 역할을 새로 만들 수 있는가 — 연결이 없고 채널 주소도 비어 있을 때만. */
+    public boolean canLinkDiscord(boolean linked) {
+        return !linked && (discordChannelUrl == null || discordChannelUrl.isBlank());
+    }
 
     public void update(
             String title,
@@ -162,6 +178,35 @@ public class Study extends BaseEntity {
     public static List<String> newPeriodViolations(
             Instant startAt, Instant endAt, Instant recruitDeadlineDayEnd, Instant now) {
         return periodViolations(startAt, endAt, recruitDeadlineDayEnd, true, true, true, now);
+    }
+
+    /**
+     * 킥오프는 진행 시작일 당일까지만 잡는다.
+     *
+     * @param startDayEnd 진행 시작일이 끝나는 순간(시작일 다음 날 0시)
+     * @param kickoffChanged 이 요청이 킥오프를 바꾸는가 — 오류를 어느 필드에 붙일지 정한다
+     */
+    public static List<String> kickoffViolations(
+            Instant kickoffAt, Instant startDayEnd, boolean kickoffChanged) {
+        if (kickoffAt == null || startDayEnd == null || kickoffAt.isBefore(startDayEnd)) {
+            return List.of();
+        }
+        return List.of(
+                kickoffChanged
+                        ? "kickoffAt: 킥오프는 진행 시작일보다 늦을 수 없습니다."
+                        : "startAt: 진행 시작일은 킥오프보다 빠를 수 없습니다.");
+    }
+
+    /**
+     * 새 모집 마감일이 이 기수의 종료일과 맞는지 — 추가 모집이 새 회차를 열 때 쓴다. 마지막 진행일이 마감일보다 뒤여야 한다는 {@link #changePeriod}
+     * 의 규칙과 같다. 시작일과는 견주지 않는다 — 진행 중에도 모집할 수 있다.
+     *
+     * @param recruitDeadlineDayEnd 마감일이 끝나는 순간(마감일 다음 날 0시)
+     */
+    public static List<String> recruitDeadlineViolations(
+            Instant endAt, Instant recruitDeadlineDayEnd) {
+        return periodViolations(
+                null, endAt, recruitDeadlineDayEnd, false, false, true, Instant.now());
     }
 
     /**
@@ -271,10 +316,19 @@ public class Study extends BaseEntity {
             return RecruitStatus.RECRUIT_CLOSED;
         }
         boolean deadlinePassed = recruitDeadlineAt != null && !asOf.isBefore(recruitDeadlineAt);
-        boolean capacityReached = recruitmentCapacity != null && crewCount >= recruitmentCapacity;
+        boolean capacityReached = isCapacityReached(crewCount, recruitmentCapacity);
         return (deadlinePassed || capacityReached)
                 ? RecruitStatus.RECRUIT_CLOSED
                 : RecruitStatus.RECRUITING;
+    }
+
+    /** 공개하자마자 정원 때문에 모집 마감이 되는가 — 다음 달 기수는 이어받은 인원이 정원에 든다. 공개를 막지는 않는다. */
+    public boolean closesOnPublish(long crewCount, Integer recruitmentCapacity) {
+        return status == StudyStatus.DRAFT && isCapacityReached(crewCount, recruitmentCapacity);
+    }
+
+    private static boolean isCapacityReached(long crewCount, Integer recruitmentCapacity) {
+        return recruitmentCapacity != null && crewCount >= recruitmentCapacity;
     }
 
     /**
@@ -291,24 +345,29 @@ public class Study extends BaseEntity {
      * 목록 탭 단계를 계산한다. {@code DRAFT} 는 공개 목록에 나오지 않아 {@code null} 이다.
      *
      * <p>판정 순서: 종료(운영자 종료 또는 {@code END_AT} 경과) → 진행 중({@code START_AT} 경과) → 모집 중(모집 상태가 {@code
-     * RECRUITING}) → 나머지는 종료. 시작 전인데 모집이 마감된 스터디는 신청할 수 없으니 종료로 본다.
+     * RECRUITING}) → 나머지는 시작 예정. 진행 중인 스터디의 모집 여부는 단계가 아니라 {@link #canApply} 가 말한다.
      */
     public StudyPhase phase(
             long crewCount, Instant recruitDeadlineAt, Integer recruitmentCapacity) {
+        return phase(crewCount, recruitDeadlineAt, recruitmentCapacity, Instant.now());
+    }
+
+    /** {@link #phase(long, Instant, Integer)} 와 같되 {@code asOf} 시각으로 판정한다. */
+    public StudyPhase phase(
+            long crewCount, Instant recruitDeadlineAt, Integer recruitmentCapacity, Instant asOf) {
         if (status == StudyStatus.DRAFT) {
             return null;
         }
-        Instant now = Instant.now();
-        if (isEnded(now)) {
+        if (isEnded(asOf)) {
             return StudyPhase.CLOSED;
         }
-        if (startAt != null && !now.isBefore(startAt)) {
+        if (startAt != null && !asOf.isBefore(startAt)) {
             return StudyPhase.ONGOING;
         }
-        return recruitStatus(crewCount, recruitDeadlineAt, recruitmentCapacity)
+        return recruitStatus(crewCount, recruitDeadlineAt, recruitmentCapacity, asOf)
                         == RecruitStatus.RECRUITING
                 ? StudyPhase.RECRUITING
-                : StudyPhase.CLOSED;
+                : StudyPhase.UPCOMING;
     }
 
     /** 담당 캡틴인가 — {@code STUDY.OWNER_CAPTAIN_ID} 하나로 판정한다 (POL-0001). 비어 있으면 아무도 아니다. */
@@ -356,6 +415,91 @@ public class Study extends BaseEntity {
     public boolean isEnded(Instant asOf) {
         StudyStatus current = statusAsOf(asOf);
         return current == StudyStatus.ENDED || current == StudyStatus.CLOSED;
+    }
+
+    /** 저장된 {@code COHORT_MONTH}. 비어 있으면 null. */
+    public YearMonth storedCohortMonth() {
+        return cohortMonth == null ? null : YearMonth.from(cohortMonth);
+    }
+
+    public YearMonth clubCohortMonth() {
+        return cohortMonth != null
+                ? YearMonth.from(cohortMonth)
+                : StudyMeeting.clubMonthOf(startAt);
+    }
+
+    /** 다음 기수의 시작일 — 이 기수 마지막 진행일의 다음 날(KST). 종료일이 없으면 null. */
+    private LocalDate nextCohortStartDay() {
+        return endAt == null
+                ? null
+                : LocalDate.ofInstant(endAt.minusMillis(1), MeetingSchedule.DEFAULT_ZONE)
+                        .plusDays(1);
+    }
+
+    /** 다음 기수의 달 — 시작일의 달. 종료일을 당겨 이번 기수와 같은 달에 시작하면 그다음 달이다. */
+    public YearMonth nextCohortMonth() {
+        LocalDate day = nextCohortStartDay();
+        if (day == null) {
+            return null;
+        }
+        YearMonth startMonth = YearMonth.from(day);
+        YearMonth current = clubCohortMonth();
+        return current == null || startMonth.isAfter(current) ? startMonth : current.plusMonths(1);
+    }
+
+    public void syncCohortMonthToStart() {
+        YearMonth month = StudyMeeting.clubMonthOf(startAt);
+        this.cohortMonth = month == null ? null : month.atDay(1);
+    }
+
+    public boolean canCreateNextCohort(StudyKind kind, boolean nextCohortExists, Instant asOf) {
+        return kind == StudyKind.CLUB && !nextCohortExists && isOngoing(asOf);
+    }
+
+    public Study nextClubCohort(StudyKind kind, String programTitle, Long accountId) {
+        if (kind != StudyKind.CLUB) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "studyId: 클럽 기수가 아닙니다.");
+        }
+        LocalDate startDay = nextCohortStartDay();
+        if (startDay == null) {
+            throw new BusinessException(
+                    ErrorCode.INVALID_INPUT, "endAt: 종료일이 없어 다음 기수 기간을 정할 수 없습니다. 종료일을 먼저 입력하세요.");
+        }
+        YearMonth month = nextCohortMonth();
+        ClubPeriod period = ClubPeriod.startingOn(startDay, month);
+        return Study.builder()
+                .programId(programId)
+                .title(programTitle)
+                .oneLineSummary(oneLineSummary)
+                .description(description)
+                .category(category)
+                .status(StudyStatus.DRAFT)
+                .discordChannelUrl(discordChannelUrl)
+                .driveUrl(driveUrl)
+                .createdBy(accountId)
+                .ownerCaptainId(accountId)
+                .cohortMonth(month.atDay(1))
+                .startAt(period.startAt())
+                .endAt(period.endAt())
+                .build();
+    }
+
+    /** 다음 기수의 모집 마감 — 다음 기수 시작 전날 23:59:59(KST). 종료일이 없으면 null. */
+    public Instant nextCohortRecruitDeadline() {
+        LocalDate day = nextCohortStartDay();
+        return day == null
+                ? null
+                : TimeZoneFormatService.endOfDay(
+                        day.minusDays(1), MeetingSchedule.DEFAULT_ZONE.getId());
+    }
+
+    /** 신청할 때 「일정 참여 확인」을 받는가. 클럽은 모임 시각이 없어 묻지 않는다 (POL-0012). */
+    public boolean requiresScheduleAgreement(boolean club) {
+        return !club && schedule != null && !schedule.isBlank();
+    }
+
+    public boolean canCopy(StudyKind kind, Instant asOf) {
+        return kind == StudyKind.STUDY && isEnded(asOf);
     }
 
     public boolean isEnded() {

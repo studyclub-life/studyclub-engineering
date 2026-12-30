@@ -22,8 +22,8 @@ export const STUDIES_RECRUITING: StudyDraft[] = [
     category: 'AI · ML',
     schedule: { ko: '매주 목 20:00 · 8주 과정', en: 'Thu 8:00 PM · 8 weeks' },
     description: {
-      ko: '매주 정해진 논문이나 자료를 각자 읽고 모여서 정리한 내용을 나눕니다. 발표자는 돌아가며 맡고, 나머지는 미리 읽어 온 뒤 질문을 준비합니다. 이론만 훑지 않고 코드나 실제 사례로 확인하는 시간을 함께 가집니다. 배경 지식이 부족해도 따라올 수 있도록 첫 주에 기초를 정리하고 시작합니다.',
-      en: 'Each week we read the assigned paper or material on our own, then meet to share what we took away. Presenters rotate, and everyone comes with questions prepared. We go beyond theory by checking ideas against code or real cases. The first week covers fundamentals so newcomers can keep up.',
+      ko: '매주 정해진 논문이나 자료를 각자 읽고 모여서 정리한 내용을 나눕니다. 발표자는 돌아가며 맡고, 나머지는 미리 읽어 온 뒤 질문을 준비합니다. 이론만 훑지 않고 코드나 실제 사례로 확인하는 시간을 함께 가집니다. 배경 지식이 부족해도 따라올 수 있도록 첫 주에 기초를 정리하고 시작합니다.\n\n읽을 논문 목록: https://arxiv.org/list/cs.LG/recent\n운영 안내: [StudyClub](https://studyclub.life)',
+      en: 'Each week we read the assigned paper or material on our own, then meet to share what we took away. Presenters rotate, and everyone comes with questions prepared. We go beyond theory by checking ideas against code or real cases. The first week covers fundamentals so newcomers can keep up.\n\nPaper list: https://arxiv.org/list/cs.LG/recent\nGuide: [StudyClub](https://studyclub.life)',
     },
     recruit_url: 'https://forms.gle/Zynn7eGdjQZQLUEx9',
     recruitment: {
@@ -47,10 +47,12 @@ export const STUDIES_RECRUITING: StudyDraft[] = [
       credential: { ko: '現 빅테크 MLE · 10년차', en: 'Big-tech MLE · 10 yrs' },
     },
     summary: {
-      ko: 'Deep Learning·Attention·GPT 개념을 PyTorch로 구현 (10/15 시작).',
-      en: 'Implement deep learning, attention, and GPT concepts in PyTorch (starts 10/15).',
+      ko: 'Deep Learning·Attention·GPT 개념을 PyTorch로 구현 (1/5 시작).',
+      en: 'Implement deep learning, attention, and GPT concepts in PyTorch (starts 1/5).',
     },
-    status: 'recruiting',
+    // 모집은 마감, 진행은 시작 전 — 목록 「시작 예정」 탭 (ST-049)
+    status: 'upcoming',
+    startAt: '2027-01-05',
     format: 'online',
     category: 'AI · ML',
     description: {
@@ -59,20 +61,20 @@ export const STUDIES_RECRUITING: StudyDraft[] = [
     },
     recruit_url: 'https://forms.gle/CLEr7JzvjwxkdTGP8',
     recruitment: {
-      status: 'open',
-      deadline: '2026-10-10',
+      status: 'closed',
+      deadline: '2026-12-10',
       cadence: 'one-time',
       form_url: 'https://forms.gle/CLEr7JzvjwxkdTGP8',
-      kickoff: '10/15 시작',
+      kickoff: '1/5 시작',
     },
     order: 2,
-    year: '2026',
+    year: '2027',
   },
   {
     id: 'python-pandas-ml-coding',
     kind: 'study',
     title: {
-      ko: 'Python(Pandas) & ML(Numpy) 실전 코딩',
+      ko: 'Python(Pandas) & ML(Numpy) 코딩',
       en: 'Python (Pandas) & ML (Numpy) Coding',
     },
     host: {

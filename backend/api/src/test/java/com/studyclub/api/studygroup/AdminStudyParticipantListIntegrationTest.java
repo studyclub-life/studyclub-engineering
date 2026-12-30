@@ -238,12 +238,12 @@ class AdminStudyParticipantListIntegrationTest {
         assertThat(a)
                 .containsEntry("nickname", "명단다")
                 .containsEntry("discordNickname", "다/BE/서울")
-                .containsEntry("email", "crew-a@list-test.com")
                 .containsEntry("regionGroup", "KR")
                 .containsEntry("timeZone", "America/Vancouver")
                 .containsEntry("participantRole", "MEMBER")
                 .containsEntry("status", "ACTIVE")
-                .containsEntry("captain", false);
+                .containsEntry("captain", false)
+                .doesNotContainKey("email");
         assertThat(((Number) a.get("groupId")).longValue()).isEqualTo(defaultGroup.getId());
         assertThat(Instant.parse((String) a.get("joinedAt"))).isEqualTo(joinedAt);
 
@@ -347,6 +347,51 @@ class AdminStudyParticipantListIntegrationTest {
     }
 
     @Test
+    @DisplayName("성공 - 킥오프 반(GROUP_TYPE = KICKOFF)은 groups 에 넣지 않는다")
+    @SuppressWarnings("unchecked")
+    void excludesKickoffGroup() {
+        StudyGroup kickoff = studyGroupRepo.save(StudyGroup.createKickoff(study.getId()));
+
+        var groups =
+                (List<Map<String, Object>>)
+                        get(ADMIN_ID, study.getId(), null).getBody().get("groups");
+
+        assertThat(groups)
+                .extracting(g -> ((Number) g.get("groupId")).longValue())
+                .doesNotContain(kickoff.getId())
+                .hasSize(5);
+        assertThat(groups)
+                .extracting(g -> g.get("isDefault"))
+                .containsExactly(true, false, false, false, false);
+    }
+
+    @Test
+    @DisplayName(
+            "성공 - groups 의 반별 스터디 시간 — 요일은 월 → 일, 시각은 반 시간대의 HH:mm. 정하지 않았으면 [] · null · Asia/Seoul")
+    @SuppressWarnings("unchecked")
+    void groupSchedule() {
+        rosterGroup.changeDaysOfWeek(List.of("thu", "mon"));
+        // 2026-11-16(월) 20:00 EST
+        rosterGroup.changeStartAt(Instant.parse("2026-11-17T01:00:00Z"));
+        rosterGroup.changeTimezone("America/New_York");
+        studyGroupRepo.save(rosterGroup);
+
+        var groups =
+                (List<Map<String, Object>>)
+                        get(ADMIN_ID, study.getId(), null).getBody().get("groups");
+
+        Map<String, Object> scheduled = groups.get(1);
+        assertThat(scheduled.get("name")).isEqualTo("나반");
+        assertThat(scheduled.get("daysOfWeek")).isEqualTo(List.of("mon", "thu"));
+        assertThat(scheduled.get("startTime")).isEqualTo("20:00");
+        assertThat(scheduled.get("timezone")).isEqualTo("America/New_York");
+        Map<String, Object> unset = groups.get(0);
+        assertThat(unset.get("daysOfWeek")).isEqualTo(List.of());
+        assertThat(unset).containsEntry("startTime", null);
+        assertThat(unset.get("timezone")).isEqualTo("Asia/Seoul");
+    }
+
+    @Test
     @DisplayName("성공 - 모집 회차가 없으면 recruitmentCapacity null")
     void noRecruitment() {
         jdbcTemplate.update("DELETE FROM STUDY_RECRUITMENT WHERE STUDY_ID = ?", study.getId());
@@ -444,9 +489,9 @@ class AdminStudyParticipantListIntegrationTest {
         }
         Timestamp now = Timestamp.from(Instant.now());
         jdbcTemplate.update(
-                "INSERT INTO ACCOUNT (ID, EMAIL, NICKNAME, SYSTEM_ROLE, TIME_ZONE,"
+                "INSERT INTO ACCOUNT (REAL_NAME, JOB_TITLE, COUNTRY_CODE, CITY, ID, EMAIL, NICKNAME, SYSTEM_ROLE, TIME_ZONE,"
                         + " ONBOARDING_COMPLETED_AT, CREATED_AT, UPDATED_AT)"
-                        + " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        + " VALUES ('홍길동', 'BE', 'KR', 'Seoul', ?, ?, ?, ?, ?, ?, ?, ?)",
                 id,
                 email,
                 nickname,

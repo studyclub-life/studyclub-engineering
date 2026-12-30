@@ -8,7 +8,7 @@ import { getConsoleTimeZone, setConsoleTimeZone, subscribeConsoleTimeZone } from
 import { DisplayTimeZoneContext } from '@core/lib/use-display-timezone';
 import { TimeZoneField } from '@studyclub/ui';
 
-import { MemberTimeZonesContext, useMemberTimeZones } from '@/proto/lib/use-member-timezones';
+import { useMemberTimeZones } from '@/proto/lib/use-member-timezones';
 
 
 // 로그인 전(/login)에는 사이드바·헤더 없이 children 만 렌더. 그 외에는 운영 콘솔 셸.
@@ -36,7 +36,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <DisplayTimeZoneContext.Provider value={context}>
-      <MemberTimeZonesContext.Provider value={memberZones}>
       <div className='flex min-h-screen'>
         <Sidebar />
         <div className='flex min-w-0 flex-1 flex-col'>
@@ -52,10 +51,11 @@ export function AppShell({ children }: { children: ReactNode }) {
               </span>
             </div>
           </header>
-          <main className='mx-auto w-full max-w-5xl flex-1 px-6 py-8'>{children}</main>
+          <main className={`mx-auto w-full flex-1 px-6 py-8 ${pathname.endsWith('/studies') ? '' : 'max-w-5xl'}`}>
+            {children}
+          </main>
         </div>
       </div>
-    </MemberTimeZonesContext.Provider>
     </DisplayTimeZoneContext.Provider>
   );
 }
