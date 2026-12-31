@@ -11,8 +11,10 @@ import {
   updateStudyMeeting,
 } from '@/features/schedule/repository';
 import { type ApiMeetingList } from '@/features/schedule/types';
+import { track } from '@/lib/analytics';
 import { ApiError } from '@/lib/http';
 
+vi.mock('@/lib/analytics', () => ({ track: vi.fn() }));
 vi.mock('@/features/schedule/repository', () => ({
   createStudyMeetings: vi.fn().mockResolvedValue(undefined),
   updateStudyMeeting: vi.fn().mockResolvedValue(undefined),
@@ -57,7 +59,7 @@ function setTime(name: string | RegExp, value: string, scope: Scope = screen) {
 function setup(canEdit = true, meetingData = data, inputGroup = group) {
   return render(
     <ScheduleTab
-      study={{ ...studies[0], id: '20' }}
+      study={{ ...studies[0], id: '20', study_id: 20 }}
       group={inputGroup}
       groupId={10}
       meetingData={meetingData}
@@ -199,6 +201,15 @@ describe('google calendar link', () => {
     const url = new URL(link.getAttribute('href')!);
     expect(url.searchParams.get('text')).toBe('DDIA 1회차');
     expect(url.searchParams.get('dates')).toBe('20261104T113000Z/20261104T123000Z');
+  });
+
+  it('누르면 스터디 번호와 함께 계측한다', () => {
+    setup(false);
+    fireEvent.click(screen.getByRole('link', { name: '구글 캘린더에 추가' }));
+    expect(track).toHaveBeenCalledWith({
+      name: 'Calendar Event Add Clicked',
+      props: { surface: 'study_next_meeting', study_id: '20' },
+    });
   });
 
   it('남은 회차가 없으면 링크를 두지 않는다', () => {
@@ -520,5 +531,60 @@ describe('DST review regressions', () => {
         expect.objectContaining({ scheduledAts: ['2026-11-01T06:30:00.000Z', '2026-11-02T06:30:00.000Z'] }),
       ),
     );
+  });
+});
+
+describe('보충 전 회원의 쓰기 (리뷰 10)', () => {
+  const assign = vi.fn();
+  beforeEach(() => {
+    assign.mockClear();
+    vi.stubGlobal('location', { ...window.location, pathname: '/ko/my/joined/20/schedule', search: '', hash: '', assign });
+    setUser({
+      id: 1,
+      nickname: '테스트',
+      email: 'test@example.com',
+      picture: null,
+      role: 'MEMBER',
+      timeZone: 'Asia/Seoul',
+      onboardingCompletedAt: '2026-01-01T00:00:00Z',
+      profileCompleted: false,
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  const backfill = `/ko/onboarding?step=profile&next=${encodeURIComponent('/ko/my/joined/20/schedule')}`;
+
+  it('발표 신청을 누르면 요청을 보내지 않고 보충 입력으로 안내한다', () => {
+    setup(false);
+    fireEvent.click(screen.getByRole('button', { name: '1회차 발표자1 신청' }));
+
+    expect(registerPresenter).not.toHaveBeenCalled();
+    expect(assign).toHaveBeenCalledWith(backfill);
+  });
+
+  it('일정을 고치기 시작하는 순간 안내하고 저장 요청은 보내지 않는다', () => {
+    setup();
+    fireEvent.change(screen.getByLabelText('1회차 제목'), { target: { value: '보충' } });
+
+    expect(assign).toHaveBeenCalledWith(backfill);
+    expect(updateStudyMeeting).not.toHaveBeenCalled();
+  });
+
+  it('기존 일정은 그대로 읽을 수 있다 — 보기만 해서는 안내하지 않는다', () => {
+    setup();
+
+    expect(screen.getByLabelText('1회차 제목')).toBeInTheDocument();
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it('완성 여부를 모르는 옛 세션이 서버에서 PROFILE_REQUIRED 로 막히면 보충 입력으로 안내한다', async () => {
+    setUser({ id: 1, nickname: '테스트', email: 'test@example.com', picture: null, role: 'MEMBER', timeZone: 'Asia/Seoul', onboardingCompletedAt: '2026-01-01T00:00:00Z' });
+    vi.mocked(registerPresenter).mockRejectedValueOnce(
+      new ApiError(403, '프로필을 입력해 주세요.', { errorCode: 'PROFILE_REQUIRED' }),
+    );
+    setup(false);
+    fireEvent.click(screen.getByRole('button', { name: '1회차 발표자1 신청' }));
+
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(backfill));
+    expect(screen.queryByText(/신청하지 못했습니다/)).not.toBeInTheDocument();
   });
 });

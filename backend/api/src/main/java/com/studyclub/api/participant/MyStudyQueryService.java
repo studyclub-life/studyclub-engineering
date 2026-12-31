@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
@@ -153,6 +154,7 @@ public class MyStudyQueryService {
                 studyKind,
                 study.getStartAt(),
                 study.getEndAt(),
+                Objects.toString(study.storedCohortMonth(), null),
                 relation,
                 participant.getStatus(),
                 participant.getParticipantRole(),
@@ -165,7 +167,9 @@ public class MyStudyQueryService {
                 meetingViews);
     }
 
-    static MyStudyRelation relation(ParticipantStatus status, Instant studyStartAt, Instant now) {
+    // 캘린더 연동도 같은 탭 분류로 「진행 중」 스터디를 고른다
+    public static MyStudyRelation relation(
+            ParticipantStatus status, Instant studyStartAt, Instant now) {
         return switch (status) {
             case COMPLETED -> MyStudyRelation.COMPLETED;
             // 이 쿼리는 호출자 본인(accountId=me)의 명부만 보므로 DELETED(회원 탈퇴)는 실제로는 나올 수

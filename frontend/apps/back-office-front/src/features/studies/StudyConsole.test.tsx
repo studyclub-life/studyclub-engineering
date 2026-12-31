@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { applicationFormKeys } from '@/features/application-form/queries';
 import { participantKeys } from '@/features/participants/queries';
 import { StudyConsole } from '@/features/studies/StudyConsole';
 import type { ApiStudyDetail } from '@/features/studies/types';
+import { clearZoneChange, markZoneChange } from '@/lib/zone-flash';
 
 const nav = vi.hoisted(() => ({ query: '', replace: vi.fn() }));
 vi.mock('next/navigation', () => ({
@@ -13,7 +14,7 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/studies/7',
   useSearchParams: () => new URLSearchParams(nav.query),
 }));
-// 헤더만 본다 — 기본 탭(정보)은 자체 테스트가 있다
+// 정보 탭과 신청 폼은 자체 테스트가 있다
 vi.mock('@/features/studies/StudyInfoTab', () => ({ StudyInfoTab: () => null }));
 vi.mock('@/features/application-form/ApplicationFormTab', () => ({ ApplicationFormTab: () => null }));
 
@@ -44,6 +45,10 @@ const detail: ApiStudyDetail = {
   canClose: false,
   closeBlockedReason: 'NOT_ENDED',
   discordLinked: false,
+  canLinkDiscord: true,
+  closesOnPublish: false,
+  creatorNickname: null,
+  createdAtFormatted: null,
   discordChannelUrl: null,
   driveUrl: null,
   kickoffAt: null,
@@ -75,6 +80,19 @@ const renderConsole = (d: ApiStudyDetail) =>
 it('진행 일정 아래에 서버가 준 마지막 진행일을 보인다 — 종료일 칸과 같은 날', () => {
   renderConsole({ ...detail, endAt: '2026-12-15T15:00:00Z', endDate: '2026-12-15' });
   expect(screen.getByText('2026-12-15까지')).toBeInTheDocument();
+});
+
+it.each([
+  ['STUDY', '2027-02-01까지', true],
+  ['CLUB', '2027-01-31까지', false],
+] as const)('%s 의 마지막 진행일: %s, 시간대를 바꾸면 빛남 %s', (studyKind, text, flashes) => {
+  // endDate 는 서버가 헤더 시간대로 준다(여기서는 서울보다 동쪽). 클럽은 서울 날짜를 보인다
+  renderConsole({ ...detail, studyKind, endAt: '2027-01-31T15:00:00Z', endDate: '2027-02-01' });
+
+  act(() => markZoneChange());
+
+  expect(screen.getByText(text).closest('.sc-flash') !== null).toBe(flashes);
+  act(() => clearZoneChange());
 });
 
 it('종료일이 없으면 「종료일 없음」을 보인다', () => {
@@ -144,6 +162,7 @@ it('클럽 기수의 신청자 탭은 스터디 종류(studyKind)를 보고 반 
     participantCount: 0,
     recruitmentCapacity: null,
     ownerCaptain: null,
+    captainCandidates: [],
     groups: [
       {
         groupId: 1,
@@ -164,4 +183,59 @@ it('클럽 기수의 신청자 탭은 스터디 종류(studyKind)를 보고 반 
   renderConsole({ ...detail, studyKind: 'CLUB' });
   expect(screen.getByRole('heading', { name: '참여 크루 0' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '반 추가' })).not.toBeInTheDocument();
+});
+
+it('정원 제한 없음은 배지로, 숫자 정원은 글자로 보인다', () => {
+  renderConsole(detail);
+  expect(screen.getByText('정원 제한 없음')).toHaveClass('rounded-pill');
+  cleanup();
+
+  renderConsole({ ...detail, capacity: 20 });
+  expect(screen.getByText('정원 20명')).not.toHaveClass('rounded-pill');
+});
+
+const emptyRoster = {
+  studyId: 7,
+  participantCount: 0,
+  recruitmentCapacity: null,
+  ownerCaptain: null,
+  captainCandidates: [],
+  groups: [],
+  participants: [],
+};
+
+function openCrewNotification(roster: Response) {
+  nav.query = 'tab=crew&notification=31';
+  const read = vi.fn(() => new Promise<Response>(() => {}));
+  vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+    if (url.endsWith('/api/admin/studies/7/participants')) return Promise.resolve(roster);
+    if (url.endsWith('/api/me/notifications/31/read') && init.method === 'PUT') return read();
+    return new Promise<Response>(() => {});
+  });
+  renderConsole(detail);
+  return read;
+}
+
+it('신청자가 0명이어도 명단을 정상 표시하면 읽음을 한 번 요청하고 응답을 기다리지 않고 주소를 정리한다', async () => {
+  const read = openCrewNotification(Response.json(emptyRoster));
+  expect(read).not.toHaveBeenCalled();
+  expect(await screen.findByRole('heading', { name: '참여 크루 0' })).toBeInTheDocument();
+  expect(read).toHaveBeenCalledTimes(1);
+  expect(nav.replace).toHaveBeenCalledWith('/studies/7?tab=crew', { scroll: false });
+});
+
+it('신청자 명단이 null이면 권한 없음이 표시되고 읽음 처리하지 않는다', async () => {
+  const read = openCrewNotification(Response.json(null));
+  expect(await screen.findByText('이 스터디의 참여 명단을 볼 권한이 없습니다.')).toBeInTheDocument();
+  expect(read).not.toHaveBeenCalled();
+  expect(nav.replace).not.toHaveBeenCalled();
+});
+
+it.each([403, 404])('캐시된 명단이 있어도 최신 신청자 조회가 %i로 실패하면 읽음 처리하지 않는다', async (status) => {
+  const key = participantKeys.list(7);
+  client.setQueryData(key, emptyRoster);
+  const read = openCrewNotification(Response.json({ errorMessage: '신청자 조회 불가' }, { status }));
+  await waitFor(() => expect(client.getQueryState(key)?.status).toBe('error'));
+  expect(read).not.toHaveBeenCalled();
+  expect(nav.replace).not.toHaveBeenCalled();
 });

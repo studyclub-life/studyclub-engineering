@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.studyclub.common.error.BusinessException;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -40,6 +41,7 @@ class StudyApplicationAnswerTest {
                 StudyApplicationAnswer.create(
                         "별명",
                         List.of("mon"),
+                        true,
                         null,
                         Map.of("first", "하나", "second", "둘"),
                         false,
@@ -56,7 +58,7 @@ class StudyApplicationAnswerTest {
 
         StudyApplicationAnswer answer =
                 StudyApplicationAnswer.create(
-                        nickname, List.of("mon"), null, Map.of(), false, List.of());
+                        nickname, List.of("mon"), true, null, Map.of(), false, List.of());
 
         assertThat(answer.discordNickname()).isEqualTo("가".repeat(49) + " " + "나".repeat(49));
         assertThat(answer.availableDays()).containsExactly(ApplicationDay.MON);
@@ -70,6 +72,7 @@ class StudyApplicationAnswerTest {
                                 StudyApplicationAnswer.create(
                                         "별명",
                                         List.of("mon", "mon"),
+                                        true,
                                         null,
                                         Map.of(),
                                         false,
@@ -80,9 +83,40 @@ class StudyApplicationAnswerTest {
             assertThatThrownBy(
                             () ->
                                     StudyApplicationAnswer.create(
-                                            "별명", List.of(value), null, Map.of(), false, List.of()))
+                                            "별명",
+                                            List.of(value),
+                                            true,
+                                            null,
+                                            Map.of(),
+                                            false,
+                                            List.of()))
                     .isInstanceOf(BusinessException.class)
                     .hasMessage("availableDays: enum");
+        }
+    }
+
+    @Test
+    @DisplayName("요일을 묻는 폼은 비었거나 없으면 거절한다")
+    void requiresDaysWhenAsked() {
+        for (List<String> days : Arrays.asList(null, List.<String>of())) {
+            assertThatThrownBy(
+                            () ->
+                                    StudyApplicationAnswer.create(
+                                            "별명", days, true, null, Map.of(), false, List.of()))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessage("availableDays: empty");
+        }
+    }
+
+    @Test
+    @DisplayName("요일을 묻지 않는 폼(클럽 · 끈 폼)은 실려 온 값을 검사 없이 버린다")
+    void dropsDaysWhenNotAsked() {
+        for (List<String> days : Arrays.asList(null, List.<String>of(), List.of("없는요일"))) {
+            assertThat(
+                            StudyApplicationAnswer.create(
+                                            "별명", days, false, null, Map.of(), false, List.of())
+                                    .availableDays())
+                    .isEmpty();
         }
     }
 
@@ -91,7 +125,7 @@ class StudyApplicationAnswerTest {
     void keepsSelectedDayOrder() {
         StudyApplicationAnswer answer =
                 StudyApplicationAnswer.create(
-                        "별명", List.of("sun", "mon", "wed"), null, Map.of(), false, List.of());
+                        "별명", List.of("sun", "mon", "wed"), true, null, Map.of(), false, List.of());
 
         assertThat(answer.availableDays())
                 .containsExactly(ApplicationDay.SUN, ApplicationDay.MON, ApplicationDay.WED);
@@ -106,6 +140,7 @@ class StudyApplicationAnswerTest {
                 StudyApplicationAnswer.create(
                         "별명",
                         List.of("mon"),
+                        true,
                         null,
                         Map.of("question", "가".repeat(200)),
                         false,
@@ -117,6 +152,7 @@ class StudyApplicationAnswerTest {
                                 StudyApplicationAnswer.create(
                                         "별명",
                                         List.of("mon"),
+                                        true,
                                         null,
                                         Map.of("question", "가".repeat(201)),
                                         false,
@@ -134,6 +170,7 @@ class StudyApplicationAnswerTest {
                 StudyApplicationAnswer.create(
                         "별명",
                         List.of("wed"),
+                        true,
                         null,
                         Map.of("question", "기타 관심사"),
                         false,
@@ -145,6 +182,7 @@ class StudyApplicationAnswerTest {
                                 StudyApplicationAnswer.create(
                                         "별명",
                                         List.of("wed"),
+                                        true,
                                         null,
                                         Map.of("question", "가".repeat(101)),
                                         false,
@@ -163,6 +201,7 @@ class StudyApplicationAnswerTest {
                                 StudyApplicationAnswer.create(
                                         "별명",
                                         List.of("fri"),
+                                        true,
                                         null,
                                         Map.of("question", List.of("기타1", "기타2")),
                                         false,
@@ -177,7 +216,13 @@ class StudyApplicationAnswerTest {
         assertThatThrownBy(
                         () ->
                                 StudyApplicationAnswer.create(
-                                        "별명", List.of("sun"), false, Map.of(), true, List.of()))
+                                        "별명",
+                                        List.of("sun"),
+                                        true,
+                                        false,
+                                        Map.of(),
+                                        true,
+                                        List.of()))
                 .isInstanceOf(BusinessException.class)
                 .hasMessage("scheduleAgreed: empty");
     }
@@ -202,13 +247,19 @@ class StudyApplicationAnswerTest {
         for (Boolean value : java.util.Arrays.asList(false, null)) {
             StudyApplicationAnswer answer =
                     StudyApplicationAnswer.create(
-                            "별명", List.of("mon"), value, Map.of(), false, List.of());
+                            "별명", List.of("mon"), true, value, Map.of(), false, List.of());
             assertThat(answer.scheduleAgreed()).isNull();
         }
         assertThatThrownBy(
                         () ->
                                 StudyApplicationAnswer.create(
-                                        "별명", List.of("mon"), true, Map.of(), false, List.of()))
+                                        "별명",
+                                        List.of("mon"),
+                                        true,
+                                        true,
+                                        Map.of(),
+                                        false,
+                                        List.of()))
                 .isInstanceOf(BusinessException.class)
                 .hasMessage("scheduleAgreed: unexpected");
     }
@@ -223,6 +274,7 @@ class StudyApplicationAnswerTest {
                                     StudyApplicationAnswer.create(
                                             "별명",
                                             List.of("mon"),
+                                            true,
                                             null,
                                             Map.of("question", List.of("백엔드", " \n\t ")),
                                             false,
@@ -240,6 +292,7 @@ class StudyApplicationAnswerTest {
                 StudyApplicationAnswer.create(
                         "별명",
                         List.of("mon"),
+                        true,
                         null,
                         Map.of("question", List.of()),
                         false,
@@ -250,6 +303,7 @@ class StudyApplicationAnswerTest {
                                 StudyApplicationAnswer.create(
                                         "별명",
                                         List.of("mon"),
+                                        true,
                                         null,
                                         Map.of("question", List.of(" ")),
                                         false,
@@ -259,12 +313,47 @@ class StudyApplicationAnswerTest {
     }
 
     @Test
-    @DisplayName("성공 - 참여 가능 요일은 비워도 된다")
-    void acceptsNoAvailableDays() {
-        for (List<String> days : java.util.Arrays.asList(null, List.<String>of())) {
-            StudyApplicationAnswer answer =
-                    StudyApplicationAnswer.create("닉네임", days, null, Map.of(), false, List.of());
-            assertThat(answer.availableDays()).isEmpty();
+    @DisplayName("시각 답은 24시간 HH:mm 만 받는다")
+    void validatesTimeFormat() {
+        ApplicationFormQuestion question = question("TIME", true, List.of(), false);
+
+        for (String value : List.of("00:00", "05:30", "23:59")) {
+            StudyApplicationAnswer accepted =
+                    StudyApplicationAnswer.create(
+                            "별명",
+                            List.of("mon"),
+                            true,
+                            null,
+                            Map.of("question", value),
+                            false,
+                            List.of(question));
+            assertThat(accepted.answers()).containsEntry("question", value);
         }
+        for (String value : List.of("24:00", "5:30", "05:60", "오전 5시")) {
+            assertThatThrownBy(
+                            () ->
+                                    StudyApplicationAnswer.create(
+                                            "별명",
+                                            List.of("mon"),
+                                            true,
+                                            null,
+                                            Map.of("question", value),
+                                            false,
+                                            List.of(question)))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessage("answers.question: format");
+        }
+        assertThatThrownBy(
+                        () ->
+                                StudyApplicationAnswer.create(
+                                        "별명",
+                                        List.of("mon"),
+                                        true,
+                                        null,
+                                        Map.of("question", ""),
+                                        false,
+                                        List.of(question)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("answers.question: empty");
     }
 }

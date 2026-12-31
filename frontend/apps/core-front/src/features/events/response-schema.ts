@@ -64,6 +64,7 @@ export const applyBlockedReasonSchema = z.enum([
   'ALREADY_REGISTERED',
   'DECLINED_BEFORE',
   'FULL',
+  'PROFILE_REQUIRED',
 ]);
 
 export const myRegistrationDetailSchema = z.object({
@@ -73,6 +74,8 @@ export const myRegistrationDetailSchema = z.object({
   createdAt: z.string(),
   canCancel: z.boolean(),
   cancelBlockedReason: z.enum(['NOT_ACTIVE', 'DEADLINE_PASSED']).nullable(),
+  // 서버가 이 필드를 내리기 전에는 버튼을 숨긴다
+  canAddToCalendar: z.boolean().default(false),
   onlineLinkVisible: z.boolean(),
   onlineUrl: z.string().nullable(),
 });

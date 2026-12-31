@@ -7,6 +7,7 @@ import { ClubAttendanceSection } from '@/features/attendance/ClubAttendanceSecti
 import { useStudyAttendance } from '@/features/attendance/queries';
 import { useStudyMeetings } from '@/features/schedule/queries';
 import { useManage } from '@/features/schedule/StudyManageShell';
+import { StudyNotificationDestination } from '@/features/schedule/StudyNotificationDestination';
 
 export default function StudyManageAttendancePage() {
   const { study } = useManage();
@@ -16,7 +17,7 @@ export default function StudyManageAttendancePage() {
 }
 
 function StudyAttendance() {
-  const { study, groupId, locale, canEdit, ownGroup, captain } = useManage();
+  const { study, groupId, locale, canEdit, ownGroup, captain, notificationId } = useManage();
   const meetingQuery = useStudyMeetings(Number(study.id), groupId);
   const attendanceQuery = useStudyAttendance(Number(study.id), groupId);
   // 처음 받기가 실패한 것만 실패다. 받아 둔 data 가 있으면 다시 받기가 실패해도(isError) 격자를 그대로 둔다 —
@@ -25,7 +26,8 @@ function StudyAttendance() {
   const meetingFailed = meetingQuery.isError && meetingQuery.data === undefined;
 
   // 격자는 두 응답(출석 · 회차의 발표자와 내 줄)을 함께 그린다. 못 읽은 것을 「회차 없음」으로 보이지 않는다 (POL-0008)
-  if (attendanceFailed || meetingFailed) {
+  // 알림에서 온 길의 대기 · 실패 화면은 StudyNotificationDestination 이 맡는다 (PRD §2-7)
+  if (!notificationId && (attendanceFailed || meetingFailed)) {
     return (
       <div role='alert' className='card px-6 py-10 text-center'>
         <p className='type-label-lg'>출석부를 불러오지 못했습니다.</p>
@@ -43,7 +45,7 @@ function StudyAttendance() {
       </div>
     );
   }
-  if (attendanceQuery.isPending || meetingQuery.isPending) {
+  if (!notificationId && (attendanceQuery.isPending || meetingQuery.isPending)) {
     return (
       <p role='status' className='card px-6 py-10 text-center type-body-sm text-fg-muted'>
         불러오는 중…
@@ -52,16 +54,18 @@ function StudyAttendance() {
   }
 
   return (
-    <AttendanceTabContent
-      study={study}
-      groupId={groupId}
-      meetingData={meetingQuery.data}
-      attendanceData={attendanceQuery.data}
-      refetchAttendance={attendanceQuery.refetch}
-      // 주소의 ?group= 이 아니라 껍데기가 확인한 반 — 없는 반 값이 붙어 와도 그대로 넘기지 않는다
-      scheduleHref={`/${locale}/my/joined/${study.id}/schedule${ownGroup ? '' : `?group=${groupId}`}`}
-      canEdit={canEdit}
-      captain={captain}
-    />
+    <StudyNotificationDestination queries={[meetingQuery, attendanceQuery]}>
+      <AttendanceTabContent
+        study={study}
+        groupId={groupId}
+        meetingData={meetingQuery.data}
+        attendanceData={attendanceQuery.data}
+        refetchAttendance={attendanceQuery.refetch}
+        // 주소의 ?group= 이 아니라 껍데기가 확인한 반 — 없는 반 값이 붙어 와도 그대로 넘기지 않는다
+        scheduleHref={`/${locale}/my/joined/${study.id}/schedule${ownGroup ? '' : `?group=${groupId}`}`}
+        canEdit={canEdit}
+        captain={captain}
+      />
+    </StudyNotificationDestination>
   );
 }

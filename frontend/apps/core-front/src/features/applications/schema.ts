@@ -26,7 +26,9 @@ export type AvailableDayKey = (typeof AVAILABLE_DAYS)[number]['key'];
 export const AVAILABLE_DAY_KEYS: readonly AvailableDayKey[] = AVAILABLE_DAYS.map((d) => d.key);
 export const AVAILABLE_DAYS_MAX = AVAILABLE_DAY_KEYS.length;
 
-export type FieldIssue = 'empty' | 'max' | 'enum' | 'other-empty' | 'other-max';
+export type FieldIssue = 'empty' | 'max' | 'enum' | 'format' | 'other-empty' | 'other-max';
+
+const TIME_ANSWER = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export function normalizeSingleLine(value: string | undefined | null): string {
   return value == null ? '' : value.replace(/[\r\n\t]+/g, ' ').trim();
@@ -45,6 +47,7 @@ export function nicknameIssue(raw: string): FieldIssue | null {
 
 export function daysIssue(days: string[]): FieldIssue | null {
   const unique = [...new Set(days)];
+  if (unique.length === 0) return 'empty';
   if (unique.length > AVAILABLE_DAYS_MAX) return 'max';
   if (unique.some((d) => !isKnownDayKey(d))) return 'enum';
   return null;
@@ -103,6 +106,7 @@ export function extraAnswerIssue(
   if (q.required && !value) return 'empty';
   if (!value) return null;
 
+  if (q.type === 'time') return TIME_ANSWER.test(value) ? null : 'format';
   if (q.type === 'text' && value.length > TEXT_ANSWER_MAX) return 'max';
   if (q.type === 'textarea' && value.length > TEXTAREA_ANSWER_MAX) return 'max';
 
@@ -116,9 +120,13 @@ export function extraAnswerIssue(
   return null;
 }
 
+export const DAYS_EMPTY_MESSAGE = { ko: '참여 가능한 요일을 선택해 주세요.', en: 'Select at least one day.' };
+
 export interface MakeApplySchemaParams {
   extraQuestions?: ApplicationQuestion[];
   hasFixedSchedule?: boolean;
+  /** 클럽과 「요일 묻기」를 끈 폼은 false */
+  askDays?: boolean;
   locale?: Locale;
 }
 
@@ -130,6 +138,7 @@ export interface MakeApplySchemaParams {
 export function makeApplySchema({
   extraQuestions = [],
   hasFixedSchedule = false,
+  askDays = true,
   locale = 'ko',
 }: MakeApplySchemaParams = {}) {
   return z
@@ -165,13 +174,15 @@ export function makeApplySchema({
       }
 
       // 2. 참여 가능한 요일 검증
-      const dayProblem = daysIssue(val.days);
+      const dayProblem = askDays ? daysIssue(val.days) : null;
       if (dayProblem) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['days'],
           message: t(
-            { ko: '참여 가능한 요일을 다시 선택해 주세요.', en: 'Select a valid weekday.' },
+            dayProblem === 'empty'
+              ? DAYS_EMPTY_MESSAGE
+              : { ko: '참여 가능한 요일을 다시 선택해 주세요.', en: 'Select a valid weekday.' },
             locale,
           ),
         });
@@ -205,6 +216,12 @@ export function makeApplySchema({
               { ko: `${cap}자 이내로 입력해 주세요.`, en: `Enter ${cap.replace(',', '')} characters or fewer.` },
               locale,
             ),
+          });
+        } else if (issue === 'format') {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [q.id],
+            message: t({ ko: '시각을 HH:mm 으로 입력해 주세요.', en: 'Enter a time as HH:mm.' }, locale),
           });
         } else if (issue === 'enum') {
           ctx.addIssue({

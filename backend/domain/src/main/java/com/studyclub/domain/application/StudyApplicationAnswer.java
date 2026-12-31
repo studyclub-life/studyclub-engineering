@@ -10,6 +10,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 public record StudyApplicationAnswer(
         String discordNickname,
@@ -17,15 +18,19 @@ public record StudyApplicationAnswer(
         Boolean scheduleAgreed,
         Map<String, Object> answers) {
 
+    private static final Pattern TIME_PATTERN = Pattern.compile("([01]\\d|2[0-3]):[0-5]\\d");
+
     public static StudyApplicationAnswer create(
             String rawDiscordNickname,
             List<String> rawAvailableDays,
+            boolean asksAvailableDays,
             Boolean rawScheduleAgreed,
             Map<String, Object> rawAnswers,
             boolean hasSchedule,
             List<ApplicationFormQuestion> questions) {
         String discordNickname = requiredSingleLine(rawDiscordNickname, 100, "discordNickname");
-        List<ApplicationDay> availableDays = normalizeDays(rawAvailableDays);
+        List<ApplicationDay> availableDays =
+                asksAvailableDays ? requiredDays(rawAvailableDays) : List.of();
         Map<String, Object> answers = normalizeExtraAnswers(questions, rawAnswers);
         Boolean scheduleAgreed = normalizeScheduleAgreement(hasSchedule, rawScheduleAgreed);
         return new StudyApplicationAnswer(
@@ -35,10 +40,9 @@ public record StudyApplicationAnswer(
                 Collections.unmodifiableMap(new LinkedHashMap<>(answers)));
     }
 
-    private static List<ApplicationDay> normalizeDays(List<String> rawDays) {
-        // 참여 가능 요일은 선택 답이다
-        if (rawDays == null) {
-            return List.of();
+    private static List<ApplicationDay> requiredDays(List<String> rawDays) {
+        if (rawDays == null || rawDays.isEmpty()) {
+            throw invalid("availableDays", "empty");
         }
         if (rawDays.size() > ApplicationDay.values().length) {
             throw invalid("availableDays", "max");
@@ -97,7 +101,16 @@ public record StudyApplicationAnswer(
             case TEXTAREA -> normalizeText(question, raw, 2_000, true);
             case RADIO, SELECT -> normalizeSingleChoice(question, raw);
             case CHECKBOX -> normalizeMultipleChoice(question, raw);
+            case TIME -> normalizeTime(question, raw);
         };
+    }
+
+    private static String normalizeTime(ApplicationFormQuestion question, Object raw) {
+        String value = normalizeText(question, raw, Integer.MAX_VALUE, false);
+        if (value != null && !TIME_PATTERN.matcher(value).matches()) {
+            throw invalid(answerField(question), "format");
+        }
+        return value;
     }
 
     private static String normalizeText(

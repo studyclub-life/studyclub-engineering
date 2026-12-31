@@ -3,9 +3,10 @@
 import { useState, useRef, type ChangeEvent } from 'react';
 
 import { tx } from '@console/lib/l10n';
-import { MARKDOWN_HINT } from '@core/components/ApplicationFormUi';
+import { MARKDOWN_HINT, MarkdownLite } from '@core/components/ApplicationFormUi';
 import { recruitmentTimeZones } from '@core/lib/recruitment-timezones';
 import { isValidZone } from '@core/lib/schedule-timezone';
+import { useDisplayTimeZone } from '@core/lib/use-display-timezone';
 import { programs, studies } from '@studyclub/mock';
 import { type Study, type StudyKind, type RecruitmentTimeZones } from '@studyclub/types';
 import {
@@ -14,16 +15,20 @@ import {
   DatePicker,
   FilterChip,
   HelpPopover,
+  IMAGE_ACCEPT,
   Input,
+  MarkdownEditor,
   Modal,
+  SearchCombobox,
   Segmented,
-  Select,
-  Textarea,
   TimePicker,
+  categoryArtUrl,
+  imageFileProblem,
 } from '@studyclub/ui';
-import { STUDY_CATEGORIES, categoriesOf, toISODate } from '@studyclub/utils';
+import { STUDY_CATEGORIES, categoriesOf, toISODate, zoneLabel } from '@studyclub/utils';
 
 import { RecruitmentTimeZoneField } from './RecruitmentTimeZoneField';
+import { firstCohortPeriod } from '../lib/club-period';
 import { canCopyStudy } from '../lib/reused-drafts';
 import { recruitmentDeadlineDate } from '@/proto/lib/recruitment-deadline';
 
@@ -93,6 +98,8 @@ export type StudyFormValues = {
   programId: string;
   /** 프로그램 종류. 새 프로그램을 만들 때만 정하고, 그 뒤로는 바꾸지 못한다. */
   kind: StudyKind;
+  /** 클럽 등록에서만 받는다. 스터디는 제목이 곧 프로그램 제목이다. */
+  programTitle: string;
   title: string;
   summary: string;
   description: string;
@@ -139,6 +146,7 @@ export const EMPTY_FORM: StudyFormValues = {
   programMode: 'new',
   programId: '',
   kind: 'study',
+  programTitle: '',
   title: '',
   summary: '',
   description: DESCRIPTION_TEMPLATE,
@@ -164,6 +172,7 @@ export function studyToForm(study: Study, zone = 'Asia/Seoul'): StudyFormValues 
     programMode: 'existing',
     programId: study.program?.id ?? '',
     kind: study.program?.kind ?? 'study',
+    programTitle: tx(study.program?.title),
     kickoffAt: study.kickoffAt?.slice(0, 10) ?? '',
     kickoffTime: study.kickoffAt?.slice(11, 16) ?? '',
     endAt: toISODate(study.endAt) ?? '',
@@ -190,22 +199,30 @@ export function copyStudyForm(source: Study): StudyFormValues {
 
 export type StudyFormErrors = Partial<Record<keyof StudyFormValues, string>>;
 
-export function validateStudyForm(f: StudyFormValues): StudyFormErrors {
+export function validateStudyForm(f: StudyFormValues, initial: StudyFormValues = EMPTY_FORM): StudyFormErrors {
   const e: StudyFormErrors = {};
-  if (!f.title.trim()) e.title = '제목을 입력하세요.';
+  if (f.kind === 'club' && f.programMode === 'new') {
+    if (!f.programTitle.trim()) e.programTitle = '프로그램 제목을 입력하세요.';
+    else if (f.programTitle.trim().length > TITLE_MAX_LENGTH) e.programTitle = `${TITLE_MAX_LENGTH}자 이내로 입력하세요.`;
+  }
+  if (!f.title.trim()) e.title = '스터디 제목을 입력하세요.';
   else if (f.title.trim().length > TITLE_MAX_LENGTH) e.title = `${TITLE_MAX_LENGTH}자 이내로 입력하세요.`;
   if (!f.summary.trim()) e.summary = '한 줄 소개를 입력하세요.';
   if (!f.category) e.category = '카테고리를 선택하세요.';
   // 킥오프는 선택 — 일자 · 시각 중 하나만 채우면 나머지를 채우게 한다
   if (!f.kickoffAt && f.kickoffTime) e.kickoffAt = '킥오프 일자를 입력하세요.';
   else if (!f.kickoffTime && f.kickoffAt) e.kickoffTime = '킥오프 시각을 입력하세요.';
-  else if (f.kind === 'study' && f.startAt && f.kickoffAt > f.startAt)
-    e.kickoffAt = '킥오프는 진행 시작일보다 늦을 수 없어요.';
+  // 서버(Study.kickoffViolations)처럼 바꾼 칸이 있을 때만 막는다
+  if (f.kind === 'study' && f.startAt && f.kickoffAt > f.startAt) {
+    if (f.startAt !== initial.startAt) e.startAt = '진행 시작일은 킥오프보다 빠를 수 없어요.';
+    else if (f.kickoffAt !== initial.kickoffAt) e.kickoffAt ??= '킥오프는 진행 시작일보다 늦을 수 없어요.';
+  }
   if (f.startAt && f.endAt && f.endAt < f.startAt) e.endAt = '진행 종료일은 진행 시작일보다 빠를 수 없어요.';
   else if (f.deadline && f.endAt && f.endAt <= f.deadline)
     e.endAt = '진행 종료일은 모집 마감일 다음 날부터 고를 수 있어요.';
   if (!f.deadline) e.deadline = '모집 마감일을 입력하세요.';
   if (f.kind === 'club' && !f.startAt) e.startAt = '진행 시작일을 입력하세요.';
+  if (f.kind === 'club' && !f.endAt) e.endAt = '진행 종료일을 입력하세요.';
   if (!f.unlimited && !/^[1-9]\d*$/.test(f.capacity.trim()))
     e.capacity = '1 이상의 정수로 입력하세요. 제한이 없으면 「제한 없음」을 체크하세요.';
   if (
@@ -228,6 +245,75 @@ function CharCount({ len, max, anno }: { len: number; max: number; anno?: string
   );
 }
 
+const COPYABLE_STUDY_LIMIT = 20;
+
+/** 같은 제목의 원본을 가르는 둘째 줄. */
+function sourceMeta(study: Study) {
+  const started = toISODate(study.startAt)?.slice(0, 7).replace('-', '.');
+  return [categoriesOf(study)[0], started && `${started} 시작`, `#${study.study_id}`].filter(Boolean).join(' · ');
+}
+
+/** 「복제할 스터디」 — 치다 멈추면 찾아 목록 창에 띄우고, 고른 원본은 칸 아래 카드로 남긴다. */
+function CopyableStudySearch({ sourceId, onSelect }: { sourceId?: string; onSelect: (id: string) => void }) {
+  const [keyword, setKeyword] = useState('');
+
+  // TODO(api): GET /api/admin/studies/search?keyword=&studyKind=STUDY&statuses=ENDED,CLOSED&limit=20
+  const matches = keyword
+    ? studies
+        .filter(canCopyStudy)
+        .filter((study) =>
+          `${tx(study.title)} ${tx(study.summary)}`.toLocaleLowerCase().includes(keyword.toLocaleLowerCase()),
+        )
+        .sort((a, b) => b.study_id - a.study_id)
+    : [];
+  const shown = matches.slice(0, COPYABLE_STUDY_LIMIT);
+  const exact = shown.filter((study) => tx(study.title).trim().toLocaleLowerCase() === keyword.toLocaleLowerCase());
+  const results = [...exact, ...shown.filter((study) => !exact.includes(study))];
+  const selected = studies.find((study) => study.id === sourceId);
+  const status = !keyword
+    ? undefined
+    : matches.length === 0
+      ? '검색 결과가 없습니다.'
+      : matches.length > shown.length
+        ? `${matches.length}건 중 ${shown.length}건 · 검색어를 더 구체적으로 입력하세요.`
+        : undefined;
+
+  return (
+    <div className='flex flex-col gap-2'>
+      <SearchCombobox
+        label='복제할 스터디'
+        help='종료 스터디의 제목, 한 줄 소개, 상세 설명, 카테고리, 썸네일, 신청 질문을 가져옵니다.'
+        placeholder='제목 · 한 줄 소개 검색'
+        size='sm'
+        options={results.map((study) => ({ value: study.id, label: tx(study.title), description: sourceMeta(study) }))}
+        status={status}
+        onSearch={setKeyword}
+        onPick={(id) => {
+          if (id !== sourceId) onSelect(id);
+        }}
+      />
+      {selected && (
+        <div data-anno='reuse:2-1' className='flex items-center gap-3 rounded-control border border-border bg-surface-2 p-3'>
+          {/* eslint-disable-next-line @next/next/no-img-element -- 목록 카드와 같은 정사각 썸네일 */}
+          <img
+            src={selected.image ?? categoryArtUrl(categoriesOf(selected)[0])}
+            alt=''
+            className='h-12 w-12 shrink-0 rounded-control bg-bg object-cover'
+          />
+          <div className='min-w-0 flex-1'>
+            <p className='truncate type-label-lg text-fg'>{tx(selected.title)}</p>
+            <p className='truncate type-label-sm text-fg-muted'>{sourceMeta(selected)}</p>
+            <p className='type-label-sm text-fg-muted'>가져옴: 소개 · 설명 · 카테고리 · 썸네일 · 신청 질문</p>
+          </div>
+          <Button variant='tertiary' size='sm' onClick={() => onSelect('')}>
+            선택 해제
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function StudyForm({
   value,
   errors,
@@ -240,6 +326,7 @@ export function StudyForm({
   mode?: FormMode;
 }) {
   const [pending, setPending] = useState<StudyFormValues | null>(null);
+  const zone = useDisplayTimeZone();
   function replace(next: StudyFormValues) {
     const hasInput =
       value.sourceId ||
@@ -284,63 +371,47 @@ export function StudyForm({
       >
         작성한 내용이 선택한 스터디의 내용으로 바뀝니다.
       </Modal>
+      <div data-anno='11'>
+        <ProgramField mode={mode} value={value} onChange={value.sourceId ? replace : onChange} />
+      </div>
       {mode === 'create' && value.programMode === 'new' && value.kind === 'study' && (
-        <div data-anno='reuse:2' className='flex items-center gap-3'>
-          <span className='flex shrink-0 items-center gap-1'>
-            <label htmlFor='sourceStudy' className='type-label-lg text-neutral-800'>
-              복제할 스터디
-            </label>
-            <HelpPopover label='복제할 스터디 설명'>
-              끝난 스터디의 제목, 소개, 설명, 카테고리, 썸네일, 신청 질문을 가져옵니다.
-            </HelpPopover>
-          </span>
-          <div className='min-w-0 flex-1'>
-            <Select
-              id='sourceStudy'
-              size='sm'
-              value={value.sourceId ?? ''}
-              onChange={(event) => {
-                const source = studies.find((study) => study.id === event.target.value);
-                replace(source ? copyStudyForm(source) : EMPTY_FORM);
-              }}
-            >
-              <option value=''>선택 안 함</option>
-              {studies
-                .filter(canCopyStudy)
-                .sort((a, b) => b.study_id - a.study_id)
-                .map((study) => (
-                  <option key={study.id} value={study.id}>
-                    {tx(study.title)} · #{study.study_id}
-                  </option>
-                ))}
-            </Select>
-          </div>
+        <div data-anno='reuse:2'>
+          <CopyableStudySearch
+            sourceId={value.sourceId}
+            onSelect={(id) => {
+              const source = studies.find((study) => study.id === id);
+              replace(source ? copyStudyForm(source) : EMPTY_FORM);
+            }}
+          />
         </div>
       )}
-      <div data-anno='11'>
-        <ProgramField mode={mode} value={value} onChange={replace} />
-      </div>
 
       <div data-anno='4'>
         <CategoryField value={value.category} error={errors.category} onChange={(next) => set('category', next)} />
       </div>
 
+      {mode === 'create' && value.kind === 'club' && (
+        <div data-anno='20'>
+          <Input
+            label='프로그램 제목'
+            required
+            value={value.programTitle}
+            onChange={(ev) => set('programTitle', ev.target.value)}
+            error={errors.programTitle}
+            help='다음 달 기수에도 그대로 쓰는 클럽 이름입니다. 연월은 빼 주세요.'
+            labelHint={<CharCount len={value.programTitle.trim().length} max={TITLE_MAX_LENGTH} />}
+          />
+        </div>
+      )}
+
       <div data-anno='2'>
         <Input
-          label='제목'
+          label='스터디 제목'
           required
           value={value.title}
           onChange={(ev) => set('title', ev.target.value)}
           error={errors.title}
           labelHint={<CharCount anno='2-1' len={value.title.trim().length} max={TITLE_MAX_LENGTH} />}
-        />
-      </div>
-
-      <div data-anno='16'>
-        <RecruitmentTimeZoneField
-          value={value.recruitmentTimeZones}
-          onChange={(next) => set('recruitmentTimeZones', next)}
-          error={errors.recruitmentTimeZones}
         />
       </div>
 
@@ -362,8 +433,21 @@ export function StudyForm({
           value={value.schedule}
           onChange={(ev) => set('schedule', ev.target.value)}
           placeholder='매주 목 20:00 KST · 8주 과정'
+          help={value.kind === 'study' ? '입력하면 신청 폼에 일정 참여 확인 문항이 자동으로 추가됩니다.' : undefined}
         />
       </div>
+
+      <div data-anno='16'>
+        <RecruitmentTimeZoneField
+          value={value.recruitmentTimeZones}
+          onChange={(next) => set('recruitmentTimeZones', next)}
+          error={errors.recruitmentTimeZones}
+        />
+      </div>
+
+      <p data-anno='21' className='type-label-sm text-fg-muted'>
+        입력 일시 기준은 {zoneLabel(zone, 'ko')}입니다.
+      </p>
 
       {value.kind === 'study' && (
         <div data-anno='18' className='grid gap-3 sm:grid-cols-2'>
@@ -425,6 +509,8 @@ export function StudyForm({
           <DatePicker
             label='진행 시작일'
             required={value.kind === 'club'}
+            help={value.kind === 'club' ? '기본값은 다음 달 첫 월요일입니다. 클럽 날짜는 한국 시간입니다.' : undefined}
+            min={value.kind === 'study' ? value.kickoffAt || undefined : undefined}
             value={value.startAt}
             onChange={(value) => set('startAt', value)}
             error={errors.startAt}
@@ -434,6 +520,12 @@ export function StudyForm({
         <div data-anno='19'>
           <DatePicker
             label='진행 종료일'
+            required={value.kind === 'club'}
+            help={
+              value.kind === 'club'
+                ? '기본값은 그다음 달 첫 월요일 전날입니다. 이날까지 출석 칸이 생깁니다.'
+                : '이날까지 진행하고, 다음 날 0시에 참여자가 완료로 바뀝니다. 비우면 끝나지 않습니다'
+            }
             min={value.startAt || undefined}
             value={value.endAt}
             onChange={(v) => set('endAt', v)}
@@ -443,12 +535,12 @@ export function StudyForm({
       </div>
 
       <div data-anno='5'>
-        <Textarea
+        <MarkdownEditor
           label='상세 설명'
-          rows={8}
           value={value.description}
-          onChange={(ev) => set('description', ev.target.value)}
+          onChange={(next) => set('description', next)}
           help={MARKDOWN_HINT}
+          renderPreview={(text) => <MarkdownLite text={text} className='type-body-md text-fg-secondary' />}
         />
       </div>
 
@@ -489,11 +581,15 @@ export function StudyForm({
  */
 export function ThumbnailField({ value, onChange }: { value: string; onChange: (next: string) => void }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const [problem, setProblem] = useState<string | null>(null);
 
   function pick(ev: ChangeEvent<HTMLInputElement>) {
     const file = ev.target.files?.[0];
     ev.target.value = ''; // 같은 파일을 다시 골라도 onChange 가 일어나게 비워 둔다
     if (!file) return;
+    const invalid = imageFileProblem(file);
+    setProblem(invalid);
+    if (invalid) return;
     if (value.startsWith('blob:')) URL.revokeObjectURL(value); // 미리보기 하나만 살아 있으면 된다
     onChange(URL.createObjectURL(file));
   }
@@ -508,7 +604,9 @@ export function ThumbnailField({ value, onChange }: { value: string; onChange: (
       <span className='flex items-center gap-1'>
         <span className='type-label-lg text-fg'>썸네일</span>
         <HelpPopover label='썸네일 설명' className='-my-0.5'>
-          비우면 카테고리에 맞는 기본 이미지가 쓰입니다
+          <span className='block'>비우면 카테고리에 맞는 기본 이미지가 쓰입니다.</span>
+          <span className='mt-1 block'>JPG · PNG · WEBP, 5MB 이하.</span>
+          <span className='mt-1 block'>카드에서는 가운데를 잘라 보여 주므로 정사각형을 권장합니다.</span>
         </HelpPopover>
       </span>
       <div className='flex items-center gap-3'>
@@ -537,8 +635,13 @@ export function ThumbnailField({ value, onChange }: { value: string; onChange: (
             )}
           </div>
         </div>
-        <input ref={inputRef} type='file' accept='image/*' onChange={pick} className='hidden' />
+        <input ref={inputRef} type='file' accept={IMAGE_ACCEPT} onChange={pick} className='hidden' />
       </div>
+      {problem && (
+        <p role='alert' className='type-label-sm text-error-700'>
+          {problem}
+        </p>
+      )}
     </div>
   );
 }
@@ -628,8 +731,13 @@ function ProgramField({
         </span>
         <span data-anno='12-1' className='inline-flex'>
           <HelpPopover label='스터디 종류 설명' className='-my-0.5'>
-            <span className='block'>스터디: 정해진 미팅 시각에 모여 진행합니다. 반별 네비게이터가 크루의 출석을 기록합니다.</span>
-            <span className='mt-1 block'>클럽: 크루가 매일 참여를 인증하며 한 달씩 이어 갑니다. 네비게이터 없이 캡틴이 운영합니다.</span>
+            <span className='mb-1 block text-fg'>매달 반복한다면 클럽으로 선택해 주세요.</span>
+            <span className='block'>
+              스터디: 정해진 미팅 시각에 모여 진행합니다. 반별 네비게이터가 크루의 출석을 기록합니다.
+            </span>
+            <span className='mt-1 block'>
+              클럽: 크루가 매일 참여를 인증하며 한 달씩 이어 갑니다. 네비게이터 없이 캡틴이 운영합니다.
+            </span>
             <span className='mt-1 block'>종류는 바꿀 수 없습니다.</span>
           </HelpPopover>
         </span>
@@ -639,9 +747,16 @@ function ProgramField({
           aria-label='스터디 종류'
           selectionRole='radio'
           size='sm'
+          fullWidth
           options={(['study', 'club'] as StudyKind[]).map((k) => ({ value: k, label: KIND_LABEL[k] }))}
           value={value.kind}
-          onChange={(k) => onChange({ ...(value.sourceId && k !== value.kind ? EMPTY_FORM : value), kind: k })}
+          onChange={(k) => {
+            if (k === value.kind) return;
+            const base = value.sourceId ? EMPTY_FORM : value;
+            // 클럽은 다음 달 기간을 채우고, 스터디로 돌아오면 채운 날짜를 비운다
+            const period = k === 'club' ? firstCohortPeriod() : { startAt: '', endAt: '' };
+            onChange({ ...base, ...period, kind: k });
+          }}
         />
       </div>
     </div>

@@ -10,6 +10,7 @@ import { useForm } from 'react-hook-form';
 
 import { rulesSchema, type RulesValues } from './rules-schema';
 import { useDisplayTimeZone } from '@/features/profile/use-display-timezone';
+import { redirectIfProfileMissing, redirectIfProfileRequired } from '@/features/profile-fields/errors';
 import {
   canOpenDiscord,
   canOpenDrive,
@@ -59,7 +60,11 @@ export function StudyInfoCard({
   captainName?: string | null;
 }) {
   const club = captainName !== undefined;
+  // 휴대폰에서는 접은 채 시작한다 — 펼친 카드가 표를 첫 화면 밖으로 민다. 서버 렌더와 맞추려고 처음엔 펼쳐 두고, 붙은 뒤에 접는다
   const [open, setOpen] = useState(true);
+  useEffect(() => {
+    if (window.matchMedia?.('(max-width: 639px)').matches) setOpen(false);
+  }, []);
   const [rulesExpanded, setRulesExpanded] = useState(false);
   const { watch, setValue, getValues, reset, handleSubmit, formState } = useForm<RulesValues>({
     defaultValues: { rules: initialRules ?? '' },
@@ -184,6 +189,8 @@ export function StudyInfoCard({
             error={formState.errors.rules?.message}
             maxLength={500}
             showCount
+            // 보충 전 회원은 쓰기 시작 전에 보충 입력으로 보낸다 — 다 쓴 뒤 저장이 막히면 입력을 잃는다
+            onFocus={() => void redirectIfProfileMissing()}
             onChange={(e) => {
               setRules(e.target.value);
               onDirty(e.target.value !== saved);
@@ -234,14 +241,15 @@ export function StudyInfoCard({
               size='sm'
               loading={savingRules}
               onClick={handleSubmit(async (values) => {
-                if (savingRules) return;
+                if (savingRules || redirectIfProfileMissing()) return;
                 setSavingRules(true);
                 setRulesError(null);
                 try {
                   await saveStudyRules(Number(study.id), groupId, values.rules);
                   reset({ rules: values.rules }, { keepValues: true });
                   onDirty(getValues('rules') !== values.rules);
-                } catch {
+                } catch (e) {
+                  if (redirectIfProfileRequired(e)) return;
                   setRulesError('규칙을 저장하지 못했습니다. 다시 저장해 주세요.');
                 } finally {
                   setSavingRules(false);

@@ -6,10 +6,11 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { LIFECYCLE_LABEL, LIFECYCLE_ORDER } from '@console/components/lifecycle';
 import { LifecycleBadge } from '@console/components/LifecycleBadge';
+import { PublishFullWarning } from '@console/components/PublishFullWarning';
 import { tx } from '@console/lib/l10n';
 import { rememberStudiesListSearch } from '@console/lib/list-return';
 import { useTopScroll } from '@console/lib/use-top-scroll';
-import { studyAuthor } from '@console/lib/users';
+import { studyAuthor, studyOwnerCaptain } from '@console/lib/users';
 import { recruitmentZoneLabel } from '@core/lib/recruitment-timezones';
 import { useDisplayTimeZone } from '@core/lib/use-display-timezone';
 import { getStudyCrew, recruitCapacity } from '@studyclub/mock';
@@ -125,7 +126,7 @@ function CategorySelect({ value, onChange }: { value: string; onChange: (v: stri
   return (
     <Select
       size='sm'
-      aria-label='주제'
+      aria-label='카테고리'
       value={value}
       onChange={(e) => onChange(e.target.value)}
       // 높이는 Select size='sm'(h-8) 그대로 — 검색 칸도 h-8. 걸러 낸 축은 브랜드 테두리 · 굵은 글씨로 드러낸다
@@ -134,7 +135,7 @@ function CategorySelect({ value, onChange }: { value: string; onChange: (v: stri
         value === 'all' ? 'border-border-strong text-fg-secondary' : 'border-brand font-semibold text-fg',
       )}
     >
-      <option value='all'>{value === 'all' ? '주제' : '전체'}</option>
+      <option value='all'>{value === 'all' ? '카테고리' : '전체'}</option>
       {CATEGORY_OPTIONS.map((o) => (
         <option key={o.value} value={o.value}>
           {o.label}
@@ -163,6 +164,7 @@ function startedOn(s: Study): string | undefined {
 
 type ColumnKey =
   | 'status'
+  | 'owner'
   | 'category'
   | 'timezone'
   | 'recruitStart'
@@ -195,8 +197,15 @@ const COLUMNS: Column[] = [
     },
   },
   {
+    key: 'owner',
+    label: '담당 캡틴',
+    cellClass: 'whitespace-nowrap type-label-sm text-fg-secondary',
+    anno: 'list:11',
+    render: ({ s }) => studyOwnerCaptain(s).name,
+  },
+  {
     key: 'category',
-    label: '주제',
+    label: '카테고리',
     cellClass: 'whitespace-nowrap text-fg-secondary',
     render: ({ s }) => <CategoryCell categories={categoriesOf(s)} />,
   },
@@ -246,7 +255,13 @@ const COLUMNS: Column[] = [
     render: ({ s, crewStat }) => (
       <>
         {crewStat.active}
-        <span className='text-fg-muted'>{recruitCapacity(s) ? `/${recruitCapacity(s)}` : ' · 제한 없음'}</span>
+        {recruitCapacity(s) ? (
+          <span className='text-fg-muted'>/{recruitCapacity(s)}</span>
+        ) : (
+          <Badge tone='neutral' className='ml-1.5'>
+            제한 없음
+          </Badge>
+        )}
       </>
     ),
   },
@@ -279,7 +294,7 @@ const COLUMNS: Column[] = [
   },
   {
     key: 'author',
-    label: '작성자',
+    label: '생성자',
     cellClass: 'whitespace-nowrap type-label-sm text-fg-secondary',
     anno: 'list:10',
     render: ({ s }) => studyAuthor(s).name,
@@ -296,6 +311,7 @@ const SORT_VALUE: Record<SortKey, (s: Study) => string | number | undefined> = {
   program: (s) => (s.program ? Number(s.program.id) : undefined),
   title: (s) => tx(s.title),
   status: (s) => LIFECYCLE_ORDER.indexOf(lifecycleState(s)),
+  owner: (s) => studyOwnerCaptain(s).name,
   category: (s) => categoriesOf(s)[0],
   timezone: (s) => s.timezone,
   recruitStart: (s) => startedOn(s),
@@ -348,16 +364,11 @@ function SortLabel({
   );
 }
 
-function cohortTagOf(study: Study): string | null {
+/** 클럽 기수의 달. 달력 값이라 표시 시간대로 바꾸지 않는다. TODO(api): 응답의 `cohortMonth` */
+function cohortMonthLabel(study: Study): string | null {
   if (study.kind !== 'club' && study.program?.kind !== 'club') return null;
-  const iso = toISODate(study.startAt);
-  if (!iso) return null;
-  const m = /^(\d{4})-(\d{2})/.exec(iso);
-  if (!m) return null;
-  const monthNum = Number(m[2]);
-  const title = tx(study.title);
-  if (title.includes(`${monthNum}월`)) return null;
-  return `${m[1]}년 ${monthNum}월`;
+  const m = /^(\d{4})-(\d{2})/.exec(toISODate(study.startAt) ?? '');
+  return m ? `${m[1]}년 ${Number(m[2])}월` : null;
 }
 
 export function StudiesTable({ studies }: { studies: Study[] }) {
@@ -449,6 +460,9 @@ export function StudiesTable({ studies }: { studies: Study[] }) {
     setPage(1);
   }
 
+  const confirmStudy = confirm?.next ? studies.find((candidate) => candidate.id === confirm.id) : undefined;
+  const confirmSeats = confirmStudy && summarize(confirmStudy);
+
   function applyPublish() {
     if (!confirm) return;
     // 공개를 켜는 날이 모집 시작 일자다. 내리면 시작 일자가 사라진다(= 미공개).
@@ -539,6 +553,8 @@ export function StudiesTable({ studies }: { studies: Study[] }) {
           <span className='mt-1 block'>
             <strong>운영 종료</strong>: 디스코드 채널 삭제 등 운영 마무리까지 끝난 상태입니다.
           </span>
+          <span className='mt-2 block border-t border-border pt-2'>제목 옆 월: 클럽 기수의 달</span>
+          <span className='mt-1 block'>담당 캡틴 변경: 스터디 상세 › 신청자 탭</span>
           <span className='mt-2 block border-t border-border pt-2'>
             {`모집·시작 날짜는 헤더 시간대 기준입니다 (${zoneLabel(zone, 'ko')})`}
           </span>
@@ -603,8 +619,10 @@ export function StudiesTable({ studies }: { studies: Study[] }) {
                         className='flex items-center gap-1.5 font-semibold underline-offset-4 hover:text-brand hover:underline'
                       >
                         <span className='truncate'>{tx(s.title)}</span>
-                        {cohortTagOf(s) && (
-                          <span className='shrink-0 type-label-sm font-normal text-fg-muted'>{cohortTagOf(s)}</span>
+                        {cohortMonthLabel(s) && (
+                          <Badge tone='neutral' data-anno='list:12' className='shrink-0'>
+                            {cohortMonthLabel(s)}
+                          </Badge>
                         )}
                       </Link>
                     </td>
@@ -656,6 +674,7 @@ export function StudiesTable({ studies }: { studies: Study[] }) {
               ? '공개하면 오늘이 모집 시작일이 되고, 스터디 상태가 「시작 전」이 되어 사용자 사이트에 노출됩니다.'
               : '사용자 사이트에서 내려가고 스터디 상태가 「작성 중」으로 돌아갑니다.'}
           </p>
+          {confirmSeats && <PublishFullWarning count={confirmSeats.active} capacity={confirmSeats.capacity} />}
         </div>
       </Modal>
     </div>

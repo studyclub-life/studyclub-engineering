@@ -42,6 +42,7 @@ export function nicknameIssue(raw: string): FieldIssue | null {
 
 export function daysIssue(days: string[]): FieldIssue | null {
   const unique = [...new Set(days)];
+  if (unique.length === 0) return 'empty';
   if (unique.length > AVAILABLE_DAYS_MAX) return 'max';
   if (unique.some((d) => !isKnownDayKey(d))) return 'enum';
   return null;

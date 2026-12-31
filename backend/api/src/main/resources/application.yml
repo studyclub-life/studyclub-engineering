@@ -57,6 +57,18 @@ google:
   client-id: ${GOOGLE_CLIENT_ID:}
   client-secret: ${GOOGLE_CLIENT_SECRET:}
   redirect-uri: ${GOOGLE_REDIRECT_URI:http://localhost:4700/api/auth/callback}
+  # 캘린더 전용 OAuth (specs/calendar 결정 20). 로그인 설정과 독립.
+  calendar:
+    client-id: ${GOOGLE_CALENDAR_CLIENT_ID:}
+    client-secret: ${GOOGLE_CALENDAR_CLIENT_SECRET:}
+    redirect-uri: ${GOOGLE_CALENDAR_REDIRECT_URI:http://localhost:4700/api/calendar/callback}
+    state-secret: ${CALENDAR_OAUTH_STATE_SECRET:}
+    token-keys: ${CALENDAR_TOKEN_KEYS:}
+
+calendar:
+  reconcile:
+    enabled: ${CALENDAR_RECONCILE_ENABLED:true}
+    fixed-delay-ms: ${CALENDAR_RECONCILE_FIXED_DELAY_MS:900000}
 
 # 애플 로그인 (specs/auth-apple-login). client-id 는 앱 번들 ID, web-client-id 는 사이트 Services ID. 키는 .p8 원문 또는 본문 한 줄.
 # 비어 있어도 부팅된다 — 애플 로그인만 503 EXTERNAL_SERVICE_ERROR.
@@ -234,6 +246,10 @@ cleanup:
   enabled: ${CLEANUP_ENABLED:true}
   fixed-delay-ms: ${CLEANUP_FIXED_DELAY_MS:86400000}
   initial-delay-ms: ${CLEANUP_INITIAL_DELAY_MS:60000}
+
+# 회원 웹 알림 (specs/web-notification/spec.md 「출시 기준」). 꺼져 있으면(기본) 생성 기능 전체가 꺼진다. 켠 뒤에 일어난 일부터 알림이 된다
+web-notification:
+  enabled: ${WEB_NOTIFICATION_ENABLED:false}
 
 audit:
   trusted-proxies: ${AUDIT_TRUSTED_PROXIES:}

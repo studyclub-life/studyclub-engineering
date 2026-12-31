@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
@@ -10,15 +10,17 @@ import {
   FilterChip,
   HelpPopover,
   Input,
+  MarkdownEditor,
   Segmented,
-  Textarea,
   TimePicker,
   useImageUpload,
 } from '@studyclub/ui';
+import { zoneLabel } from '@studyclub/utils';
 import { useForm } from 'react-hook-form';
 
 import { RecruitmentTimeZoneField } from './RecruitmentTimeZoneField';
-import { TimezoneNote } from '@/features/notifications/components/TimezoneNote';
+import { ZoneValue } from '@/components/ZoneValue';
+import { MarkdownLite } from '@/features/application-form/ApplicationFormUi';
 import {
   FormMode,
   KIND_LABEL,
@@ -33,6 +35,7 @@ import {
 import { CATEGORY_OPTIONS } from '@/features/studies/types';
 import { ApiError } from '@/lib/http';
 import { uploadImage } from '@/lib/upload';
+import { useDisplayTimeZone } from '@/lib/use-display-timezone';
 
 /**
  * 스터디 입력 폼 — **등록 팝업과 정보 탭이 나눠 쓴다.**
@@ -90,6 +93,16 @@ function CharCount({ len, max }: { len: number; max: number }) {
   );
 }
 
+/** 날짜 · 시각 칸의 기준 시간대 (POL-0006). */
+function ZoneLine() {
+  const zone = useDisplayTimeZone();
+  return (
+    <p className='type-label-sm text-fg-muted'>
+      <ZoneValue>{`입력 일시 기준은 ${zoneLabel(zone, 'ko')}입니다.`}</ZoneValue>
+    </p>
+  );
+}
+
 /**
  * 프로그램 — 등록이면 종류(스터디 · 클럽)를 고르고, 수정이면 읽기 전용.
  *
@@ -125,8 +138,13 @@ function ProgramField({
           <span className='ml-0.5 text-error-600'>*</span>
         </span>
         <HelpPopover label='스터디 종류 설명' className='-my-0.5'>
-          <span className='block'>스터디: 정해진 미팅 시각에 모여 진행합니다. 반별 네비게이터가 크루의 출석을 기록합니다.</span>
-          <span className='mt-1 block'>클럽: 크루가 매일 참여를 인증하며 한 달씩 이어 갑니다. 네비게이터 없이 캡틴이 운영합니다.</span>
+          <span className='block'>
+            스터디: 정해진 미팅 시각에 모여 진행합니다. 반별 네비게이터가 크루의 출석을 기록합니다.
+          </span>
+          <span className='mt-1 block'>
+            클럽: 크루가 매일 참여를 인증하며 한 달씩 이어 갑니다. 네비게이터 없이 캡틴이 운영합니다.
+          </span>
+          <span className='mt-1 block'>매달 한 기수씩 반복한다면 클럽으로 선택해 주세요.</span>
           <span className='mt-1 block'>종류는 바꿀 수 없습니다.</span>
         </HelpPopover>
       </span>
@@ -134,6 +152,7 @@ function ProgramField({
         aria-label='스터디 종류'
         selectionRole='radio'
         size='sm'
+        fullWidth
         options={(['STUDY', 'CLUB'] as StudyKind[]).map((k) => ({ value: k, label: KIND_LABEL[k] }))}
         value={value.kind}
         onChange={(kind) => onChange({ ...value, kind })}
@@ -180,10 +199,12 @@ function ThumbnailField({
       <span className='flex items-center gap-1'>
         <span className='type-label-lg text-fg'>썸네일</span>
         <HelpPopover label='썸네일 설명' className='-my-0.5'>
-          비우면 카테고리에 맞는 기본 이미지가 쓰입니다
+          <span className='block'>비우면 카테고리에 맞는 기본 이미지가 쓰입니다.</span>
+          <span className='mt-1 block'>JPG · PNG · WEBP, 5MB 이하.</span>
+          <span className='mt-1 block'>카드에서는 가운데를 잘라 보여 주므로 정사각형을 권장합니다.</span>
         </HelpPopover>
       </span>
-      <div className='flex items-center gap-3'>
+      <div className='flex items-center gap-3' data-invalid={Boolean(shown)}>
         {value.thumbnailUrl ? (
           // eslint-disable-next-line @next/next/no-img-element -- 업로드 직후 URL 미리보기
           <img
@@ -258,7 +279,7 @@ function CategoryField({
         카테고리
         <span className='ml-0.5 text-error-600'>*</span>
       </span>
-      <div role='radiogroup' aria-label='카테고리' className='flex flex-wrap gap-1.5'>
+      <div role='radiogroup' aria-label='카테고리' aria-invalid={Boolean(error)} className='flex flex-wrap gap-1.5'>
         {CATEGORY_OPTIONS.map((c) => {
           const on = value === c.value;
           return (
@@ -287,6 +308,7 @@ export function StudyForm({
   onUploadingChange,
   mode = 'create',
   endAtLocked = false,
+  afterKind,
 }: {
   value: StudyFormValues;
   errors: StudyFormErrors;
@@ -296,29 +318,40 @@ export function StudyForm({
   mode?: FormMode;
   /** 끝난 스터디 — 서버 판정 `canChangeEndAt` 이 false 면 종료일 칸을 잠근다. */
   endAtLocked?: boolean;
+  /** 종류 바로 아래에 둘 칸 — 등록 창의 「복제할 스터디」처럼 종류에 따라 생기는 칸. */
+  afterKind?: ReactNode;
 }) {
   const set = <K extends keyof StudyFormValues>(key: K, v: StudyFormValues[K]) => onChange({ ...value, [key]: v });
+  // 클럽의 진행 시작일 · 종료일은 서울 날짜라 표시 시간대를 바꿔도 달라지지 않는다
+  const flashDates = mode === 'edit' && value.kind !== 'CLUB';
 
   return (
     <div className='flex flex-col gap-3'>
       {/* 종류부터 정한다 — 스터디면 아래에 킥오프 칸이 생긴다 */}
       <ProgramField mode={mode} value={value} onChange={onChange} />
+      {afterKind}
 
       <CategoryField value={value.category} error={errors.category} onChange={(next) => set('category', next)} />
 
+      {mode === 'create' && value.kind === 'CLUB' && (
+        <Input
+          label='프로그램 제목'
+          required
+          value={value.programTitle}
+          onChange={(ev) => set('programTitle', ev.target.value)}
+          error={errors.programTitle}
+          help='다음 달 기수에도 그대로 쓰는 클럽 이름입니다. 연월은 빼 주세요.'
+          labelHint={<CharCount len={value.programTitle.trim().length} max={TITLE_MAX_LENGTH} />}
+        />
+      )}
+
       <Input
-        label='제목'
+        label='스터디 제목'
         required
         value={value.title}
         onChange={(ev) => set('title', ev.target.value)}
         error={errors.title}
         labelHint={<CharCount len={value.title.trim().length} max={TITLE_MAX_LENGTH} />}
-      />
-
-      <RecruitmentTimeZoneField
-        value={value.recruitmentTimeZones}
-        error={errors.recruitmentTimeZones}
-        onChange={(next) => set('recruitmentTimeZones', next)}
       />
 
       <Input
@@ -336,26 +369,38 @@ export function StudyForm({
         value={value.schedule}
         onChange={(ev) => set('schedule', ev.target.value)}
         placeholder='매주 목 20:00 KST · 8주 과정'
+        help={value.kind === 'STUDY' ? '입력하면 신청 폼에 일정 참여 확인 문항이 자동으로 추가됩니다.' : undefined}
       />
 
-      <TimezoneNote subject='킥오프 일자, 모집 마감일, 진행 시작일 · 종료일은' />
+      <RecruitmentTimeZoneField
+        value={value.recruitmentTimeZones}
+        error={errors.recruitmentTimeZones}
+        onChange={(next) => set('recruitmentTimeZones', next)}
+      />
+
+      <ZoneLine />
+
       {value.kind === 'STUDY' && (
         <div className='grid gap-3 sm:grid-cols-2'>
-          <DatePicker
-            id='kickoffAt'
-            label='킥오프 일자'
-            max={value.startAt || undefined}
-            value={value.kickoffAt}
-            onChange={(v) => set('kickoffAt', v)}
-            error={errors.kickoffAt}
-          />
-          <TimePicker
-            id='kickoffTime'
-            label='킥오프 시각'
-            value={value.kickoffTime}
-            onChange={(v) => set('kickoffTime', v)}
-            error={errors.kickoffTime}
-          />
+          <ZoneValue as='div' when={mode === 'edit' && Boolean(value.kickoffAt)}>
+            <DatePicker
+              id='kickoffAt'
+              label='킥오프 일자'
+              max={value.startAt || undefined}
+              value={value.kickoffAt}
+              onChange={(v) => set('kickoffAt', v)}
+              error={errors.kickoffAt}
+            />
+          </ZoneValue>
+          <ZoneValue as='div' when={mode === 'edit' && Boolean(value.kickoffTime)}>
+            <TimePicker
+              id='kickoffTime'
+              label='킥오프 시각'
+              value={value.kickoffTime}
+              onChange={(v) => set('kickoffTime', v)}
+              error={errors.kickoffTime}
+            />
+          </ZoneValue>
         </div>
       )}
 
@@ -380,46 +425,60 @@ export function StudyForm({
           }
         />
 
-        <DatePicker
-          id='deadline'
-          label='모집 마감일'
-          required
-          value={value.deadline}
-          onChange={(value) => set('deadline', value)}
-          error={errors.deadline}
-          help='신청폼 등록 후 스터디를 공개하면 모집이 시작됩니다.'
-        />
+        <ZoneValue as='div' when={mode === 'edit' && Boolean(value.deadline)}>
+          <DatePicker
+            id='deadline'
+            label='모집 마감일'
+            required
+            value={value.deadline}
+            onChange={(value) => set('deadline', value)}
+            error={errors.deadline}
+            help='신청폼 등록 후 스터디를 공개하면 모집이 시작됩니다.'
+          />
+        </ZoneValue>
       </div>
 
       <div className='grid gap-3 sm:grid-cols-2'>
-        <DatePicker
-          id='startAt'
-          label='진행 시작일'
-          required={value.kind === 'CLUB'}
-          value={value.startAt}
-          onChange={(value) => set('startAt', value)}
-          error={errors.startAt}
-        />
+        <ZoneValue as='div' when={flashDates && Boolean(value.startAt)}>
+          <DatePicker
+            id='startAt'
+            label='진행 시작일'
+            required={value.kind === 'CLUB'}
+            min={value.kind === 'STUDY' ? value.kickoffAt || undefined : undefined}
+            value={value.startAt}
+            onChange={(value) => set('startAt', value)}
+            error={errors.startAt}
+            help={value.kind === 'CLUB' ? '기본값은 다음 달 첫 월요일입니다. 클럽 날짜는 한국 시간입니다.' : undefined}
+          />
+        </ZoneValue>
 
-        <DatePicker
-          id='endAt'
-          label='진행 종료일'
-          min={endAtMin(value)}
-          value={value.endAt}
-          onChange={(value) => set('endAt', value)}
-          disabled={endAtLocked}
-          error={errors.endAt}
-          helper={endAtLocked ? '끝난 스터디는 종료일을 바꿀 수 없습니다' : undefined}
-          help='이날까지 진행하고, 다음 날 0시에 참여자가 완료로 바뀝니다. 비우면 끝나지 않습니다'
-        />
+        <ZoneValue as='div' when={flashDates && Boolean(value.endAt)}>
+          <DatePicker
+            id='endAt'
+            label='진행 종료일'
+            min={endAtMin(value)}
+            value={value.endAt}
+            onChange={(value) => set('endAt', value)}
+            required={value.kind === 'CLUB'}
+            disabled={endAtLocked}
+            error={errors.endAt}
+            helper={endAtLocked ? '끝난 스터디는 종료일을 바꿀 수 없습니다' : undefined}
+            help={
+              value.kind === 'CLUB'
+                ? '기본값은 그다음 달 첫 월요일 전날입니다. 이날까지 출석 칸이 생깁니다.'
+                : '이날까지 진행하고, 다음 날 0시에 참여자가 완료로 바뀝니다. 비우면 끝나지 않습니다'
+            }
+          />
+        </ZoneValue>
       </div>
 
-      <Textarea
+      <MarkdownEditor
         label='상세 설명'
         rows={8}
         value={value.description}
-        onChange={(ev) => set('description', ev.target.value)}
+        onChange={(next) => set('description', next)}
         help={MARKDOWN_HINT}
+        renderPreview={(text) => <MarkdownLite text={text} className='whitespace-pre-line type-body-md type-prose' />}
       />
 
       <ThumbnailField

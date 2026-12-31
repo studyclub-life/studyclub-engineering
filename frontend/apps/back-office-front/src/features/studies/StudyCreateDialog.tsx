@@ -3,9 +3,10 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
-import { Button, HelpPopover, Modal, Select, toast } from '@studyclub/ui';
+import { Button, Modal, toast } from '@studyclub/ui';
 
-import { copySources, studyDetail } from './repository';
+import { COPYABLE_STUDY_SEARCH_ID, CopyableStudyPicker } from './CopyableStudyPicker';
+import { studyDetail } from './repository';
 import {
   EMPTY_FORM,
   copyStudyForm,
@@ -13,10 +14,12 @@ import {
   serverErrorToField,
   type StudyFormValues,
 } from '@/features/studies/form-schema';
-import { useCreateStudy } from '@/features/studies/queries';
+import { useClubPeriod, useCreateStudy } from '@/features/studies/queries';
 import { StudyForm, useStudyForm } from '@/features/studies/StudyForm';
 import { ApiError } from '@/lib/http';
 import { useDisplayTimeZone } from '@/lib/use-display-timezone';
+
+const CREATE_FAILED = '등록하지 못했습니다. 잠시 후 다시 시도해 주세요.';
 
 /**
  * 스터디 등록 팝업.
@@ -46,60 +49,26 @@ export function StudyCreateDialog({
     reset,
     handleSubmit: submitForm,
     setServerErrors,
+    formState: { submitCount },
   } = useStudyForm(initial, EMPTY_FORM);
   const [failure, setFailure] = useState<string | { thumbnailChanged: string } | null>(null);
   const router = useRouter();
   const zone = useDisplayTimeZone();
-  const [sources, setSources] = useState<Awaited<ReturnType<typeof copySources>>['items']>([]);
-  const [total, setTotal] = useState(0);
   const [sourceLoading, setSourceLoading] = useState(false);
-  const [sourceError, setSourceError] = useState(false);
   const [pending, setPending] = useState<(() => void) | null>(null);
   const cancelConfirmation = useRef<HTMLButtonElement>(null);
   const confirmationTrigger = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (pending) cancelConfirmation.current?.focus();
-    else if (confirmationTrigger.current) {
-      confirmationTrigger.current.focus();
-      confirmationTrigger.current = null;
-    }
   }, [pending]);
-  const canChooseSource = open && form.kind === 'STUDY';
+  const clubPeriod = useClubPeriod(open && form.kind === 'CLUB').data;
+  // 비어 있을 때만 채운다 — 캡틴이 고치거나 지운 값은 다시 덮지 않는다
   useEffect(() => {
-    if (!canChooseSource) return;
-    let active = true;
-    setSources([]);
-    setTotal(0);
-    setSourceError(false);
-    copySources(0)
-      .then((page) => {
-        if (active) {
-          setSources(page.items);
-          setTotal(page.total);
-        }
-      })
-      .catch(() => {
-        if (active) setSourceError(true);
-      });
-    return () => {
-      active = false;
-    };
-  }, [canChooseSource]);
-
-  async function loadMore() {
-    setSourceLoading(true);
-    setSourceError(false);
-    try {
-      const page = await copySources(sources.length);
-      setSources([...sources, ...page.items]);
-      setTotal(page.total);
-    } catch {
-      setSourceError(true);
-    } finally {
-      setSourceLoading(false);
-    }
-  }
-
+    if (!clubPeriod || form.kind !== 'CLUB' || form.startAt || form.endAt) return;
+    setForm({ ...form, startAt: clubPeriod.startDate, endAt: clubPeriod.endDate });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clubPeriod, form.kind]);
+  const canChooseSource = open && form.kind === 'STUDY';
   function confirmReplace(action: () => void) {
     const empty = JSON.stringify({ ...EMPTY_FORM, kind: form.kind });
     if (JSON.stringify(form) === empty) action();
@@ -161,13 +130,44 @@ export function StudyCreateDialog({
         next.keepSourceThumbnail !== form.keepSourceThumbnail
       )
         setFailure(null);
-      setForm(next);
+      const autoFilled =
+        switchMode &&
+        next.kind === 'STUDY' &&
+        next.startAt === clubPeriod?.startDate &&
+        next.endAt === clubPeriod?.endDate;
+      setForm(autoFilled ? { ...next, startAt: '', endAt: '' } : next);
     }
   }
+  const revealedSubmit = useRef(0);
+  const body = useRef<HTMLDivElement>(null);
   const [uploading, setUploading] = useState(false);
   const create = useCreateStudy();
   const saving = create.isPending;
   const busy = saving || uploading || sourceLoading;
+  // 확인 창을 닫으면 누른 자리로 돌아간다. 원본을 받는 동안은 칸이 잠겨 포커스가 들어가지 않으니 다 받은 뒤에 보내고,
+  // 그 자리가 사라졌으면(「선택 해제」) 검색 칸으로 보낸다
+  useEffect(() => {
+    if (pending || busy || !confirmationTrigger.current) return;
+    const target = confirmationTrigger.current;
+    confirmationTrigger.current = null;
+    (target.isConnected ? target : document.getElementById(COPYABLE_STUDY_SEARCH_ID))?.focus();
+  }, [pending, busy]);
+
+  // 「등록」은 폼 맨 아래라 위의 오류가 화면 밖에 남는다. 처리 중에는 칸이 잠겨 있으니 풀린 뒤에 옮긴다
+  useEffect(() => {
+    if (busy || submitCount === revealedSubmit.current) return;
+    revealedSubmit.current = submitCount;
+    if (!submitCount) return;
+    const target = body.current?.querySelector<HTMLElement>(
+      '[data-failure], [aria-invalid="true"], [data-invalid="true"]',
+    );
+    if (!target) return;
+    target.scrollIntoView({ block: 'center' });
+    const control = target.matches('input, textarea, button')
+      ? target
+      : target.querySelector<HTMLElement>('input, textarea, button');
+    if (!target.matches('[data-failure]')) control?.focus({ preventScroll: true });
+  }, [submitCount, busy]);
 
   useEffect(() => {
     if (!open) return;
@@ -211,7 +211,8 @@ export function StudyCreateDialog({
         setFailure(err.message);
         return;
       }
-      const message = err instanceof Error ? err.message : '등록하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+      // 4xx 의 서버 문구는 무엇을 고칠지 알려 주므로 그대로 보인다
+      const message = err instanceof ApiError && err.status < 500 ? err.message : CREATE_FAILED;
       const fieldError = serverErrorToField(message);
       if (fieldError) setServerErrors(fieldError);
       else setFailure(message);
@@ -248,53 +249,13 @@ export function StudyCreateDialog({
         }
       >
         {pending && <p>선택을 바꾸면 작성한 내용이 바뀝니다.</p>}
-        <div hidden={pending !== null} inert={pending !== null}>
-          {canChooseSource && (
-            <div className='mb-4 flex flex-col gap-2'>
-              <div className='flex items-center gap-3'>
-                <span className='flex shrink-0 items-center gap-1'>
-                  <label htmlFor='sourceStudy' className='type-label-lg text-neutral-800'>
-                    복제할 스터디
-                  </label>
-                  <HelpPopover label='복제할 스터디 설명'>
-                    끝난 스터디의 제목, 소개, 설명, 카테고리, 썸네일, 신청 질문을 가져옵니다.
-                  </HelpPopover>
-                </span>
-                <div className='min-w-0 flex-1'>
-                  <Select
-                    id='sourceStudy'
-                    size='sm'
-                    value={form.sourceStudyId ?? ''}
-                    disabled={busy}
-                    onChange={(event) => {
-                      const id = event.target.value;
-                      confirmReplace(() => void selectSource(id));
-                    }}
-                  >
-                    <option value=''>선택 안 함</option>
-                    {form.sourceStudyId !== undefined &&
-                      !sources.some((item) => item.studyId === form.sourceStudyId) && (
-                        <option value={form.sourceStudyId}>
-                          {form.sourceTitle ?? initial.title} · #{form.sourceStudyId}
-                        </option>
-                      )}
-                    {sources.map((item) => (
-                      <option key={item.studyId} value={item.studyId}>
-                        {item.title} · #{item.studyId}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-              </div>
-              {(sourceError || sources.length < total) && (
-                <Button variant='secondary' disabled={busy} onClick={() => void loadMore()}>
-                  {sourceError ? '원본 목록 다시 불러오기' : '원본 더 보기'}
-                </Button>
-              )}
-            </div>
-          )}
+        <div ref={body} hidden={pending !== null} inert={pending !== null}>
           {failure && (
-            <div role='alert' className='mb-3 rounded-control bg-error-50 px-3 py-2 type-body-sm text-error-700'>
+            <div
+              role='alert'
+              data-failure
+              className='mb-3 rounded-control bg-error-50 px-3 py-2 type-body-sm text-error-700'
+            >
               {typeof failure === 'string' ? (
                 failure
               ) : (
@@ -313,7 +274,30 @@ export function StudyCreateDialog({
             </p>
           )}
           <fieldset disabled={busy} className='min-w-0'>
-            <StudyForm value={form} errors={errors} onChange={change} onUploadingChange={setUploading} />
+            <StudyForm
+              value={form}
+              errors={errors}
+              onChange={change}
+              onUploadingChange={setUploading}
+              afterKind={
+                canChooseSource && (
+                  <CopyableStudyPicker
+                    selected={
+                      form.sourceStudyId === undefined
+                        ? undefined
+                        : { studyId: form.sourceStudyId, title: form.sourceTitle ?? initial.title }
+                    }
+                    disabled={busy}
+                    onPick={(studyId) => {
+                      // 빈 폼이면 확인 창 없이 바로 받는다 — 그동안 칸이 잠겨 빠진 포커스를 다 받은 뒤 돌려준다
+                      confirmationTrigger.current = document.activeElement as HTMLElement | null;
+                      confirmReplace(() => void selectSource(String(studyId)));
+                    }}
+                    onClear={() => confirmReplace(() => void selectSource(''))}
+                  />
+                )
+              }
+            />
           </fieldset>
         </div>
       </Modal>

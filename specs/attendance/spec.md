@@ -1,6 +1,6 @@
 # 명부 · 출석 API Spec
 
-> 웹 알림 연동 예정([POL-0013](../../01-planning/_registry/policies/POL-0013-web-notification.md) `N13`): 담당자의 사용자 사이트·백오피스 수동 저장으로 실제 출결 값이 바뀐 본인에게만 단문 1종으로 알린다(킥오프·기록 없음 입력·결과 간 변경 포함). 디스코드 자동 출석·기본 결석 유지·기록 해제(미체크)·시간 경과·동일 값 재저장·저장 실패는 제외한다. 기존 출결 입력·일괄 변경·저장 계약을 유지하며 결석 재확인·확정 버튼·동일 값 전송·`RECORDED_AT` 추가는 N13 선행 조건이 아니다. [결정](../../docs/share/2026-12-04-attendance-change-notifications.md).
+> 웹 알림 연동([POL-0013](../../01-planning/_registry/policies/POL-0013-web-notification.md) `N13`): 담당자가 사용자 사이트·백오피스에서 직접 저장해 출결이 바뀐 본인에게만 알린다. 전달 직전에 참여 중(`ACTIVE`) 또는 완주(`COMPLETED`) 상태이고 본인 출석 탭을 열 수 있어야 한다. 참여 중단자는 캡틴도 제외하고 출결 정정은 그대로 저장한다. 킥오프에는 변경 당시 본인이 속한 일반 분반명을 표시한다. 클럽 일별 인증은 알리지 않는다. 디스코드 자동 출석·기본 결석 유지·기록 해제(미체크)·시간 경과·동일 값 재저장·저장 실패는 제외한다. 기존 출결 입력·일괄 변경·저장 계약을 유지하며 결석 재확인·확정 버튼·동일 값 전송·`RECORDED_AT` 추가는 N13 선행 조건이 아니다. [결정](../../docs/share/2026-12-04-attendance-change-notifications.md).
 
 > ERD: [STUDY_ATTENDANCE](../../docs/erd/STUDY_ATTENDANCE.md) · [STUDY_MEETING](../../docs/erd/STUDY_MEETING.md) · [STUDY_PARTICIPANT](../../docs/erd/STUDY_PARTICIPANT.md)
 > Story PRD: [출석명부](../../01-planning/stories/captain-view-attendance-roster/PRD.md) · [네비게이터 출석 수정](../../01-planning/stories/navigator-edit-attendance/PRD.md) · [크루 출석 기록](../../01-planning/stories/crew-view-attendance-record/PRD.md) · [대시보드 출석률](../../01-planning/stories/console-dashboard/PRD.md)
@@ -194,7 +194,7 @@ STUDY_ATTENDANCE {
 | meetings[].beforeStart | Boolean | N | 클럽 기수의 시작 전 날이면 true — 화면은 그 칸의 입력을 막는다, 출석률에서 빠지고 저장은 400. 일반 스터디는 항상 false (2026-12-13, ZAPP #232) | 계산: STUDY.START_AT |
 | participants[].participantId | Long | N | | STUDY_PARTICIPANT.ID |
 | participants[].displayName | String | N | 사이트 닉네임 | ACCOUNT.NICKNAME |
-| participants[].discordNickname | String | Y | 디스코드 서버 별명. 연동 안 했거나 회원 탈퇴면 null (share D6) | ACCOUNT.DISCORD_NICKNAME |
+| participants[].discordNickname | String | Y | 디스코드 서버 별명. 연동 안 했거나 회원 탈퇴면 null (share D6). `/api/me` 명단은 참여를 중단한 사람의 값도 null (참여 중 · 완주만 보임, 2026-12-24). `/api/admin` 명단은 중단자도 내려줌 | ACCOUNT.DISCORD_NICKNAME |
 | participants[].participantRole | String | N | `LEADER` · `MEMBER`. 스터디 일정 출석부의 이름 옆 역할 칩(네비게이터) | STUDY_PARTICIPANT.PARTICIPANT_ROLE |
 | participants[].captain | Boolean | N | 그 스터디의 담당 캡틴이면 true — 이름 옆 「캡틴」 칩. 다른 캡틴(ADMIN)이 참여했으면 false(크루) | 계산: `Study.isOwnedBy(ACCOUNT_ID)` — `STUDY.OWNER_CAPTAIN_ID = ACCOUNT_ID` |
 | participants[].participantStatus | String | N | `ACTIVE` · `WITHDRAWN` · `COMPLETED` · `DELETED`. `WITHDRAWN`·`DELETED` 행은 `includeWithdrawn=true`일 때만 응답에 포함된다. 화면은 흐린 이름 + 칩, 맨 아래 줄 | STUDY_PARTICIPANT.STATUS |

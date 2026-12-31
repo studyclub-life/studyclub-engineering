@@ -3,7 +3,9 @@ import { z } from 'zod';
 import {
   apiStudyDetailSchema,
   clubCohortsSchema,
+  clubPeriodSchema,
   emptyResponseSchema,
+  nextCohortPreviewSchema,
   nextCohortSchema,
   studyDiscordLinkSchema,
 } from '@/features/studies/response-schema';
@@ -29,11 +31,24 @@ export function studyDetail(studyId: number) {
   return http(`/api/admin/studies/${studyId}${qs({ displayTimeZone: getDisplayTimeZone() })}`, apiStudyDetailSchema);
 }
 
-export function copySources(offset: number) {
+/** 가벼운 스터디 검색 — ID·제목만 받는다. 고른 뒤 내용은 studyDetail 로 받는다. */
+export function searchStudies(
+  keyword: string,
+  { studyKind, statuses }: { studyKind?: 'STUDY' | 'CLUB'; statuses?: readonly string[] } = {},
+) {
   return http(
-    '/api/admin/studies' + qs({ studyKind: 'STUDY', statuses: 'ENDED,CLOSED', offset, limit: 20 }),
+    '/api/admin/studies/search' + qs({ keyword, studyKind, statuses: statuses?.join(','), limit: 20 }),
     z.object({ items: z.array(z.object({ studyId: z.number(), title: z.string() })), total: z.number() }),
   );
+}
+
+/** 새 클럽 첫 기수의 기본 진행 기간 — 규칙은 서버가 갖는다. */
+export function clubPeriod() {
+  return http('/api/admin/studies/club-period', clubPeriodSchema);
+}
+
+export function nextCohortPreview(studyId: number) {
+  return http(`/api/admin/studies/${studyId}/next-cohort`, nextCohortPreviewSchema);
 }
 
 export async function createStudy(payload: StudyCreatePayload) {

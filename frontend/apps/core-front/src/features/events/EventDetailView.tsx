@@ -1,12 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { Locale } from '@studyclub/types';
-import { zoneName, Badge, Button, Checkbox, HelpPopover, Input, Modal, Radio, Textarea } from '@studyclub/ui';
-import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, Info, MapPin, Video } from 'lucide-react';
+import { zoneName, Badge, Button, ButtonLink, Checkbox, HelpPopover, Input, Modal, Radio, Textarea } from '@studyclub/ui';
+import { ArrowLeft, CalendarDays, CalendarPlus, CheckCircle2, Clock3, Info, MapPin, Video } from 'lucide-react';
 
 import { getUser } from '@/features/auth/auth';
 import {
@@ -20,6 +20,7 @@ import {
 import { TEXT_ANSWER_MAX, TEXTAREA_ANSWER_MAX } from '@/features/events/answers';
 import { eventChannels } from '@/features/events/channels';
 import { formatScheduleTime } from '@/features/events/format';
+import { eventGoogleCalendarUrl } from '@/features/events/google-calendar';
 import {
   applyBlockedMessage,
   CHANNEL_LABEL,
@@ -36,12 +37,27 @@ import {
   useSubmitEventRegistration,
 } from '@/features/events/queries';
 import type { ApiEventDetail, ApiEventRegistration } from '@/features/events/repository';
+import { NotificationReadReceipt } from '@/features/notifications/components/NotificationReadReceipt';
+import { parseNotificationParam } from '@/features/notifications/notification-param';
+import { useNotificationRefresh } from '@/features/notifications/use-notification-refresh';
+import { needsProfile, onboardingPath, profileCompletionPath } from '@/features/profile-fields/access';
 import { track } from '@/lib/analytics';
 import { ApiError } from '@/lib/http';
 import { DETAIL_ASIDE, DETAIL_GRID, PAGE } from '@/lib/layout';
 
 function errorCode(e: unknown): string | undefined {
   return e instanceof ApiError ? (e.body as { errorCode?: string } | undefined)?.errorCode : undefined;
+}
+
+function EventNotificationReceipt({ detail }: { detail: ReturnType<typeof useEventDetail> }) {
+  const params = useSearchParams();
+  const id = parseNotificationParam(params.get('notification'));
+  const checking = useNotificationRefresh(id, detail.refetch);
+  if (id === null || checking || detail.fetchStatus !== 'idle' || !detail.isSuccess || detail.isPlaceholderData) {
+    return null;
+  }
+  if (params.get('registration') === '1' && !detail.data.myRegistration) return null;
+  return <NotificationReadReceipt />;
 }
 
 export function EventDetailView({
@@ -54,7 +70,8 @@ export function EventDetailView({
   initial: ApiEventDetail;
 }) {
   const router = useRouter();
-  const { data, refetch, isFetching } = useEventDetail(eventId, initial);
+  const detail = useEventDetail(eventId, initial);
+  const { data, refetch, isFetching, isPlaceholderData } = detail;
   const event = data ?? initial;
   const submit = useSubmitEventRegistration(eventId);
   const cancelMutation = useCancelEventRegistration(eventId);
@@ -73,8 +90,15 @@ export function EventDetailView({
   const idempotencyRef = useRef<string | null>(null);
   const receiptRef = useRef<HTMLHeadingElement>(null);
   const [focusReceipt, setFocusReceipt] = useState(0);
+  // 서버 렌더에는 주소창이 없다. 마운트 뒤에 읽어 캘린더 링크 설명에 넣는다
+  const [pageUrl, setPageUrl] = useState('');
+  useEffect(() => setPageUrl(window.location.origin + window.location.pathname), []);
 
   const myRegistration = event.myRegistration;
+  const calendarUrl =
+    myRegistration?.canAddToCalendar && pageUrl
+      ? eventGoogleCalendarUrl(event, myRegistration, locale, pageUrl)
+      : null;
   const onlineGuidance =
     myRegistration?.status === 'CONFIRMED' && myRegistration.channel === 'ONLINE'
       ? myRegistration.onlineLinkVisible && myRegistration.onlineUrl
@@ -117,6 +141,7 @@ export function EventDetailView({
     if (myRegistration && occupiesSeat(myRegistration.status)) {
       return REGISTRATION_STATUS_LABEL[myRegistration.status]?.[locale];
     }
+    if (event.applyBlockedReason === 'PROFILE_REQUIRED') return locale === 'ko' ? '프로필 완성하고 신청하기' : 'Complete profile to apply';
     if (event.applyBlockedReason === 'DECLINED_BEFORE') return locale === 'ko' ? '참가 불가' : 'Declined';
     return applyBlockedMessage(event.applyBlockedReason, locale) ?? statusLabel;
   }, [event, locale, myRegistration, statusLabel]);
@@ -124,11 +149,18 @@ export function EventDetailView({
   function openApply() {
     const user = getUser();
     if (event.applyBlockedReason === 'LOGIN_REQUIRED' || !user) {
-      router.push(`/${locale}/login?next=${encodeURIComponent(`/${locale}/events/${eventId}`)}`);
+      // 로그인 · 가입을 마치면 이 행사의 신청 창이 열리도록 신청 의도(`apply=1`)를 남긴다
+      router.push(`/${locale}/login?next=${encodeURIComponent(`/${locale}/events/${eventId}?apply=1`)}`);
       return;
     }
     if (event.applyBlockedReason === 'ONBOARDING_REQUIRED' || !user.onboardingCompletedAt) {
-      router.push(`/${locale}/onboarding?next=${encodeURIComponent(`/${locale}/events/${eventId}`)}`);
+      router.push(onboardingPath(locale, `/${locale}/events/${eventId}?apply=1`));
+      return;
+    }
+    // 보충 입력을 마치면 이 행사의 신청 창이 열리도록 `apply=1` 을 달아 돌아온다. 신규 신청과 재신청이 같다
+    if (event.applyBlockedReason === 'PROFILE_REQUIRED' || needsProfile(user)) {
+      track({ name: 'Profile Backfill Redirected', props: { source: 'action' } });
+      router.push(profileCompletionPath(locale, `/${locale}/events/${eventId}?apply=1`));
       return;
     }
     const firstOpen =
@@ -144,6 +176,22 @@ export function EventDetailView({
     setApplyOpen(true);
     track({ name: 'Event Apply Form Opened', props: { event_id: String(eventId) } });
   }
+
+  // 온보딩 · 보충 입력에서 `?apply=1` 로 돌아오면 신청 창을 한 번 연다
+  const openApplyRef = useRef(openApply);
+  openApplyRef.current = openApply;
+  const consumedApplyIntent = useRef(false);
+  useEffect(() => {
+    // 서버가 로그인 없이 미리 그린 값(placeholder)의 canApply 는 늘 false 라, 회원 기준 응답이 올 때까지 기다린다.
+    // 보충 입력 전에 받아 둔 옛 조회(PROFILE_REQUIRED)가 캐시에 남아 있을 수도 있어, 돌아온 뒤의 최신 조회가 끝날 때까지도 기다린다
+    if (consumedApplyIntent.current || isPlaceholderData || isFetching) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('apply') !== '1') return;
+    consumedApplyIntent.current = true;
+    url.searchParams.delete('apply');
+    router.replace(`${url.pathname}${url.search}${url.hash}`, { scroll: false });
+    if (event.canApply) openApplyRef.current();
+  }, [event.canApply, isPlaceholderData, isFetching, router]);
 
   useEffect(() => {
     if (!applyOpen) return;
@@ -176,6 +224,11 @@ export function EventDetailView({
       await refetch();
     } catch (err) {
       const code = errorCode(err);
+      if (code === 'PROFILE_REQUIRED' || code === 'ONBOARDING_REQUIRED') {
+        const target = `/${locale}/events/${eventId}?apply=1`;
+        router.push(code === 'PROFILE_REQUIRED' ? profileCompletionPath(locale, target) : onboardingPath(locale, target));
+        return;
+      }
       const message = err instanceof ApiError ? err.message : locale === 'ko' ? '신청에 실패했어요.' : 'Application failed.';
       if (code === 'EVENT_QUESTIONS_CHANGED') {
         setQuestionsUpdated(true);
@@ -238,6 +291,9 @@ export function EventDetailView({
 
   return (
     <div className={`${PAGE} py-8 sm:py-10`}>
+      <Suspense fallback={null}>
+        <EventNotificationReceipt detail={detail} />
+      </Suspense>
       <Link
         href={`/${locale}/events`}
         className='inline-flex items-center gap-1 type-label-lg text-fg-muted hover:text-brand'
@@ -368,11 +424,17 @@ export function EventDetailView({
               disabled={
                 !event.canApply &&
                 event.applyBlockedReason !== 'LOGIN_REQUIRED' &&
-                event.applyBlockedReason !== 'ONBOARDING_REQUIRED'
+                event.applyBlockedReason !== 'ONBOARDING_REQUIRED' &&
+                event.applyBlockedReason !== 'PROFILE_REQUIRED'
               }
               loading={isFetching}
               onClick={() => {
-                if (event.canApply || event.applyBlockedReason === 'LOGIN_REQUIRED' || event.applyBlockedReason === 'ONBOARDING_REQUIRED') {
+                if (
+                  event.canApply ||
+                  event.applyBlockedReason === 'LOGIN_REQUIRED' ||
+                  event.applyBlockedReason === 'ONBOARDING_REQUIRED' ||
+                  event.applyBlockedReason === 'PROFILE_REQUIRED'
+                ) {
                   openApply();
                 }
               }}
@@ -386,11 +448,27 @@ export function EventDetailView({
 
           {myRegistration && (
             <section aria-live='polite' className='card p-5 sm:p-6'>
-              <div className='mb-3 flex items-center gap-2 text-brand'>
-                {myRegistration.status === 'CONFIRMED' ? <CheckCircle2 size={19} /> : <Clock3 size={19} />}
-                <h2 ref={receiptRef} tabIndex={-1} className='type-title-sm'>
-                  {locale === 'ko' ? '내 신청 내역' : 'My application'}
-                </h2>
+              <div className='mb-3 flex flex-wrap items-center justify-between gap-2'>
+                <div className='flex items-center gap-2 text-brand'>
+                  {myRegistration.status === 'CONFIRMED' ? <CheckCircle2 size={19} /> : <Clock3 size={19} />}
+                  <h2 ref={receiptRef} tabIndex={-1} className='type-title-sm'>
+                    {locale === 'ko' ? '내 신청 내역' : 'My application'}
+                  </h2>
+                </div>
+                {calendarUrl && (
+                  <ButtonLink
+                    external
+                    variant='secondary'
+                    size='sm'
+                    leadingIcon={<CalendarPlus />}
+                    href={calendarUrl}
+                    onClick={() =>
+                      track({ name: 'Calendar Event Add Clicked', props: { surface: 'event', event_id: String(event.eventId) } })
+                    }
+                  >
+                    {locale === 'ko' ? '구글 캘린더에 추가' : 'Add to Google Calendar'}
+                  </ButtonLink>
+                )}
               </div>
               <Badge tone={registrationTone(myRegistration.status)} dot>
                 {REGISTRATION_STATUS_LABEL[myRegistration.status]?.[locale]}

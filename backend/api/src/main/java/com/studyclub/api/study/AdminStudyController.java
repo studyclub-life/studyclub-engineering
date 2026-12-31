@@ -5,6 +5,7 @@ import com.studyclub.api.discord.StudyDiscordLinkService;
 import com.studyclub.api.timezone.DisplayTimeZoneResolver;
 import com.studyclub.common.error.BusinessException;
 import com.studyclub.common.error.ErrorCode;
+import com.studyclub.domain.study.ClubPeriod;
 import com.studyclub.domain.study.RecruitStatus;
 import com.studyclub.domain.study.StudyCategory;
 import com.studyclub.domain.study.StudyKind;
@@ -15,6 +16,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.net.URI;
+import java.time.Instant;
 import java.util.Set;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -57,6 +59,9 @@ public class AdminStudyController {
                     "offset",
                     "limit");
 
+    private static final Set<String> SEARCH_QUERY_PARAMETERS =
+            Set.of("keyword", "studyKind", "statuses", "offset", "limit");
+
     private final BackofficeStudyListService backofficeStudyListService;
     private final StudyService studyService;
     private final StudyDiscordLinkService studyDiscordLinkService;
@@ -64,6 +69,7 @@ public class AdminStudyController {
     private final AdminStudyCloseService adminStudyCloseService;
     private final AdminStudyRecruitmentService adminStudyRecruitmentService;
     private final AdminNextCohortService adminNextCohortService;
+    private final StudyCaptainGuard studyCaptainGuard;
 
     public AdminStudyController(
             BackofficeStudyListService backofficeStudyListService,
@@ -72,7 +78,8 @@ public class AdminStudyController {
             DisplayTimeZoneResolver displayTimeZoneResolver,
             AdminStudyCloseService adminStudyCloseService,
             AdminStudyRecruitmentService adminStudyRecruitmentService,
-            AdminNextCohortService adminNextCohortService) {
+            AdminNextCohortService adminNextCohortService,
+            StudyCaptainGuard studyCaptainGuard) {
         this.backofficeStudyListService = backofficeStudyListService;
         this.studyService = studyService;
         this.studyDiscordLinkService = studyDiscordLinkService;
@@ -80,6 +87,7 @@ public class AdminStudyController {
         this.adminStudyCloseService = adminStudyCloseService;
         this.adminStudyRecruitmentService = adminStudyRecruitmentService;
         this.adminNextCohortService = adminNextCohortService;
+        this.studyCaptainGuard = studyCaptainGuard;
     }
 
     @Operation(
@@ -105,7 +113,7 @@ public class AdminStudyController {
             @RequestParam(defaultValue = "20") int limit,
             HttpServletRequest request,
             Authentication authentication) {
-        rejectEmptyListQuery(request);
+        rejectEmptyQuery(request, LIST_QUERY_PARAMETERS);
         return backofficeStudyListService.getStudies(
                 new BackofficeStudyListFilter(
                         category,
@@ -124,14 +132,32 @@ public class AdminStudyController {
                 displayTimeZone(displayTimeZone, authentication));
     }
 
+    @Operation(
+            summary = "백오피스 스터디 검색",
+            description =
+                    "ADMIN만 호출 가능. 제목·한 줄 소개로 찾아 ID·제목만 돌려준다. keyword 는 필수,"
+                            + " studyKind·statuses 는 선택(specs/study/spec.md 스터디 검색).")
+    @GetMapping("/search")
+    public AdminStudySearchResponse search(
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) StudyKind studyKind,
+            @RequestParam(required = false) java.util.List<StudyStatus> statuses,
+            @RequestParam(defaultValue = "0") int offset,
+            @RequestParam(defaultValue = "20") int limit,
+            HttpServletRequest request) {
+        rejectEmptyQuery(request, SEARCH_QUERY_PARAMETERS);
+        return backofficeStudyListService.searchStudies(
+                keyword, studyKind, statuses, offset, limit);
+    }
+
     private String displayTimeZone(String query, Authentication authentication) {
         return displayTimeZoneResolver.forBackOffice(
                 query, "displayTimeZone", (Long) authentication.getPrincipal());
     }
 
     /** 선택 Query는 생략할 수 있지만, 키를 보냈다면 빈 값은 유효한 필터가 아니다 (specs/dashboard/spec.md 4.4). */
-    private static void rejectEmptyListQuery(HttpServletRequest request) {
-        for (String name : LIST_QUERY_PARAMETERS) {
+    private static void rejectEmptyQuery(HttpServletRequest request, Set<String> names) {
+        for (String name : names) {
             String[] values = request.getParameterValues(name);
             if (values == null) {
                 continue;
@@ -148,6 +174,22 @@ public class AdminStudyController {
                 }
             }
         }
+    }
+
+    @Operation(
+            summary = "새 클럽 첫 기수의 기본 진행 기간",
+            description = "ADMIN만 호출 가능. 작성 시각(KST) 다음 달의 클럽 기간 (POL-0012 「기수 기간」).")
+    @GetMapping("/club-period")
+    public ClubPeriodResponse clubPeriod(Authentication authentication) {
+        studyCaptainGuard.assertCaptain((Long) authentication.getPrincipal(), "스터디 등록 권한이 없습니다.");
+        return ClubPeriodResponse.of(ClubPeriod.following(Instant.now()));
+    }
+
+    @Operation(summary = "다음 달 기수 날짜 미리보기", description = "ADMIN만 호출 가능. 클럽 기수가 아니면 400.")
+    @GetMapping("/{studyId}/next-cohort")
+    public NextCohortPreviewResponse nextCohortPreview(
+            @PathVariable Long studyId, Authentication authentication) {
+        return adminNextCohortService.preview((Long) authentication.getPrincipal(), studyId);
     }
 
     @Operation(

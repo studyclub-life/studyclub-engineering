@@ -5,16 +5,19 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { Locale, Study } from '@studyclub/types';
 import { Button, ButtonLink } from '@studyclub/ui';
+import { useQueryClient } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
 
 import { ApplyDialog } from '@/features/applications/ApplyDialog';
 import { ApplyDiscordGate } from '@/features/applications/ApplyDiscordGate';
+import { clearStudyApplyDrafts, takeApplyDraft } from '@/features/applications/draft';
 import { shouldWaitForMyApplication } from '@/features/applications/intent-resume';
-import { useMyApplication } from '@/features/applications/queries';
+import { applicationKeys, useMyApplication } from '@/features/applications/queries';
 import { addApplication, getApplication } from '@/features/applications/storage';
 import { clearSession, getUser } from '@/features/auth/auth';
 import { withApplyIntent, withoutApplyIntent } from '@/features/onboarding/model';
 import { fetchDiscordLinkState, forgetDiscordLinkState } from '@/features/profile/discord';
+import { needsProfile, onboardingPath, profileCompletionPath } from '@/features/profile-fields/access';
 import { recruitLabel, recruitState } from '@/features/studies/recruit';
 import { useDeadlineClock } from '@/features/studies/use-deadline-clock';
 import { track } from '@/lib/analytics';
@@ -23,6 +26,7 @@ import { t } from '@/lib/i18n';
 export function ApplyButton({ study, locale }: { study: Study; locale: Locale }) {
   const router = useRouter();
   const pathname = usePathname();
+  const queryClient = useQueryClient();
   const [formOpen, setFormOpen] = useState(false);
   const [discordOpen, setDiscordOpen] = useState(false);
   const [alreadyApplied, setAlreadyApplied] = useState(false);
@@ -70,6 +74,12 @@ export function ApplyButton({ study, locale }: { study: Study; locale: Locale })
     }
   }, [study.id, myApp]);
 
+  const isClosed = state === 'closed' || Boolean(deadlineLabel);
+
+  useEffect(() => {
+    if (isClosed) clearStudyApplyDrafts(study.study_id);
+  }, [isClosed, study.study_id]);
+
   // 로그인·온보딩·디스코드 연결에서 돌아온 신청 의도(apply=1)를 소비한다.
   useEffect(() => {
     if (consumedApplyIntent.current || !ready) return;
@@ -83,8 +93,12 @@ export function ApplyButton({ study, locale }: { study: Study; locale: Locale })
     router.replace(clean, { scroll: false });
 
     const user = getUser();
-    if (!user?.onboardingCompletedAt) return;
-    if (state === 'closed' || Boolean(getApplication(study.id)) || myApp?.applied || myApp?.withdrawn) return;
+    if (!user?.onboardingCompletedAt || needsProfile(user)) return;
+    if (state === 'closed' || Boolean(getApplication(study.id)) || myApp?.applied || myApp?.withdrawn) {
+      // 창을 열지 않으니 보관해 둔 답은 쓸 곳이 없다
+      takeApplyDraft(user.id, study.study_id);
+      return;
+    }
 
     let cancelled = false;
     void (async () => {
@@ -95,6 +109,10 @@ export function ApplyButton({ study, locale }: { study: Study; locale: Locale })
         if (linkState === 'unauthorized') {
           clearSession();
           router.push(`/${locale}/login?next=${encodeURIComponent(withApplyIntent(pathname))}`);
+          return;
+        }
+        if (needsProfile(getUser())) {
+          router.push(profileCompletionPath(locale, withApplyIntent(pathname)));
           return;
         }
         if (linkState === 'unlinked') {
@@ -110,9 +128,19 @@ export function ApplyButton({ study, locale }: { study: Study; locale: Locale })
     return () => {
       cancelled = true;
     };
-  }, [ready, state, study.id, myApp?.applied, myApp?.withdrawn, myAppFetched, isUser, pathname, locale, router]);
-
-  const isClosed = state === 'closed' || Boolean(deadlineLabel);
+  }, [
+    ready,
+    state,
+    study.id,
+    study.study_id,
+    myApp?.applied,
+    myApp?.withdrawn,
+    myAppFetched,
+    isUser,
+    pathname,
+    locale,
+    router,
+  ]);
 
   async function requestApply() {
     if (alreadyApplied || withdrawn || checking) return;
@@ -134,7 +162,13 @@ export function ApplyButton({ study, locale }: { study: Study; locale: Locale })
       return;
     }
     if (!user.onboardingCompletedAt) {
-      router.push(`/${locale}/onboarding?next=${encodeURIComponent(nextWithApply)}`);
+      router.push(onboardingPath(locale, nextWithApply));
+      return;
+    }
+    // 이름 · 직군 · 거주 지역이 비어 있으면 보충 입력을 마치고 이 스터디의 신청 흐름(?apply=1)으로 돌아온다
+    if (needsProfile(user)) {
+      track({ name: 'Profile Backfill Redirected', props: { source: 'action' } });
+      router.push(profileCompletionPath(locale, nextWithApply));
       return;
     }
     // 연동 여부는 서버(ACCOUNT.DISCORD_ID)가 정본이다. 모르면(조회 실패 · 필드 없음) 폼을 열고,
@@ -146,6 +180,10 @@ export function ApplyButton({ study, locale }: { study: Study; locale: Locale })
     if (linkState === 'unauthorized') {
       clearSession();
       router.push(loginPath);
+      return;
+    }
+    if (needsProfile(getUser())) {
+      router.push(profileCompletionPath(locale, nextWithApply));
       return;
     }
     if (linkState === 'unlinked') {
@@ -234,6 +272,18 @@ export function ApplyButton({ study, locale }: { study: Study; locale: Locale })
         onSubmitted={handleSubmitted}
         onDeadline={(label) => setDeadlineLabel(label)}
         onWithdrawn={() => setWithdrawn(true)}
+        onRequireStep={(step) => {
+          // 돌아오기 전에 신청했을 수 있다 — 읽어 둔 신청 여부로 창을 열지 않게 버린다
+          queryClient.removeQueries({ queryKey: applicationKeys.my(study.study_id) });
+          const nextWithApply = withApplyIntent(pathname);
+          if (step === 'login') router.push(`/${locale}/login?next=${encodeURIComponent(nextWithApply)}`);
+          else
+            router.push(
+              step === 'onboarding'
+                ? onboardingPath(locale, nextWithApply)
+                : profileCompletionPath(locale, nextWithApply),
+            );
+        }}
         onRequireDiscord={() => {
           const user = getUser();
           if (user) forgetDiscordLinkState(user.id);

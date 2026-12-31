@@ -4,6 +4,8 @@ import com.studyclub.api.application.StudyApplicationFormService;
 import com.studyclub.api.upload.UploadService;
 import com.studyclub.common.error.BusinessException;
 import com.studyclub.common.error.ErrorCode;
+import com.studyclub.common.event.EventMeta;
+import com.studyclub.domain.account.Account;
 import com.studyclub.domain.account.AccountRepository;
 import com.studyclub.domain.application.StudyApplicationRepository;
 import com.studyclub.domain.attendance.StudyAttendanceRepository;
@@ -16,26 +18,36 @@ import com.studyclub.domain.participant.StudyParticipantRepository;
 import com.studyclub.domain.storage.StorageObject;
 import com.studyclub.domain.storage.StoragePurpose;
 import com.studyclub.domain.study.GroupType;
+import com.studyclub.domain.study.MeetingSchedule;
+import com.studyclub.domain.study.MeetingSnapshot;
 import com.studyclub.domain.study.RecruitmentTimeZones;
 import com.studyclub.domain.study.Study;
 import com.studyclub.domain.study.StudyGroup;
 import com.studyclub.domain.study.StudyGroupRepository;
 import com.studyclub.domain.study.StudyKind;
 import com.studyclub.domain.study.StudyMeeting;
+import com.studyclub.domain.study.StudyMeetingChanged;
 import com.studyclub.domain.study.StudyMeetingRepository;
+import com.studyclub.domain.study.StudyMeetingsAdded;
+import com.studyclub.domain.study.StudyMeetingsRescheduled;
 import com.studyclub.domain.study.StudyProgram;
 import com.studyclub.domain.study.StudyProgramRepository;
 import com.studyclub.domain.study.StudyRecruitment;
 import com.studyclub.domain.study.StudyRecruitmentRepository;
 import com.studyclub.domain.study.StudyRepository;
 import com.studyclub.domain.study.StudyStatus;
+import com.studyclub.domain.view.StudyViewArchiveRepository;
+import com.studyclub.domain.view.StudyViewRepository;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -64,12 +76,15 @@ public class StudyService {
     private final StudyParticipantRepository studyParticipantRepository;
     private final StudyParticipantGroupMoveRepository studyParticipantGroupMoveRepository;
     private final StudyBookmarkRepository studyBookmarkRepository;
+    private final StudyViewRepository studyViewRepository;
+    private final StudyViewArchiveRepository studyViewArchiveRepository;
     private final StudyCaptainGuard studyCaptainGuard;
     private final StudyDiscordLinkRepository studyDiscordLinkRepository;
     private final StudyNoticeRepository studyNoticeRepository;
     private final StudyApplicationFormService studyApplicationFormService;
     private final UploadService uploadService;
     private final TransactionOperations registrationTransaction;
+    private final ApplicationEventPublisher eventPublisher;
 
     public StudyService(
             StudyRepository studyRepository,
@@ -83,12 +98,15 @@ public class StudyService {
             StudyParticipantRepository studyParticipantRepository,
             StudyParticipantGroupMoveRepository studyParticipantGroupMoveRepository,
             StudyBookmarkRepository studyBookmarkRepository,
+            StudyViewRepository studyViewRepository,
+            StudyViewArchiveRepository studyViewArchiveRepository,
             StudyCaptainGuard studyCaptainGuard,
             StudyDiscordLinkRepository studyDiscordLinkRepository,
             StudyNoticeRepository studyNoticeRepository,
             StudyApplicationFormService studyApplicationFormService,
             UploadService uploadService,
-            TransactionOperations registrationTransaction) {
+            TransactionOperations registrationTransaction,
+            ApplicationEventPublisher eventPublisher) {
         this.studyRepository = studyRepository;
         this.studyApplicationRepository = studyApplicationRepository;
         this.studyRecruitmentRepository = studyRecruitmentRepository;
@@ -100,12 +118,15 @@ public class StudyService {
         this.studyParticipantRepository = studyParticipantRepository;
         this.studyParticipantGroupMoveRepository = studyParticipantGroupMoveRepository;
         this.studyBookmarkRepository = studyBookmarkRepository;
+        this.studyViewRepository = studyViewRepository;
+        this.studyViewArchiveRepository = studyViewArchiveRepository;
         this.studyCaptainGuard = studyCaptainGuard;
         this.studyDiscordLinkRepository = studyDiscordLinkRepository;
         this.studyNoticeRepository = studyNoticeRepository;
         this.studyApplicationFormService = studyApplicationFormService;
         this.uploadService = uploadService;
         this.registrationTransaction = registrationTransaction;
+        this.eventPublisher = eventPublisher;
     }
 
     /**
@@ -125,9 +146,12 @@ public class StudyService {
                 request.recruitDeadline() == null
                         ? null
                         : request.recruitDeadline().toDeadline(displayTimeZone);
-        Instant startAt =
-                request.startAt() == null ? null : request.startAt().toStart(displayTimeZone);
-        Instant endAt = request.endAt() == null ? null : request.endAt().toEnd(displayTimeZone);
+        String periodZone =
+                request.studyKind() == StudyKind.CLUB
+                        ? MeetingSchedule.DEFAULT_ZONE.getId()
+                        : displayTimeZone;
+        Instant startAt = request.startAt() == null ? null : request.startAt().toStart(periodZone);
+        Instant endAt = request.endAt() == null ? null : request.endAt().toEnd(periodZone);
         RecruitmentTimeZones recruitmentTimeZones =
                 request.recruitmentTimeZones() == null
                         ? RecruitmentTimeZones.UNSET
@@ -162,6 +186,13 @@ public class StudyService {
         // 클럽은 시작일의 달로 날마다 회차를 만든다 — 없으면 출석 판이 빈다
         if (request.studyKind() == StudyKind.CLUB && startAt == null) {
             violations.add("startAt: 진행 시작일을 입력하세요.");
+        }
+        if (request.studyKind() == StudyKind.CLUB && endAt == null) {
+            violations.add("endAt: 진행 종료일을 입력하세요.");
+        }
+        if (request.studyKind() == StudyKind.CLUB
+                && (request.programTitle() == null || request.programTitle().isBlank())) {
+            violations.add("programTitle: 프로그램 제목을 입력하세요.");
         }
         if (!violations.isEmpty()) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, String.join(", ", violations));
@@ -236,10 +267,14 @@ public class StudyService {
             RecruitmentTimeZones recruitmentTimeZones,
             Instant now) {
         String trimmedTitle = request.title().trim();
+        String programTitle =
+                request.studyKind() == StudyKind.CLUB
+                        ? request.programTitle().trim()
+                        : trimmedTitle;
         StudyProgram program =
                 studyProgramRepository.save(
                         StudyProgram.builder()
-                                .title(trimmedTitle)
+                                .title(programTitle)
                                 .studyKind(
                                         request.studyKind() != null
                                                 ? request.studyKind()
@@ -291,7 +326,8 @@ public class StudyService {
         if (program.getStudyKind() == StudyKind.CLUB) {
             syncClubCohortMonth(study);
             studyMeetingRepository.saveAll(
-                    StudyMeeting.clubDaily(defaultGroup.getId(), study.getStartAt()));
+                    StudyMeeting.clubDaily(
+                            defaultGroup.getId(), study.getStartAt(), study.getEndAt()));
         }
 
         // STUDY 종류는 킥오프 반을 늘 만들고, 회차는 일시를 받았을 때만 만든다 — 킥오프는 선택이고, 비워 둔 스터디도
@@ -368,38 +404,25 @@ public class StudyService {
     @Transactional
     public void updateFromBackOffice(
             Long accountId, Long studyId, StudyUpdateRequest request, String displayTimeZone) {
-        // 시작일 · 종료일 · 마감일을 바꾸면 행을 잠근다 — 완료 전환 스케줄러도 이 행을 잠그고 ENDED 로 저장하므로, 잠그지 않으면 종료
-        // 순간에 걸친 요청이 「끝난 판정」을 지나 ENDED 인 스터디에 미래 종료일을 덮어쓸 수 있다. 동시에 들어온 기간 변경끼리 서로 옛
-        // 값으로 비교해 순서가 어긋난 채 저장되는 것도 막는다
+        // 완료 전환과 기간 변경이 같은 행을 잠근다. 킥오프도 두 요청이 같은 이전 시각을 읽거나 빈 반에 중복 등록하지 않도록 한다.
         Study study =
                 request.startAtPresent()
+                                || request.kickoffAtPresent()
                                 || request.endAtPresent()
                                 || request.recruitDeadline() != null
                         ? findStudyForUpdate(studyId)
                         : findStudy(studyId);
         Instant oldStartAt = study.getStartAt();
         applyUpdate(study, request, displayTimeZone);
-        if (request.kickoffAtPresent() || !Objects.equals(oldStartAt, study.getStartAt())) {
-            Instant oldKickoffAt = kickoffAtOf(studyId);
-            // 킥오프 반이 없는 스터디는 보낸 킥오프를 저장하지 않으므로 견주지 않는다
-            boolean kickoffChanged =
-                    oldKickoffAt != null
-                            && request.kickoffAt() != null
-                            && !request.kickoffAt().equals(oldKickoffAt);
-            if (kickoffChanged || !Objects.equals(oldStartAt, study.getStartAt())) {
-                assertKickoffNotAfterStart(
-                        study,
-                        kickoffChanged ? request.kickoffAt() : oldKickoffAt,
-                        kickoffChanged,
-                        displayTimeZone);
-            }
+        boolean startChanged = !Objects.equals(oldStartAt, study.getStartAt());
+        if (request.kickoffAtPresent()) {
+            updateKickoff(study, request.kickoffAt(), accountId, startChanged, displayTimeZone);
+        } else if (startChanged) {
+            assertKickoffNotAfterStart(study, kickoffAtOf(studyId), false, displayTimeZone);
         }
         if (request.thumbnailFileIdPresent()) {
             replaceThumbnail(
                     study, attachThumbnail(request.thumbnailFileId(), accountId, Instant.now()));
-        }
-        if (request.kickoffAtPresent()) {
-            updateKickoff(studyId, request.kickoffAt(), study, displayTimeZone);
         }
     }
 
@@ -415,34 +438,64 @@ public class StudyService {
         }
     }
 
-    /**
-     * 킥오프 일시를 바꾼다. 킥오프 반이 없으면 만들고, 회차도 없으면 만든다. 킥오프 반이 없는 스터디(CLUB 이거나 옛 스터디)는 변경 없이 무시한다. {@code
-     * scheduledAt} 이 null 이면 400 — 킥오프 일시는 되돌릴 수 없다.
-     */
     private void updateKickoff(
-            Long studyId, Instant scheduledAt, Study study, String displayTimeZone) {
+            Study study,
+            Instant scheduledAt,
+            Long accountId,
+            boolean startChanged,
+            String displayTimeZone) {
         if (scheduledAt == null) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "kickoffAt: 킥오프 일시를 입력하세요.");
         }
-        studyGroupRepository
-                .findByStudyIdAndGroupType(studyId, GroupType.KICKOFF)
-                .ifPresent(
-                        kickoffGroup -> {
-                            List<StudyMeeting> meetings =
-                                    studyMeetingRepository.findByStudyGroupIdOrderByScheduledAt(
-                                            kickoffGroup.getId());
-                            if (meetings.isEmpty()) {
-                                assertKickoffNotAfterStart(
-                                        study, scheduledAt, true, displayTimeZone);
-                                studyMeetingRepository.save(
-                                        StudyMeeting.schedule(
-                                                kickoffGroup.getId(),
-                                                scheduledAt,
-                                                StudyGroup.KICKOFF_GROUP_NAME));
-                            } else {
-                                meetings.get(0).rescheduleKickoff(scheduledAt);
-                            }
-                        });
+        // 클럽과 킥오프 반이 없는 옛 스터디는 이 입력을 무시한다.
+        Long studyId = study.getId();
+        StudyGroup group =
+                studyGroupRepository
+                        .findByStudyIdAndGroupType(studyId, GroupType.KICKOFF)
+                        .orElse(null);
+        if (group == null) {
+            return;
+        }
+
+        Long groupId = group.getId();
+        // 검증용으로 먼저 읽어 두면 이후 잠금을 얻어도 JPA가 디스코드 출석 전의 START_AT을 재사용한다.
+        List<StudyMeeting> meetings = studyMeetingRepository.findByStudyGroupIdForUpdate(groupId);
+        Instant now = Instant.now();
+        boolean published = study.isPubliclyVisible() && !study.isEnded(now);
+        if (meetings.isEmpty()) {
+            assertKickoffNotAfterStart(study, scheduledAt, true, displayTimeZone);
+            StudyMeeting created =
+                    studyMeetingRepository.save(
+                            StudyMeeting.schedule(
+                                    groupId, scheduledAt, StudyGroup.KICKOFF_GROUP_NAME));
+            eventPublisher.publishEvent(StudyMeetingChanged.of(null, studyId, groupId));
+            if (published && created.getScheduledAt().isAfter(now)) {
+                eventPublisher.publishEvent(
+                        new StudyMeetingsAdded(
+                                EventMeta.now(accountId),
+                                studyId,
+                                groupId,
+                                List.of(MeetingSnapshot.kickoff(created.getId()))));
+            }
+            return;
+        }
+
+        StudyMeeting current = meetings.get(0);
+        boolean kickoffChanged = !scheduledAt.equals(current.getScheduledAt());
+        if (kickoffChanged || startChanged) {
+            assertKickoffNotAfterStart(study, scheduledAt, kickoffChanged, displayTimeZone);
+        }
+        boolean upcomingChange = !current.isStarted(now) && current.movesTo(scheduledAt);
+        current.rescheduleKickoff(scheduledAt);
+        eventPublisher.publishEvent(StudyMeetingChanged.of(null, studyId, groupId));
+        if (published && upcomingChange && current.getScheduledAt().isAfter(now)) {
+            eventPublisher.publishEvent(
+                    new StudyMeetingsRescheduled(
+                            EventMeta.now(accountId),
+                            studyId,
+                            groupId,
+                            List.of(MeetingSnapshot.kickoff(current.getId()))));
+        }
     }
 
     /** 올려 둔 번호를 썸네일로 연결하고 주소를 돌려준다. 번호가 없으면 null (썸네일 없음). */
@@ -475,8 +528,12 @@ public class StudyService {
             return false;
         }
         Instant oldStartAt = study.getStartAt();
-        if (Objects.equals(
-                StudyMeeting.clubMonthOf(oldStartAt), StudyMeeting.clubMonthOf(newStartAt))) {
+        YearMonth newMonth = StudyMeeting.clubMonthOf(newStartAt);
+        if (Objects.equals(StudyMeeting.clubMonthOf(oldStartAt), newMonth)) {
+            return false;
+        }
+        // 기수 달이 시작일의 달보다 뒤인 기수는 시작일을 기수 달로 옮겨도 달이 그대로다
+        if (newMonth != null && newMonth.equals(study.storedCohortMonth())) {
             return false;
         }
         if (oldStartAt != null && !now.isBefore(oldStartAt)) {
@@ -484,6 +541,43 @@ public class StudyService {
                     ErrorCode.INVALID_INPUT, "startAt: 시작한 클럽 기수는 다른 달로 옮길 수 없습니다.");
         }
         return true;
+    }
+
+    /** 기간 안의 빠진 날은 더하고, 기간 밖의 날은 출석 기록이 없을 때만 지운다. */
+    private void syncClubDailyMeetings(Study study) {
+        studyGroupRepository.findByStudyId(study.getId()).stream()
+                .filter(g -> !g.isKickoff())
+                .min(Comparator.comparing(StudyGroup::getId))
+                .ifPresent(
+                        group -> {
+                            List<StudyMeeting> old =
+                                    studyMeetingRepository.findByStudyGroupIdForUpdate(
+                                            group.getId());
+                            List<StudyMeeting> wanted =
+                                    StudyMeeting.clubDaily(
+                                            group.getId(), study.getStartAt(), study.getEndAt());
+                            Set<Instant> wantedDays =
+                                    wanted.stream()
+                                            .map(StudyMeeting::getScheduledAt)
+                                            .collect(Collectors.toSet());
+                            Set<Instant> oldDays =
+                                    old.stream()
+                                            .map(StudyMeeting::getScheduledAt)
+                                            .collect(Collectors.toSet());
+                            studyMeetingRepository.deleteAll(
+                                    old.stream()
+                                            .filter(m -> !wantedDays.contains(m.getScheduledAt()))
+                                            .filter(
+                                                    m ->
+                                                            !studyAttendanceRepository
+                                                                    .existsByStudyMeetingId(
+                                                                            m.getId()))
+                                            .toList());
+                            studyMeetingRepository.saveAll(
+                                    wanted.stream()
+                                            .filter(m -> !oldDays.contains(m.getScheduledAt()))
+                                            .toList());
+                        });
     }
 
     // 값을 바꾸기 전에 조회한다 — 바꾼 뒤 조회하면 자동 flush 가 UNIQUE 에 먼저 걸린다
@@ -517,20 +611,26 @@ public class StudyService {
                                         old.stream().map(StudyMeeting::getId).toList());
                             }
                             studyMeetingRepository.saveAll(
-                                    StudyMeeting.clubDaily(group.getId(), study.getStartAt()));
+                                    StudyMeeting.clubDaily(
+                                            group.getId(), study.getStartAt(), study.getEndAt()));
                         });
     }
 
     // 수정 본문 — 권한을 검사하지 않는다. 진입 메서드가 검사한 뒤에만 부른다
     // 마감을 보내지 않은 수정은 저장된 마감 UTC 를 그대로 둔다 — 표시 시간대가 바뀌어도 (PRD §6)
     private void applyUpdate(Study study, StudyUpdateRequest request, String displayTimeZone) {
+        Instant oldStartAt = study.getStartAt();
+        Instant oldEndAt = study.getEndAt();
         Instant recruitDeadline =
                 request.recruitDeadline() == null
                         ? null
                         : request.recruitDeadline().toDeadline(displayTimeZone);
-        Instant startAt =
-                request.startAt() == null ? null : request.startAt().toStart(displayTimeZone);
-        Instant endAt = request.endAt() == null ? null : request.endAt().toEnd(displayTimeZone);
+        String periodZone =
+                studyRepository.isClub(study.getId())
+                        ? MeetingSchedule.DEFAULT_ZONE.getId()
+                        : displayTimeZone;
+        Instant startAt = request.startAt() == null ? null : request.startAt().toStart(periodZone);
+        Instant endAt = request.endAt() == null ? null : request.endAt().toEnd(periodZone);
         RecruitmentTimeZones recruitmentTimeZones =
                 !request.recruitmentTimeZonesPresent()
                         ? null
@@ -566,6 +666,14 @@ public class StudyService {
                 && studyRepository.isClub(study.getId())) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "startAt: 클럽은 진행 시작일을 비울 수 없습니다.");
         }
+        if (request.endAtPresent()
+                && endAt == null
+                && study.getEndAt() != null
+                // 끝난 기수는 아래 changePeriod 가 409 STUDY_ENDED 로 답한다
+                && study.canChangeEndAt(Instant.now())
+                && studyRepository.isClub(study.getId())) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "endAt: 클럽은 진행 종료일을 비울 수 없습니다.");
+        }
 
         study.update(
                 request.title(),
@@ -594,6 +702,10 @@ public class StudyService {
         if (clubMonthChanged) {
             syncClubCohortMonth(study);
             rebuildClubDailyMeetings(study);
+        } else if (studyRepository.isClub(study.getId())
+                && !(Objects.equals(oldStartAt, study.getStartAt())
+                        && Objects.equals(oldEndAt, study.getEndAt()))) {
+            syncClubDailyMeetings(study);
         }
         if (request.discordChannelUrlPresent()) {
             study.changeDiscordChannelUrl(request.discordChannelUrl());
@@ -660,6 +772,8 @@ public class StudyService {
         if (!studyRepository.existsByProgramIdAndIdNot(study.getProgramId(), studyId)) {
             studyDiscordLinkRepository.deleteByProgramId(study.getProgramId());
         }
+        studyViewRepository.deleteByStudyId(studyId);
+        studyViewArchiveRepository.deleteById(studyId);
         studyRepository.deleteById(studyId);
     }
 
@@ -691,7 +805,7 @@ public class StudyService {
         return toDetail(findStudy(studyId), displayTimeZone, true);
     }
 
-    // 상세 본문 — 권한을 검사하지 않는다. 운영 종료 판정은 백오피스 상세에만 싣는다
+    // 상세 본문 — 권한을 검사하지 않는다. 운영 종료 판정 · 디스코드 만들기 판정 · 생성자는 백오피스 상세에만 싣는다
     private StudyDetailResponse toDetail(
             Study study, String displayTimeZone, boolean withCloseJudgement) {
         StudyRecruitment latestRecruitment =
@@ -713,6 +827,7 @@ public class StudyService {
         return StudyDetailResponse.from(
                 study,
                 program,
+                capacityHolderCount(study),
                 crewCount(study),
                 recruitDeadlineAt,
                 recruitmentCapacity,
@@ -720,13 +835,34 @@ public class StudyService {
                         ? latestRecruitment.timeZones()
                         : RecruitmentTimeZones.UNSET,
                 studyDiscordLinkRepository.existsByProgramId(study.getProgramId()),
+                withCloseJudgement,
+                withCloseJudgement ? creatorNicknameOf(study) : null,
                 withCloseJudgement
                         ? studyRepository.findLatestIdByProgramId(study.getProgramId())
                         : null,
                 withCloseJudgement ? nextClubCohortExists(study, program) : null,
                 displayTimeZone,
                 Instant.now(),
-                kickoffAt);
+                kickoffAt,
+                captainNicknameOf(study),
+                studyViewRepository.countViewers(study.getId()));
+    }
+
+    private String captainNicknameOf(Study study) {
+        return study.getOwnerCaptainId() == null
+                ? null
+                : accountRepository
+                        .findById(study.getOwnerCaptainId())
+                        .map(Account::getNickname)
+                        .orElse(null);
+    }
+
+    private String creatorNicknameOf(Study study) {
+        if (study.getCreatedBy() == null) return null;
+        return accountRepository
+                .findById(study.getCreatedBy())
+                .map(Account::getNickname)
+                .orElse(null);
     }
 
     private boolean nextClubCohortExists(Study study, StudyProgram program) {
@@ -800,14 +936,19 @@ public class StudyService {
         return value == null || value.isBlank() || HTTP_URL.matcher(value.trim()).matches();
     }
 
-    /** 명부 ACTIVE 중 정원 역할 인원 — 목록과 동일한 기준 (결정 D4-A, study-recruit-status/spec.md). */
+    private long capacityHolderCount(Study study) {
+        return countOf(
+                studyParticipantRepository.countCapacityHoldersByStudyIds(
+                        List.of(study.getId()), ParticipantRole.CAPACITY_ROLES));
+    }
+
     private long crewCount(Study study) {
-        return studyParticipantRepository
-                .countCapacityHoldersByStudyIds(
-                        List.of(study.getId()), ParticipantRole.CAPACITY_ROLES)
-                .stream()
-                .findFirst()
-                .map(row -> (Long) row[1])
-                .orElse(0L);
+        return countOf(
+                studyParticipantRepository.countCrewByStudyIds(
+                        List.of(study.getId()), ParticipantRole.CAPACITY_ROLES));
+    }
+
+    private static long countOf(List<Object[]> rows) {
+        return rows.stream().findFirst().map(row -> (Long) row[1]).orElse(0L);
     }
 }
