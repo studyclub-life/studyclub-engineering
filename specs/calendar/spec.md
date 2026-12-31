@@ -73,6 +73,7 @@
 ## 용어와 판정
 
 - **연동 대상 스터디(N)**: 내 명부 행이 `ACTIVE` 이고 [내 스터디](../my-studies/spec.md) 의 `relation ∈ {UPCOMING, ONGOING}` 인 스터디. 같은 메서드로 계산한다 (`Study` · `StudyParticipant` 의 기존 판정을 재사용하고 새로 만들지 않는다)
+- **클럽은 연동 대상이 아니다**(2026-12-31 소유자 확정, **미구현**): 클럽은 구글 캘린더에 등록하지 않고 연동하지 않는다. 클럽은 N 과 `studies[]` 에, 클럽 회차는 M 과 대상 일정에 넣지 않는다 ([POL-0012](../../01-planning/_registry/policies/POL-0012-club-cohort.md)). 지금 코드(`CalendarTargetReaderImpl`)는 클럽도 포함한다
 - **내 분반 회차**: 그 스터디에서 내 `STUDY_PARTICIPANT.STUDY_GROUP_ID` 반의 `STUDY_MEETING`과 스터디 공통 `GROUP_TYPE=KICKOFF` 반의 킥오프 회차. 정규 회차 변경은 해당 분반 참여자에게, 킥오프 변경은 해당 스터디의 전체 `ACTIVE` 참여자에게 동기화한다.
 - **대상 일정(M)**: 연동 대상 스터디의 내 분반 회차 중 **종료 전**인 것. 종료 = `SCHEDULED_AT + 1시간`. 현재 주·목록 탭·역할 필터와 무관하다
 - **일정 내용**(PRD §1-2 「정책」)
