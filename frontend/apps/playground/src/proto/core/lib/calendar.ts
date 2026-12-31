@@ -4,6 +4,8 @@ import { lifeStatus } from '@core/lib/joined';
 import { isKickoff, meetingLabel, type ProtoMeeting } from '@core/lib/meetings';
 import type { Locale, Study } from '@studyclub/types';
 
+import { isClub } from '@/proto/lib/club-zone';
+
 const SESSION_DURATION_MS = 60 * 60_000;
 
 export function calendarEvent(study: Study, meeting: ProtoMeeting, start: Date, locale: Locale) {
@@ -29,7 +31,8 @@ export type PreviewCalendarEvent = { title: string; start: number; end: number }
 export function upcomingCalendarEvents(studies: Study[], locale: Locale, now = Date.now()) {
   const events: Record<string, PreviewCalendarEvent> = {};
   for (const study of studies) {
-    if (lifeStatus(study) === 'ended') continue;
+    // 클럽은 구글 캘린더에 등록하지 않고 연동하지 않는다 (POL-0012)
+    if (isClub(study) || lifeStatus(study) === 'ended') continue;
     for (const meeting of meetingsOf(study)) {
       const { start } = meetingWindow(study, meeting);
       if (start.getTime() + SESSION_DURATION_MS <= now) continue;
@@ -41,7 +44,7 @@ export function upcomingCalendarEvents(studies: Study[], locale: Locale, now = D
 }
 
 export function calendarSummary(studies: Study[], locale: Locale, subscribed: boolean, now = Date.now()) {
-  const included = studies.filter((study) => lifeStatus(study) !== 'ended');
+  const included = studies.filter((study) => !isClub(study) && lifeStatus(study) !== 'ended');
   const en = locale === 'en';
   const count = included.length;
   const studyLabel = en ? `${count} ${count === 1 ? 'study' : 'studies'}` : `스터디 ${count}개`;
