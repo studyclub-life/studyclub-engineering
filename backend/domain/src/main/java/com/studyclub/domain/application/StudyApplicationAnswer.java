@@ -23,12 +23,14 @@ public record StudyApplicationAnswer(
     public static StudyApplicationAnswer create(
             String rawDiscordNickname,
             List<String> rawAvailableDays,
+            boolean asksAvailableDays,
             Boolean rawScheduleAgreed,
             Map<String, Object> rawAnswers,
             boolean hasSchedule,
             List<ApplicationFormQuestion> questions) {
         String discordNickname = requiredSingleLine(rawDiscordNickname, 100, "discordNickname");
-        List<ApplicationDay> availableDays = normalizeDays(rawAvailableDays);
+        List<ApplicationDay> availableDays =
+                asksAvailableDays ? requiredDays(rawAvailableDays) : List.of();
         Map<String, Object> answers = normalizeExtraAnswers(questions, rawAnswers);
         Boolean scheduleAgreed = normalizeScheduleAgreement(hasSchedule, rawScheduleAgreed);
         return new StudyApplicationAnswer(
@@ -38,10 +40,9 @@ public record StudyApplicationAnswer(
                 Collections.unmodifiableMap(new LinkedHashMap<>(answers)));
     }
 
-    private static List<ApplicationDay> normalizeDays(List<String> rawDays) {
-        // 참여 가능 요일은 선택 답이다
-        if (rawDays == null) {
-            return List.of();
+    private static List<ApplicationDay> requiredDays(List<String> rawDays) {
+        if (rawDays == null || rawDays.isEmpty()) {
+            throw invalid("availableDays", "empty");
         }
         if (rawDays.size() > ApplicationDay.values().length) {
             throw invalid("availableDays", "max");

@@ -1,4 +1,4 @@
-type FormQuestion = {
+export type FormQuestion = {
   id: string;
   label: string;
   type: string;

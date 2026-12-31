@@ -1,7 +1,9 @@
 /**
- * 신청서를 쓰다가 온보딩 · 보충 입력 · 디스코드 연동으로 나가야 할 때 쓰던 내용을 잠시 보관한다.
+ * 신청서를 쓰다가 로그인 · 온보딩 · 보충 입력 · 디스코드 연동으로 나가야 할 때 쓰던 내용을 잠시 보관한다.
  * 같은 탭에서 신청 흐름(`?apply=1`)으로 돌아와 폼을 열면 한 번 복원하고 지운다.
  */
+import type { FormQuestion } from '@/features/applications/form-changes';
+
 export type ApplyDraft = {
   agreed: boolean;
   days: string[];
@@ -9,6 +11,8 @@ export type ApplyDraft = {
   answers: Record<string, string | string[]>;
   otherSelected: Record<string, boolean>;
   otherTexts: Record<string, string>;
+  /** 답을 쓸 때 보던 질문. 복원한 뒤 바뀐 질문의 답을 가려낸다 */
+  questions?: FormQuestion[];
 };
 
 const KEY_PREFIX = 'sc_apply_draft_';
@@ -22,6 +26,17 @@ export function saveApplyDraft(accountId: number, studyId: number, draft: ApplyD
     window.sessionStorage.setItem(key(accountId, studyId), JSON.stringify({ ...draft, discordNickname: '' }));
   } catch {
     // 저장소를 못 쓰면 이어 쓰지 못할 뿐 신청 흐름은 그대로 간다
+  }
+}
+
+export function canStoreApplyDraft() {
+  try {
+    const probe = `${KEY_PREFIX}probe`;
+    window.sessionStorage.setItem(probe, '1');
+    window.sessionStorage.removeItem(probe);
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -40,23 +55,38 @@ export function takeApplyDraft(accountId: number, studyId: number): ApplyDraft |
       answers: value.answers && typeof value.answers === 'object' ? value.answers : {},
       otherSelected: value.otherSelected && typeof value.otherSelected === 'object' ? value.otherSelected : {},
       otherTexts: value.otherTexts && typeof value.otherTexts === 'object' ? value.otherTexts : {},
+      questions: Array.isArray(value.questions) ? value.questions : undefined,
     };
   } catch {
     return null;
   }
 }
 
-/** 로그아웃 · 탈퇴 — 이 탭에 남은 모든 회원의 신청서 초안을 지운다. */
-export function clearAllApplyDrafts() {
+function removeDrafts(matches: (name: string) => boolean) {
   if (typeof window === 'undefined') return;
   try {
     const keys: string[] = [];
     for (let i = 0; i < window.sessionStorage.length; i += 1) {
       const name = window.sessionStorage.key(i);
-      if (name?.startsWith(KEY_PREFIX)) keys.push(name);
+      if (name?.startsWith(KEY_PREFIX) && matches(name)) keys.push(name);
     }
     keys.forEach((name) => window.sessionStorage.removeItem(name));
   } catch {
     // optional
   }
+}
+
+/** 로그아웃 · 탈퇴 — 이 탭에 남은 모든 회원의 신청서 초안을 지운다. */
+export function clearAllApplyDrafts() {
+  removeDrafts(() => true);
+}
+
+/** 로그인 — 다른 회원의 초안만 지운다. */
+export function clearOtherApplyDrafts(accountId: number) {
+  removeDrafts((name) => !name.startsWith(`${KEY_PREFIX}${accountId}_`));
+}
+
+/** 모집 · 정원 마감 — 로그인 전이어도 지울 수 있게 회원을 가리지 않는다. */
+export function clearStudyApplyDrafts(studyId: number) {
+  removeDrafts((name) => name.endsWith(`_${studyId}`));
 }

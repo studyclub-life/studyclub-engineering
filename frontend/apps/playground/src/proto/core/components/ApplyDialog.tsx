@@ -242,11 +242,13 @@ export function ApplyDialog({
         t({ ko: '100자 이내로 입력해 주세요.', en: 'Enter 100 characters or fewer.' }, locale),
       );
     }
-    const dayProblem = daysIssue(days);
+    const dayProblem = asksDays ? daysIssue(days) : null;
     if (dayProblem) {
       return markInvalid(
         'days',
-        t({ ko: '참여 가능한 요일을 다시 선택해 주세요.', en: 'Select a valid weekday.' }, locale),
+        dayProblem === 'empty'
+          ? t({ ko: '참여 가능한 요일을 선택해 주세요.', en: 'Select at least one day.' }, locale)
+          : t({ ko: '참여 가능한 요일을 다시 선택해 주세요.', en: 'Select a valid weekday.' }, locale),
       );
     }
     const extraProblem = extraQuestions
@@ -400,6 +402,9 @@ export function ApplyDialog({
             <section data-anno='apply:4' ref={daysRef} tabIndex={-1} className={`${cardClass('days')} outline-none`}>
               <p className='type-label-lg text-neutral-800'>
                 {t({ ko: '참여 가능한 요일', en: 'Days you can join' }, locale)}
+                <span className='ml-0.5 text-error-600' aria-hidden='true'>
+                  *
+                </span>
               </p>
               <div className='mt-2 flex flex-col gap-2'>
                 {AVAILABLE_DAYS.map((d) => (

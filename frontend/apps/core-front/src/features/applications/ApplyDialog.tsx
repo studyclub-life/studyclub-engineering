@@ -8,7 +8,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import type { ApiStudyApplicationForm } from '@studyclub/mock/msw';
 import { type ApplicationQuestionType, type MemberRegion } from '@studyclub/types';
 import type { Locale, Study } from '@studyclub/types';
-import { Button, ButtonLink, Checkbox, Modal } from '@studyclub/ui';
+import { Button, ButtonLink, Checkbox, HelpPopover, Modal } from '@studyclub/ui';
 import { categoriesOf } from '@studyclub/utils';
 import { CalendarClock, ExternalLink } from 'lucide-react';
 import { useForm, useWatch } from 'react-hook-form';
@@ -16,13 +16,13 @@ import type { z } from 'zod';
 
 import { FormHeaderCard, QuestionFillView, formCardClass } from '@/features/applications/ApplicationFormUi';
 import { DiscordNicknameField } from '@/features/applications/DiscordNicknameField';
-import { saveApplyDraft, takeApplyDraft } from '@/features/applications/draft';
-import { keepUnchangedQuestions, sameQuestions } from '@/features/applications/form-changes';
+import { canStoreApplyDraft, saveApplyDraft, takeApplyDraft } from '@/features/applications/draft';
+import { keepUnchangedQuestions, sameQuestions, type FormQuestion } from '@/features/applications/form-changes';
 import { useStudyApplicationForm, useSubmitApplication } from '@/features/applications/queries';
-import { AVAILABLE_DAYS, makeApplySchema, normalizeSingleLine } from '@/features/applications/schema';
+import { AVAILABLE_DAYS, DAYS_EMPTY_MESSAGE, makeApplySchema, normalizeSingleLine } from '@/features/applications/schema';
 import { addApplication, getApplication } from '@/features/applications/storage';
 import { StudyIntro } from '@/features/applications/StudyIntro';
-import { getUser } from '@/features/auth/auth';
+import { clearSession, getUser } from '@/features/auth/auth';
 import { formatEventInstant } from '@/features/events/format';
 import { useMyStudies } from '@/features/my-studies/queries';
 import { syncDiscordNickname } from '@/features/profile/discord';
@@ -112,8 +112,8 @@ export function ApplyDialog({
   onSubmitted: () => void;
   onDeadline?: (label: string) => void;
   onRequireDiscord?: () => void;
-  /** 403 `ONBOARDING_REQUIRED` · `PROFILE_REQUIRED` — 가입 온보딩 / 기존 회원 보충 입력으로 보낸다 */
-  onRequireStep?: (step: 'onboarding' | 'profile') => void;
+  /** 401 로그인 · 403 `ONBOARDING_REQUIRED` 가입 온보딩 · 403 `PROFILE_REQUIRED` 보충 입력으로 보낸다 */
+  onRequireStep?: (step: 'login' | 'onboarding' | 'profile') => void;
   onWithdrawn?: () => void;
 }) {
   const {
@@ -147,9 +147,10 @@ export function ApplyDialog({
       makeApplySchema({
         extraQuestions,
         hasFixedSchedule: Boolean(fixedSchedule),
+        askDays,
         locale,
       }),
-    [extraQuestions, fixedSchedule, locale],
+    [extraQuestions, fixedSchedule, askDays, locale],
   );
 
   const [myRegion, setMyRegion] = useState<MemberRegion>('KR');
@@ -174,12 +175,15 @@ export function ApplyDialog({
   const [error, setError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const [sessionExpired, setSessionExpired] = useState(false);
+  const [canKeepDraft, setCanKeepDraft] = useState(false);
+  const sessionNotice = useRef<HTMLDivElement>(null);
+  // 401 뒤에는 로그인 정보가 비어 있을 수 있어, 답을 쓴 회원 번호를 창을 열 때 잡아 둔다
+  const ownerId = useRef<number | null>(null);
   const router = useRouter();
   const { data: myStudies } = useMyStudies(done ? getUser()?.id : undefined);
   const relation = myStudies?.find((s) => s.study_id === study.study_id)?.relation;
-  // 명부를 아직 못 읽었으면 스터디 단계로 고른다. 시작일이 없으면 서버 relation 도 ONGOING 이다
-  const notStarted = Boolean(study.startAt) && (study.status === 'recruiting' || study.status === 'upcoming');
-  const myStudiesTab = relation === 'UPCOMING' || (relation !== 'ONGOING' && notStarted) ? 'upcoming' : 'active';
+  const myStudiesTab = relation === 'UPCOMING' ? 'upcoming' : relation === 'ONGOING' ? 'active' : 'all';
   const myStudiesHref = `/${locale}/my/joined?status=${myStudiesTab}`;
   const [invalidKey, setInvalidKey] = useState<string | null>(null);
   const [attention, setAttention] = useState(0);
@@ -187,7 +191,9 @@ export function ApplyDialog({
   // 초기 조회나 새로고침을 기다리는 동안 지원자가 별명을 고쳤으면 그 응답은 버린다.
   const nicknameRevision = useRef(0);
   const [nickError, setNickError] = useState<string | null>(null);
-  const shownQuestions = useRef<ApiStudyApplicationForm['questions'] | null>(null);
+  const shownQuestions = useRef<FormQuestion[] | null>(null);
+  // 창을 연 뒤 캡틴이 「요일 묻기」를 켜면 질문 버전은 그대로라 서버가 빈 요일로만 알려 준다
+  const daysRejected = useRef(false);
 
   const dialogOpenTracked = useRef(false);
 
@@ -282,6 +288,7 @@ export function ApplyDialog({
     if (!open) return;
     // 온보딩 · 보충 입력 · 연동을 거쳐 돌아왔으면 쓰던 내용을 한 번 복원한다
     const draftOwner = getUser();
+    ownerId.current = draftOwner?.id ?? null;
     const restored = draftOwner ? takeApplyDraft(draftOwner.id, study.study_id) : null;
     reset(
       restored ?? {
@@ -308,26 +315,47 @@ export function ApplyDialog({
     setInvalidKey(null);
     setAttention(0);
     setSubmitError(null);
+    setSessionExpired(false);
     setDone(false);
-    shownQuestions.current = null;
+    shownQuestions.current = restored?.questions ?? null;
+    daysRejected.current = false;
+    // 로그인 전에 읽어 둔 폼과 비교하면 그 사이 바뀐 질문을 놓친다
+    if (restored) void refetchForm();
     return () => {
       nicknameRevision.current += 1;
     };
-  }, [open, reset, setValue, study.study_id]);
+  }, [open, reset, setValue, refetchForm, study.study_id]);
 
-  // 폼을 다시 읽었더니(409 뒤) 질문이 바뀌었으면 바뀌지 않은 질문의 답만 남긴다
+  // 폼을 다시 읽었더니(409 뒤 · 답 복원) 질문이 바뀌었으면 바뀌지 않은 질문의 답만 남긴다
   useEffect(() => {
     if (!open || !form) return;
     const previous = shownQuestions.current;
     shownQuestions.current = form.questions;
     if (!previous || sameQuestions(previous, form.questions)) return;
-    const answersBefore = getValues('answers') ?? {};
-    const answersAfter = keepUnchangedQuestions(previous, form.questions, answersBefore);
+    const answers = getValues('answers') ?? {};
+    const otherSelected = getValues('otherSelected') ?? {};
+    const otherTexts = getValues('otherTexts') ?? {};
+    const answersAfter = keepUnchangedQuestions(previous, form.questions, answers);
     setValue('answers', answersAfter);
-    setValue('otherSelected', keepUnchangedQuestions(previous, form.questions, getValues('otherSelected') ?? {}));
-    setValue('otherTexts', keepUnchangedQuestions(previous, form.questions, getValues('otherTexts') ?? {}));
-    if (Object.keys(answersAfter).length < Object.keys(answersBefore).length) setSubmitError(t(FORM_CHANGED, locale));
+    setValue('otherSelected', keepUnchangedQuestions(previous, form.questions, otherSelected));
+    setValue('otherTexts', keepUnchangedQuestions(previous, form.questions, otherTexts));
+    const unchanged = keepUnchangedQuestions(
+      previous,
+      form.questions,
+      Object.fromEntries(previous.map((q) => [q.id, true])),
+    );
+    const lostAnswer = previous.some(
+      (q) => !unchanged[q.id] && (answers[q.id]?.length || (otherSelected[q.id] && otherTexts[q.id]?.trim())),
+    );
+    if (lostAnswer) setSubmitError(t(FORM_CHANGED, locale));
   }, [open, form, getValues, setValue, locale]);
+
+  useEffect(() => {
+    if (!daysRejected.current || formLoading || formError) return;
+    daysRejected.current = false;
+    if (askDays) markInvalid('days', t(DAYS_EMPTY_MESSAGE, locale));
+    else setSubmitError(t({ ko: '신청하지 못했습니다. 다시 시도해 주세요.', en: 'Application failed. Please try again.' }, locale));
+  }, [formLoading, formError, askDays, locale]);
 
   function close(silent = false) {
     if (!done && !silent) {
@@ -344,9 +372,29 @@ export function ApplyDialog({
     setInvalidKey(null);
     setAttention(0);
     setSubmitError(null);
+    setSessionExpired(false);
     if (done) onSubmitted();
     setDone(false);
     onClose();
+  }
+
+  useEffect(() => {
+    if (sessionExpired) sessionNotice.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+  }, [sessionExpired]);
+
+  function keepDraft() {
+    if (ownerId.current !== null)
+      saveApplyDraft(ownerId.current, study.study_id, {
+        ...(getValues() as Parameters<typeof saveApplyDraft>[2]),
+        questions: shownQuestions.current ?? undefined,
+      });
+  }
+
+  function login() {
+    keepDraft();
+    close(true);
+    clearSession();
+    onRequireStep?.('login');
   }
 
   // window.open 에 'noopener' 를 주면 늘 null 이 돌아와 차단됐는지 알 수 없다
@@ -400,15 +448,11 @@ export function ApplyDialog({
     agreed,
   }: FormValues) {
     if (saving || submitting.current) return;
-    if (getApplication(study.id)) {
-      onSubmitted();
-      return;
-    }
-
     submitting.current = true;
     setError(null);
     setInvalidKey(null);
     setSubmitError(null);
+    setSessionExpired(false);
     const normalizedNick = normalizeSingleLine(draftNick);
 
     track({
@@ -482,9 +526,7 @@ export function ApplyDialog({
         if (err.status === 403) {
           // 403 은 셋이다: 온보딩 미완료 · 프로필 미완성 · 디스코드 미연동. 상태 코드가 아니라 errorCode 로 가른다
           const code = (err.body as { errorCode?: string } | undefined)?.errorCode;
-          const draftOwner = getUser();
-          if (draftOwner)
-            saveApplyDraft(draftOwner.id, study.study_id, getValues() as Parameters<typeof saveApplyDraft>[2]);
+          keepDraft();
           close(true);
           if (code === 'ONBOARDING_REQUIRED' || code === 'PROFILE_REQUIRED') {
             onRequireStep?.(code === 'ONBOARDING_REQUIRED' ? 'onboarding' : 'profile');
@@ -549,6 +591,16 @@ export function ApplyDialog({
           validation_field: null,
         },
       });
+      if (err instanceof ApiError && err.status === 400 && err.message === 'availableDays: empty') {
+        daysRejected.current = true;
+        void refetchForm();
+        return;
+      }
+      if (err instanceof ApiError && err.status === 401) {
+        setCanKeepDraft(canStoreApplyDraft());
+        setSessionExpired(true);
+        return;
+      }
       setSubmitError(
         err instanceof ApiError && err.message
           ? err.message
@@ -559,13 +611,19 @@ export function ApplyDialog({
     }
   }
 
-  const submit = handleSubmit(submitValid, (errors) => {
+  const validateAndSubmit = handleSubmit(submitValid, (errors) => {
     // Schema issues follow the displayed card order, including dynamic questions.
     const first = Object.entries(errors)[0];
     if (!first) return;
     const [key, issue] = first;
     if (issue && 'message' in issue && typeof issue.message === 'string') markInvalid(key, issue.message);
   });
+
+  // 다른 탭에서 이미 신청했으면 이 탭의 입력이 비어 있어도 완료다
+  function submit() {
+    if (getApplication(study.id)) setDone(true);
+    else void validateAndSubmit();
+  }
 
   return (
     <Modal
@@ -665,6 +723,9 @@ export function ApplyDialog({
                   <section ref={daysRef} tabIndex={-1} className={`${cardClass('days')} outline-none`}>
                     <p className='type-label-lg text-neutral-800'>
                       {t({ ko: '참여 가능한 요일', en: 'Days you can join' }, locale)}
+                      <span className='ml-0.5 text-error-600' aria-hidden='true'>
+                        *
+                      </span>
                     </p>
                     <div className='mt-2 flex flex-col gap-2'>
                       {AVAILABLE_DAYS.map((d) => (
@@ -762,6 +823,32 @@ export function ApplyDialog({
                     <FieldHint field={q.id} />
                   </section>
                 ))}
+
+                {sessionExpired && (
+                  <div
+                    ref={sessionNotice}
+                    role='alert'
+                    className='flex items-center gap-3 rounded-xl bg-error-50 px-4 py-3'
+                  >
+                    <p className='flex flex-1 items-center gap-1 type-body-sm text-error-700'>
+                      {t({ ko: '다시 로그인해 주세요.', en: 'Please sign in again.' }, locale)}
+                      {canKeepDraft && (
+                        <HelpPopover label={t({ ko: '로그인 안내', en: 'About signing in' }, locale)}>
+                          {t(
+                            {
+                              ko: '로그인하면 신청 창이 다시 열리고 쓰던 답이 남아 있어요.',
+                              en: 'After you sign in, the application reopens with your answers.',
+                            },
+                            locale,
+                          )}
+                        </HelpPopover>
+                      )}
+                    </p>
+                    <Button variant='secondary' onClick={login}>
+                      {t({ ko: '로그인', en: 'Sign in' }, locale)}
+                    </Button>
+                  </div>
+                )}
 
                 {submitError && (
                   <div role='alert' className='flex items-center gap-3 rounded-xl bg-error-50 px-4 py-3'>

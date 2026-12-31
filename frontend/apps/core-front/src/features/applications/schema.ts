@@ -47,6 +47,7 @@ export function nicknameIssue(raw: string): FieldIssue | null {
 
 export function daysIssue(days: string[]): FieldIssue | null {
   const unique = [...new Set(days)];
+  if (unique.length === 0) return 'empty';
   if (unique.length > AVAILABLE_DAYS_MAX) return 'max';
   if (unique.some((d) => !isKnownDayKey(d))) return 'enum';
   return null;
@@ -119,9 +120,13 @@ export function extraAnswerIssue(
   return null;
 }
 
+export const DAYS_EMPTY_MESSAGE = { ko: '참여 가능한 요일을 선택해 주세요.', en: 'Select at least one day.' };
+
 export interface MakeApplySchemaParams {
   extraQuestions?: ApplicationQuestion[];
   hasFixedSchedule?: boolean;
+  /** 클럽과 「요일 묻기」를 끈 폼은 false */
+  askDays?: boolean;
   locale?: Locale;
 }
 
@@ -133,6 +138,7 @@ export interface MakeApplySchemaParams {
 export function makeApplySchema({
   extraQuestions = [],
   hasFixedSchedule = false,
+  askDays = true,
   locale = 'ko',
 }: MakeApplySchemaParams = {}) {
   return z
@@ -168,13 +174,15 @@ export function makeApplySchema({
       }
 
       // 2. 참여 가능한 요일 검증
-      const dayProblem = daysIssue(val.days);
+      const dayProblem = askDays ? daysIssue(val.days) : null;
       if (dayProblem) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['days'],
           message: t(
-            { ko: '참여 가능한 요일을 다시 선택해 주세요.', en: 'Select a valid weekday.' },
+            dayProblem === 'empty'
+              ? DAYS_EMPTY_MESSAGE
+              : { ko: '참여 가능한 요일을 다시 선택해 주세요.', en: 'Select a valid weekday.' },
             locale,
           ),
         });
