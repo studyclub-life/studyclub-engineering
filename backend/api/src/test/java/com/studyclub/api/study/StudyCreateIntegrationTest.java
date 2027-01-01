@@ -9,6 +9,8 @@ import com.studyclub.domain.participant.ParticipantRole;
 import com.studyclub.domain.participant.ParticipantStatus;
 import com.studyclub.domain.participant.StudyParticipant;
 import com.studyclub.domain.participant.StudyParticipantRepository;
+import com.studyclub.domain.study.ClubPeriod;
+import com.studyclub.domain.study.MeetingSchedule;
 import com.studyclub.domain.study.StudyKind;
 import com.studyclub.domain.study.StudyProgram;
 import com.studyclub.domain.study.StudyProgramRepository;
@@ -16,9 +18,12 @@ import com.studyclub.domain.study.StudyRecruitmentRepository;
 import com.studyclub.domain.study.StudyRepository;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -46,6 +51,12 @@ class StudyCreateIntegrationTest {
     private static final String CLUB_END = "2099-01-31";
 
     private static final Long ADMIN_ID = 8001L;
+
+    /** 실행 날짜와 무관하게 아직 시작하지 않은 클럽 기수의 달과 그 다음 달. */
+    private static final YearMonth MONTH =
+            YearMonth.now(MeetingSchedule.DEFAULT_ZONE).plusMonths(2);
+
+    private static final YearMonth NEXT_MONTH = MONTH.plusMonths(1);
 
     @Autowired TestRestTemplate rest;
     @Autowired JwtService jwtService;
@@ -562,9 +573,9 @@ class StudyCreateIntegrationTest {
     @DisplayName("성공 - 클럽 기수는 시작하는 달의 날마다 회차를 기본 반에 함께 만들고, 출석 행은 넣지 않는다")
     void clubCohortCreatesDailyMeetings() {
         Map<String, Object> body = bodyWith("studyKind", "CLUB", "1월 클럽");
-        // 2027-01-01 0시 KST ~ 2027-02-01 0시 KST — 1월 한 달
-        body.put("startAt", "2026-12-31T15:00:00Z");
-        body.put("endAt", "2027-01-31T15:00:00Z");
+        // 그 달 1일 0시 KST ~ 다음 달 1일 0시 KST — 한 달
+        body.put("startAt", seoulStart(MONTH.atDay(1)));
+        body.put("endAt", seoulStart(NEXT_MONTH.atDay(1)));
 
         Long studyId = createdStudyId(body);
 
@@ -578,9 +589,9 @@ class StudyCreateIntegrationTest {
                         .stream()
                         .map(Timestamp::toInstant)
                         .toList();
-        assertThat(scheduled).hasSize(31);
-        assertThat(scheduled.get(0)).isEqualTo(Instant.parse("2026-12-31T15:00:00Z"));
-        assertThat(scheduled.get(30)).isEqualTo(Instant.parse("2027-01-30T15:00:00Z"));
+        assertThat(scheduled).hasSize(MONTH.lengthOfMonth());
+        assertThat(scheduled.get(0)).isEqualTo(seoul(MONTH.atDay(1)));
+        assertThat(scheduled.getLast()).isEqualTo(seoul(MONTH.atEndOfMonth()));
         assertThat(
                         jdbcTemplate.queryForObject(
                                 "SELECT COUNT(DISTINCT m.STUDY_GROUP_ID) FROM STUDY_MEETING m JOIN"
@@ -676,8 +687,8 @@ class StudyCreateIntegrationTest {
     @DisplayName("성공 - 시작 전 클럽 기수의 시작일을 다른 달로 옮기면 날마다 회차를 새 달로 다시 만든다")
     void clubMonthChangeBeforeStartRebuildsMeetings() {
         Map<String, Object> body = bodyWith("studyKind", "CLUB", "옮길 클럽");
-        body.put("startAt", "2026-12-31T15:00:00Z"); // 2027-01-01 KST
-        body.put("endAt", "2027-01-31");
+        body.put("startAt", seoulStart(MONTH.atDay(1)));
+        body.put("endAt", MONTH.atEndOfMonth().toString());
         Long studyId = createdStudyId(body);
 
         var response =
@@ -685,34 +696,34 @@ class StudyCreateIntegrationTest {
                         studyId,
                         Map.of(
                                 "startAt",
-                                "2027-01-31T15:00:00Z",
+                                seoulStart(NEXT_MONTH.atDay(1)),
                                 "endAt",
-                                "2027-02-28")); // 2/1 KST
+                                NEXT_MONTH.atEndOfMonth().toString()));
 
         assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
         List<Instant> scheduled = clubMeetingTimes(studyId);
-        assertThat(scheduled).hasSize(28);
-        assertThat(scheduled.get(0)).isEqualTo(Instant.parse("2027-01-31T15:00:00Z"));
+        assertThat(scheduled).hasSize(NEXT_MONTH.lengthOfMonth());
+        assertThat(scheduled.get(0)).isEqualTo(seoul(NEXT_MONTH.atDay(1)));
     }
 
     @Test
     @DisplayName("성공 - 달을 옮기면서 디스코드 링크도 함께 고치면 둘 다 저장된다 (회차 다시 만들기가 수정을 잃지 않는다)")
     void clubMonthChangeKeepsOtherChangesInSameRequest() {
         Map<String, Object> body = bodyWith("studyKind", "CLUB", "링크도 고치는 클럽");
-        body.put("startAt", "2026-12-31T15:00:00Z");
-        body.put("endAt", "2027-01-31");
+        body.put("startAt", seoulStart(MONTH.atDay(1)));
+        body.put("endAt", MONTH.atEndOfMonth().toString());
         Long studyId = createdStudyId(body);
 
         var response =
                 patchStudy(
                         studyId,
                         Map.of(
-                                "startAt", "2027-01-31T15:00:00Z",
-                                "endAt", "2027-02-28",
+                                "startAt", seoulStart(NEXT_MONTH.atDay(1)),
+                                "endAt", NEXT_MONTH.atEndOfMonth().toString(),
                                 "discordChannelUrl", "https://discord.gg/moved"));
 
         assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
-        assertThat(clubMeetingTimes(studyId)).hasSize(28);
+        assertThat(clubMeetingTimes(studyId)).hasSize(NEXT_MONTH.lengthOfMonth());
         assertThat(studyRepository.findById(studyId).orElseThrow().getDiscordChannelUrl())
                 .isEqualTo("https://discord.gg/moved");
     }
@@ -721,15 +732,15 @@ class StudyCreateIntegrationTest {
     @DisplayName("성공 - 같은 달 안에서 시작일을 늦추면 시작 전 날 회차를 지우고 나머지는 그대로다")
     void clubSameMonthChangeKeepsMeetings() {
         Map<String, Object> body = bodyWith("studyKind", "CLUB", "같은 달 클럽");
-        body.put("startAt", "2026-12-31T15:00:00Z");
-        body.put("endAt", "2027-01-31");
+        body.put("startAt", seoulStart(MONTH.atDay(1)));
+        body.put("endAt", MONTH.atEndOfMonth().toString());
         Long studyId = createdStudyId(body);
         List<Long> before = clubMeetingIds(studyId);
 
-        var response = patchStudy(studyId, Map.of("startAt", "2027-01-14T15:00:00Z")); // 1/15 KST
+        var response = patchStudy(studyId, Map.of("startAt", seoulStart(MONTH.atDay(15))));
 
         assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
-        assertThat(clubMeetingIds(studyId)).isEqualTo(before.subList(14, 31));
+        assertThat(clubMeetingIds(studyId)).isEqualTo(before.subList(14, MONTH.lengthOfMonth()));
     }
 
     @Test
@@ -743,21 +754,21 @@ class StudyCreateIntegrationTest {
                 studyId);
         jdbcTemplate.update(
                 "UPDATE STUDY SET START_AT = NULL, END_AT = ? WHERE ID = ?",
-                Timestamp.from(Instant.parse("2027-03-31T15:00:00Z")),
+                Timestamp.from(seoul(NEXT_MONTH.atDay(1))),
                 studyId);
 
-        var response = patchStudy(studyId, Map.of("startAt", "2027-02-28T15:00:00Z")); // 3/1 KST
+        var response = patchStudy(studyId, Map.of("startAt", seoulStart(MONTH.atDay(1))));
 
         assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
-        assertThat(clubMeetingTimes(studyId)).hasSize(31);
+        assertThat(clubMeetingTimes(studyId)).hasSize(MONTH.lengthOfMonth());
     }
 
     @Test
     @DisplayName("실패 - 시작한 클럽 기수는 다른 달로 옮길 수 없다 (400) · 회차는 그대로")
     void clubMonthChangeAfterStartRejected() {
         Map<String, Object> body = bodyWith("studyKind", "CLUB", "시작한 클럽");
-        body.put("startAt", "2026-12-31T15:00:00Z");
-        body.put("endAt", "2027-01-31");
+        body.put("startAt", seoulStart(MONTH.atDay(1)));
+        body.put("endAt", MONTH.atEndOfMonth().toString());
         Long studyId = createdStudyId(body);
         // 이미 시작한 기수로 만든다
         jdbcTemplate.update(
@@ -766,7 +777,7 @@ class StudyCreateIntegrationTest {
                 studyId);
         List<Long> before = clubMeetingIds(studyId);
 
-        var response = patchStudy(studyId, Map.of("startAt", "2027-01-31T15:00:00Z"));
+        var response = patchStudy(studyId, Map.of("startAt", seoulStart(NEXT_MONTH.atDay(1))));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(response.getBody()).contains("startAt");
@@ -842,12 +853,19 @@ class StudyCreateIntegrationTest {
     }
 
     @Test
-    @DisplayName("클럽 기수가 다음 달로 넘어가면 시작일~종료일의 날마다 회차가 생기고 4월 날짜에도 출석을 남긴다")
+    @DisplayName("클럽 기수가 다음 달로 넘어가면 시작일~종료일의 날마다 회차가 생기고 넘어간 날짜에도 출석을 남긴다")
     void clubPeriodCrossingMonthCreatesMeetingsUntilEndDate() {
-        Map<String, Object> body = bodyWith("studyKind", "CLUB", "3월 기수");
+        // 첫 월요일부터 5주인 기수 — 마지막 진행일이 다음 달로 넘어간다
+        ClubPeriod period =
+                Stream.iterate(MONTH, month -> month.plusMonths(1))
+                        .map(ClubPeriod::of)
+                        .filter(p -> p.firstDay().plusDays(34).equals(p.lastDay()))
+                        .findFirst()
+                        .orElseThrow();
+        Map<String, Object> body = bodyWith("studyKind", "CLUB", "5주 기수");
         body.put("programTitle", "얼리버드");
-        body.put("startAt", "2027-03-01");
-        body.put("endAt", "2027-04-04");
+        body.put("startAt", period.firstDay().toString());
+        body.put("endAt", period.lastDay().toString());
 
         Long studyId = createdStudyId(body);
 
@@ -860,7 +878,7 @@ class StudyCreateIntegrationTest {
                         Timestamp.class,
                         groupId);
         assertThat(days).hasSize(35);
-        assertThat(days.getLast().toInstant()).isEqualTo(Instant.parse("2027-04-03T15:00:00Z"));
+        assertThat(days.getLast().toInstant()).isEqualTo(seoul(period.lastDay()));
         // 출석은 시작한 기수만 받는다 — 시작일만 지난 날로 당긴다
         jdbcTemplate.update(
                 "UPDATE STUDY SET START_AT = ? WHERE ID = ?",
@@ -936,6 +954,14 @@ class StudyCreateIntegrationTest {
             body.put("programTitle", title);
         }
         return body;
+    }
+
+    private static Instant seoul(LocalDate day) {
+        return day.atStartOfDay(MeetingSchedule.DEFAULT_ZONE).toInstant();
+    }
+
+    private static String seoulStart(LocalDate day) {
+        return seoul(day).toString();
     }
 
     private Long createdStudyId(Map<String, Object> body) {
