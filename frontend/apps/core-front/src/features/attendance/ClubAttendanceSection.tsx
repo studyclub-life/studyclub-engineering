@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from 'react';
 
-import { DayAttendanceBoard, MonthStepper, rosterLabels, seoulDay, toDayBoard, toDayUpdates, toast } from '@studyclub/ui';
+import { DayAttendanceBoard, MonthStepper, clubDay, rosterLabels, toDayBoard, toDayUpdates, toast } from '@studyclub/ui';
 
 import { useStudyApplicationForm } from '@/features/applications/queries';
 import { useClubMonths, useClubRoster, useSaveClubRoster } from '@/features/attendance/queries';
@@ -18,8 +18,8 @@ import { StudyNotificationDestination } from '@/features/schedule/StudyNotificat
  */
 export function ClubAttendanceSection() {
   const { study, captain, setDirty } = useManage();
-  const today = seoulDay(new Date());
-  const ownMonth = study.cohortMonth ?? (study.startAt ? seoulDay(study.startAt) : today).slice(0, 7);
+  const today = clubDay(new Date());
+  const ownMonth = study.cohortMonth ?? (study.startAt ? clubDay(study.startAt) : today).slice(0, 7);
   const [month, setMonth] = useState(ownMonth);
   const cohorts = useClubMonths(
     { id: Number(study.program?.id), title: study.program?.title.ko ?? study.title.ko },

@@ -93,7 +93,7 @@ function CharCount({ len, max }: { len: number; max: number }) {
   );
 }
 
-/** 날짜 · 시각 칸의 기준 시간대 (POL-0006). */
+/** 날짜 · 시각 칸의 기준 시간대 (POL-0006). 클럽 화면에는 시간대를 안내하지 않는다 (POL-0012). */
 function ZoneLine() {
   const zone = useDisplayTimeZone();
   return (
@@ -322,7 +322,7 @@ export function StudyForm({
   afterKind?: ReactNode;
 }) {
   const set = <K extends keyof StudyFormValues>(key: K, v: StudyFormValues[K]) => onChange({ ...value, [key]: v });
-  // 클럽의 진행 시작일 · 종료일은 서울 날짜라 표시 시간대를 바꿔도 달라지지 않는다
+  // 클럽의 진행 시작일 · 종료일은 UTC 날짜라 표시 시간대를 바꿔도 달라지지 않는다
   const flashDates = mode === 'edit' && value.kind !== 'CLUB';
 
   return (
@@ -372,13 +372,15 @@ export function StudyForm({
         help={value.kind === 'STUDY' ? '입력하면 신청 폼에 일정 참여 확인 문항이 자동으로 추가됩니다.' : undefined}
       />
 
-      <RecruitmentTimeZoneField
-        value={value.recruitmentTimeZones}
-        error={errors.recruitmentTimeZones}
-        onChange={(next) => set('recruitmentTimeZones', next)}
-      />
+      {value.kind === 'STUDY' && (
+        <RecruitmentTimeZoneField
+          value={value.recruitmentTimeZones}
+          error={errors.recruitmentTimeZones}
+          onChange={(next) => set('recruitmentTimeZones', next)}
+        />
+      )}
 
-      <ZoneLine />
+      {value.kind !== 'CLUB' && <ZoneLine />}
 
       {value.kind === 'STUDY' && (
         <div className='grid gap-3 sm:grid-cols-2'>
@@ -448,7 +450,7 @@ export function StudyForm({
             value={value.startAt}
             onChange={(value) => set('startAt', value)}
             error={errors.startAt}
-            help={value.kind === 'CLUB' ? '기본값은 다음 달 첫 월요일입니다. 클럽 날짜는 한국 시간입니다.' : undefined}
+            help={value.kind === 'CLUB' ? '기본값은 다음 달 첫 월요일입니다.' : undefined}
           />
         </ZoneValue>
 

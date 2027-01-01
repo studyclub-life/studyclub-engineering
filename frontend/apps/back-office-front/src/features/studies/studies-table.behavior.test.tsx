@@ -226,7 +226,7 @@ describe('표시 시간대를 바꿨을 때', () => {
     ['study', '2026-12-31', true],
     ['club', '2027-01-01', false],
   ] as const)('%s 의 시작일: %s, 빛남 %s', (kind, date, flashes) => {
-    // 서울 1월 1일 0시에 시작한다. 로스앤젤레스에서는 아직 12월 31일이지만 클럽은 서울 날짜다
+    // UTC 1월 1일 0시에 시작한다. 로스앤젤레스에서는 아직 12월 31일이지만 클럽은 UTC 날짜다
     localStorage.setItem(
       USER_KEY,
       JSON.stringify({
@@ -239,7 +239,7 @@ describe('표시 시간대를 바꿨을 때', () => {
       }),
     );
     try {
-      render(<StudiesTable list={page([study(1, '얼리버드', { kind, startAt: '2026-12-31T15:00:00Z' })])} />);
+      render(<StudiesTable list={page([study(1, '얼리버드', { kind, startAt: '2027-01-01T00:00:00Z' })])} />);
 
       act(() => markZoneChange());
 
@@ -247,6 +247,21 @@ describe('표시 시간대를 바꿨을 때', () => {
     } finally {
       localStorage.removeItem(USER_KEY);
     }
+  });
+
+  it('클럽의 모집 마감은 헤더가 서울이어도 UTC 날짜다', () => {
+    render(
+      <StudiesTable
+        list={page([
+          study(1, '얼리버드', { kind: 'club', recruitment: { status: 'open', deadline: '2026-12-31T23:59:59Z' } }),
+        ])}
+      />,
+    );
+
+    expect(screen.getByText('2026-12-31')).toBeInTheDocument();
+    expect(screen.queryByText('2027-01-01')).not.toBeInTheDocument();
+    // 툴팁에도 시간대 이름이 없다
+    expect(screen.getByText('2026-12-31').closest('td')).toHaveAttribute('title', '2026-12-31 23:59');
   });
 });
 
@@ -300,7 +315,7 @@ describe('클럽 기수의 달 배지', () => {
   });
 
   it('스터디 행에는 배지가 없다', () => {
-    render(<StudiesTable list={page([study(41, '스터디', { startAt: '2026-12-31T15:00:00Z' })])} />);
+    render(<StudiesTable list={page([study(41, '스터디', { startAt: '2027-01-01T00:00:00Z' })])} />);
     expect(screen.queryByText(/\d{4}년 \d{1,2}월/)).not.toBeInTheDocument();
   });
 });
@@ -464,5 +479,15 @@ describe('지원 현황', () => {
 
     expect(screen.getByText('제한 없음')).toHaveClass('rounded-pill');
     expect(screen.getByText('/20')).not.toHaveClass('rounded-pill');
+  });
+});
+
+describe('목록 「?」 설명', () => {
+  it('헤더 시간대 안내는 스터디에 한정한다', () => {
+    render(<StudiesTable list={page([])} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '스터디 관리 도움말' }));
+
+    expect(screen.getByText(/^스터디의 모집·시작 날짜는 헤더 시간대 기준입니다/)).toBeInTheDocument();
   });
 });

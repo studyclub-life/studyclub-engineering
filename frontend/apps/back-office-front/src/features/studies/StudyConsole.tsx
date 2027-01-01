@@ -24,7 +24,6 @@ import { ParticipantsTab } from '@/features/participants/ParticipantsTab';
 import { participantKeys, useParticipants } from '@/features/participants/queries';
 import { ScheduleTab } from '@/features/schedule/ScheduleTab';
 import { closeBlockedReason, CloseStudyButton } from '@/features/studies/CloseStudyButton';
-import { endAtToLastDay } from '@/features/studies/form-schema';
 import { useStudiesListHref } from '@/features/studies/list-return';
 import { NextCohortButton } from '@/features/studies/NextCohortButton';
 import { publishBlockedReason, PublishButton } from '@/features/studies/PublishButton';
@@ -72,10 +71,11 @@ export function StudyConsole({
   const [{ tab: urlTab }, setUrl] = useUrlState(TAB_DEFAULTS, TAB_ALLOWED);
   // 클럽 기수는 날마다 회차가 저절로 있어 일정 탭이 없다 — 출석 탭의 날짜 판이 그 달 전체다 (ST-043)
   const club = detail.studyKind === 'CLUB';
-  const tabs = club ? TABS.filter((tb) => tb.key !== 'schedule') : TABS;
-  const tab = club && urlTab === 'schedule' ? 'attendance' : urlTab;
-  // 클럽의 마지막 진행일은 서울 날짜다 — 서버의 endDate 는 헤더 시간대로 온다
-  const endDate = club ? endAtToLastDay(detail.endAt, 'Asia/Seoul') : detail.endDate;
+  // 회고 탭도 클럽에는 두지 않는다 — 주소의 `tab=retro` 는 모르는 탭 값처럼 정보 탭으로 연다
+  const tabs = club ? TABS.filter((tb) => tb.key !== 'schedule' && tb.key !== 'retro') : TABS;
+  const tab = club && urlTab === 'schedule' ? 'attendance' : club && urlTab === 'retro' ? 'info' : urlTab;
+  // 서버가 정한 마지막 진행일이다 — 클럽은 UTC 날짜로 온다
+  const endDate = detail.endDate;
   const setTab = useCallback((key: TabKey) => setUrl({ tab: key }, { reset: true }), [setUrl]);
   const [pendingParticipantAction, setPendingParticipantAction] = useState<(() => void) | null>(null);
   const [dirtyEditor, setDirtyEditor] = useState(false);
@@ -215,7 +215,13 @@ export function StudyConsole({
   const attendanceRate = useStudyAttendanceRate(detail.id).data;
   const open = detail.recruitStatus === 'RECRUITING';
   const stage = stageOf(detail);
-  const deadline = detail.recruitDeadlineFormatted ? formattedTimeLabel(detail.recruitDeadlineFormatted) : null;
+  const formattedDeadline = detail.recruitDeadlineFormatted;
+  // 클럽 화면에는 시간대를 안내하지 않는다 (POL-0012)
+  const deadline = !formattedDeadline
+    ? null
+    : club
+      ? `${formattedDeadline.localDate} ${formattedDeadline.localTime}`
+      : formattedTimeLabel(formattedDeadline);
   // 목록에 걸어 둔 필터 · 페이지로 돌아간다
   const listHref = useStudiesListHref();
   const canCopy = detail.canCopy ?? (detail.studyKind === 'STUDY' && ['ENDED', 'CLOSED'].includes(detail.status));

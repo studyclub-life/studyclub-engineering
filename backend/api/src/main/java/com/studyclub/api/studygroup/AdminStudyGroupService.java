@@ -93,6 +93,10 @@ public class AdminStudyGroupService {
         }
         if (request.daysOfWeek() != null) group.changeDaysOfWeek(request.daysOfWeek());
         ZoneId oldZone = MeetingSchedule.zoneOf(group.getTimezone());
+        // 클럽의 날짜는 UTC 고정이라 반 시간대를 쓰지 않는다 (POL-0012)
+        if (request.timezone() != null && studyRepository.isClub(studyId)) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "timezone: 클럽은 반 시간대를 바꾸지 않습니다.");
+        }
 
         // timezone 과 startTime 은 서로 영향을 주므로 함께 처리한다. null 이면 바꾸지 않는다.
         // timezone 만 바뀌고 startTime 이 없으면 벽시계 시각을 유지한 채 Instant 를 재계산한다.
@@ -254,6 +258,9 @@ public class AdminStudyGroupService {
     public StudyGroupCreateResponse create(Long studyId, StudyGroupCreateRequest request) {
         if (!studyRepository.existsById(studyId)) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "스터디를 찾을 수 없습니다.");
+        }
+        if (studyRepository.isClub(studyId)) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "name: 클럽은 반을 나누지 않습니다.");
         }
         StudyGroup group = StudyGroup.create(studyId, request.name());
         if (studyGroupRepository.existsByStudyIdAndNameIgnoreCase(studyId, group.getName())) {

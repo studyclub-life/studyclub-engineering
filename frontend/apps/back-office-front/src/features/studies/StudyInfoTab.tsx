@@ -129,6 +129,8 @@ export function StudyInfoTab({
     });
   }
 
+  const createdAt = detail.createdAtFormatted;
+
   return (
     <div className='card px-6 py-5'>
       <dl className='mb-4 flex flex-wrap gap-x-6 gap-y-1 type-body-sm'>
@@ -138,7 +140,14 @@ export function StudyInfoTab({
         </div>
         <div className='flex gap-2'>
           <dt className='text-fg-muted'>생성일시</dt>
-          <dd className='tnum'>{detail.createdAtFormatted ? formattedTimeLabel(detail.createdAtFormatted) : '-'}</dd>
+          {/* 클럽 화면에는 시간대 이름을 붙이지 않는다 (POL-0012) */}
+          <dd className='tnum'>
+            {!createdAt
+              ? '-'
+              : detail.studyKind === 'CLUB'
+                ? `${createdAt.localDate} ${createdAt.localTime}`
+                : formattedTimeLabel(createdAt)}
+          </dd>
         </div>
       </dl>
       <section

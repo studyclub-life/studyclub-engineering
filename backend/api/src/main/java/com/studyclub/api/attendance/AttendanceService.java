@@ -13,8 +13,8 @@ import com.studyclub.domain.attendance.StudyAttendanceRepository;
 import com.studyclub.domain.participant.ParticipantStatus;
 import com.studyclub.domain.participant.StudyParticipant;
 import com.studyclub.domain.participant.StudyParticipantRepository;
+import com.studyclub.domain.study.ClubPeriod;
 import com.studyclub.domain.study.GroupType;
-import com.studyclub.domain.study.MeetingSchedule;
 import com.studyclub.domain.study.Study;
 import com.studyclub.domain.study.StudyGroup;
 import com.studyclub.domain.study.StudyGroupRepository;
@@ -242,11 +242,10 @@ public class AttendanceService {
                                         new AttendanceResponse.MeetingSummary(
                                                 m.getId(),
                                                 m.getScheduledAt(),
-                                                // 클럽의 날은 KST 날이다 — 기본 반은 시간대가 비어 있다
+                                                // 클럽의 날은 UTC 날이다 (POL-0012)
                                                 isClub
                                                         ? LocalDate.ofInstant(
-                                                                m.getScheduledAt(),
-                                                                MeetingSchedule.DEFAULT_ZONE)
+                                                                m.getScheduledAt(), ClubPeriod.ZONE)
                                                         : null,
                                                 group.isKickoff()
                                                                 || !studyGroupId.equals(

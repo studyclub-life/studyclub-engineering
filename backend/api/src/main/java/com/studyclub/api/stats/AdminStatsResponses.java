@@ -6,6 +6,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.studyclub.common.time.FormattedInstant;
 import com.studyclub.domain.study.RecruitStatus;
 import com.studyclub.domain.study.StudyCategory;
+import com.studyclub.domain.study.StudyKind;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -53,6 +54,8 @@ public final class AdminStatsResponses {
             Long studyId,
             Long programId,
             String title,
+            /** 클럽이면 화면이 마감에 시간대 이름을 붙이지 않는다 */
+            StudyKind studyKind,
             RecruitStatus recruitStatus,
             Instant recruitDeadlineAt,
             /** 응답 {@code timeZone} 으로 포맷한 마감 — 짧은 날짜 · D-N · 약칭. ONGOING 이면 null */

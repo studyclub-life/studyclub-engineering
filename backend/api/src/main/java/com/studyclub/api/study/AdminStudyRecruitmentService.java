@@ -4,7 +4,9 @@ import com.studyclub.common.error.BusinessException;
 import com.studyclub.common.error.ErrorCode;
 import com.studyclub.domain.participant.ParticipantRole;
 import com.studyclub.domain.participant.StudyParticipantRepository;
+import com.studyclub.domain.study.ClubPeriod;
 import com.studyclub.domain.study.RecruitStatus;
+import com.studyclub.domain.study.RecruitmentTimeZones;
 import com.studyclub.domain.study.Study;
 import com.studyclub.domain.study.StudyRecruitment;
 import com.studyclub.domain.study.StudyRecruitmentRepository;
@@ -73,7 +75,10 @@ public class AdminStudyRecruitmentService {
             throw new BusinessException(ErrorCode.RECRUITMENT_STILL_OPEN);
         }
 
-        Instant deadline = request.recruitDeadline().toDeadline(displayTimeZone);
+        boolean club = studyRepository.isClub(studyId);
+        // 클럽의 모집 마감일은 UTC 날짜다 (POL-0012)
+        String dateZone = club ? ClubPeriod.ZONE.getId() : displayTimeZone;
+        Instant deadline = request.recruitDeadline().toDeadline(dateZone);
         if (!now.isBefore(deadline)) {
             throw new BusinessException(
                     ErrorCode.INVALID_INPUT, "recruitDeadline: 모집 마감일은 미래여야 합니다.");
@@ -85,7 +90,7 @@ public class AdminStudyRecruitmentService {
         }
         List<String> violations =
                 Study.recruitDeadlineViolations(
-                        study.getEndAt(), StudyDateInput.dayEndOf(deadline, displayTimeZone));
+                        study.getEndAt(), StudyDateInput.dayEndOf(deadline, dateZone));
         if (!violations.isEmpty()) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, String.join(", ", violations));
         }
@@ -100,7 +105,7 @@ public class AdminStudyRecruitmentService {
                         .recruitDeadlineAt(deadline)
                         .recruitmentCapacity(request.capacity())
                         .build();
-        next.changeTimeZones(latest.timeZones());
+        next.changeTimeZones(club ? RecruitmentTimeZones.CLUB : latest.timeZones());
         studyRecruitmentRepository.save(next);
     }
 

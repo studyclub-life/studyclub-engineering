@@ -97,7 +97,8 @@ function Reopen({ detail }: { detail: ApiStudyDetail }) {
   const [capacity, setCapacity] = useState('');
   const [unlimited, setUnlimited] = useState(false);
   const [errors, setErrors] = useState<{ deadline?: string; capacity?: string }>({});
-  const today = todayIn(zone);
+  // 클럽의 날짜는 헤더와 상관없이 UTC+0 이다
+  const today = todayIn(detail.studyKind === 'CLUB' ? 'UTC' : zone);
 
   function close() {
     if (mutation.isPending) return;

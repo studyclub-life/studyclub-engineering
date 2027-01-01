@@ -112,7 +112,7 @@ flowchart LR
 | 구분 | 대상 | 지금 | 할 일 |
 |---|---|---|---|
 | FE | back-office-front 스터디 상세 머리 「다음 달 기수 만들기」 버튼 · 창 | 없음 | 프로토대로 만든다 |
-| BE | `POST /api/admin/studies/{studyId}/next-cohort` | 스펙작성중 | [club-cohort](../../../specs/club-cohort/spec.md) — 복사 · 날마다 회차(시작일~종료일) · 이어서 참여를 한 트랜잭션으로. 기간은 이전 종료일 다음 날부터, 모집 마감은 새 시작일 전날. 시작일이 이번 기수와 같은 달이면 `COHORT_MONTH` 는 다음 달 |
+| BE | `POST /api/admin/studies/{studyId}/next-cohort` | 구현중 | [club-cohort](../../../specs/club-cohort/spec.md) — 복사 · 날마다 회차(시작일~종료일) · 이어서 참여를 한 트랜잭션으로. 기간은 이전 종료일 다음 날부터, 모집 마감은 새 시작일 전날. 시작일이 이번 기수와 같은 달이면 `COHORT_MONTH` 는 다음 달 |
 | BE | `STUDY.COHORT_MONTH` · `STUDY_PARTICIPANT.CARRIED_FROM_ID` | 스펙작성중 | 마이그레이션 (신청 질문 `showInRoster` 는 폼 JSON 이라 마이그레이션 없음 · #588 구현완료) |
 | BE | 클럽 기수 상태 — 시작일 진행 중 · 종료일 뒤 종료 (매일 0시) | 스펙작성중 | 기존 상태 배치에 클럽 분기 |
 | BE | `POST /api/admin/studies` 가 기존 클럽의 새 기수를 받지 않기 | 구현완료 — [study](../../../specs/study/spec.md) AC-7 | 없음 |
@@ -123,6 +123,8 @@ flowchart LR
 - `STUDY.COHORT_MONTH` 의 `UNIQUE(PROGRAM_ID, COHORT_MONTH)` 로 같은 달 기수가 둘 생기지 않는다
 
 ---
+
+> 기간 · 모집 마감은 UTC+0 으로 저장 · 계산하고 화면에는 시간대를 붙이지 않는다(2026-12-30 확정, 구현중). 이미 등록된 기수는 날짜를 그대로 두고 UTC 로 옮긴 뒤 이어 만든다 — [POL-0012 「클럽 날짜는 UTC+0」](../../_registry/policies/POL-0012-club-cohort.md)
 
 ## 4. 미확정
 

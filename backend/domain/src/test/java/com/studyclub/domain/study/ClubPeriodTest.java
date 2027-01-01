@@ -42,11 +42,11 @@ class ClubPeriodTest {
     @ParameterizedTest
     @CsvSource({
         "2026-12-22T08:00:00Z, 2027-01-04",
-        "2026-12-31T14:59:59Z, 2027-01-04",
-        "2026-12-31T15:00:00Z, 2027-02-01",
+        "2026-12-31T23:59:59Z, 2027-01-04",
+        "2027-01-01T00:00:00Z, 2027-02-01",
     })
-    @DisplayName("작성 시각은 KST 로 본다 — 연말을 넘긴다")
-    void followingUsesSeoulCalendar(String writtenAt, String firstDay) {
+    @DisplayName("작성 시각은 UTC 로 본다 — 연말을 넘긴다")
+    void followingUsesUtcCalendar(String writtenAt, String firstDay) {
         assertThat(ClubPeriod.following(Instant.parse(writtenAt)).firstDay())
                 .isEqualTo(LocalDate.parse(firstDay));
     }

@@ -428,12 +428,11 @@ public class Study extends BaseEntity {
                 : StudyMeeting.clubMonthOf(startAt);
     }
 
-    /** 다음 기수의 시작일 — 이 기수 마지막 진행일의 다음 날(KST). 종료일이 없으면 null. */
+    /** 다음 기수의 시작일 — 이 기수 마지막 진행일의 다음 날(UTC). 종료일이 없으면 null. */
     private LocalDate nextCohortStartDay() {
         return endAt == null
                 ? null
-                : LocalDate.ofInstant(endAt.minusMillis(1), MeetingSchedule.DEFAULT_ZONE)
-                        .plusDays(1);
+                : LocalDate.ofInstant(endAt.minusMillis(1), ClubPeriod.ZONE).plusDays(1);
     }
 
     /** 다음 기수의 달 — 시작일의 달. 종료일을 당겨 이번 기수와 같은 달에 시작하면 그다음 달이다. */
@@ -484,13 +483,12 @@ public class Study extends BaseEntity {
                 .build();
     }
 
-    /** 다음 기수의 모집 마감 — 다음 기수 시작 전날 23:59:59(KST). 종료일이 없으면 null. */
+    /** 다음 기수의 모집 마감 — 다음 기수 시작 전날 23:59:59(UTC). 종료일이 없으면 null. */
     public Instant nextCohortRecruitDeadline() {
         LocalDate day = nextCohortStartDay();
         return day == null
                 ? null
-                : TimeZoneFormatService.endOfDay(
-                        day.minusDays(1), MeetingSchedule.DEFAULT_ZONE.getId());
+                : TimeZoneFormatService.endOfDay(day.minusDays(1), ClubPeriod.ZONE.getId());
     }
 
     /** 신청할 때 「일정 참여 확인」을 받는가. 클럽은 모임 시각이 없어 묻지 않는다 (POL-0012). */

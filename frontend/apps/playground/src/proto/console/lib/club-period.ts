@@ -1,5 +1,3 @@
-import { seoulDay } from '@studyclub/ui';
-
 import { isoDay, monthOf, nextMonth, type Month } from './clubs';
 
 /**
@@ -23,9 +21,9 @@ function cohortEnd(month: Month): string {
   return addDays(isoDay(after, firstMonday(after)), -1);
 }
 
-/** 첫 기수 — 작성일(KST) 다음 달 첫 월요일부터. 캡틴이 날짜를 고칠 수 있는 기본값이다. */
+/** 첫 기수 — UTC+0 의 오늘 기준 다음 달 첫 월요일부터. 캡틴이 날짜를 고칠 수 있는 기본값이다. */
 export function firstCohortPeriod(now = new Date()): { startAt: string; endAt: string } {
-  const month = nextMonth(monthOf(seoulDay(now)));
+  const month = nextMonth(monthOf(now.toISOString().slice(0, 10)));
   return { startAt: isoDay(month, firstMonday(month)), endAt: cohortEnd(month) };
 }
 

@@ -1,4 +1,4 @@
-import { seoulDay } from '@studyclub/ui';
+import { clubDay } from '@studyclub/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
@@ -49,7 +49,7 @@ export function useClubCohorts(programId: number, programTitle: string, enabled 
     select: (items) =>
       items
         .flatMap((s) =>
-          s.startAt ? [{ studyId: s.studyId, month: s.cohortMonth ?? seoulDay(s.startAt).slice(0, 7) }] : [],
+          s.startAt ? [{ studyId: s.studyId, month: s.cohortMonth ?? clubDay(s.startAt).slice(0, 7) }] : [],
         )
         .sort((a, b) => a.month.localeCompare(b.month)),
     enabled,

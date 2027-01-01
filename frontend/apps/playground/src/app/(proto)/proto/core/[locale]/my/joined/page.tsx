@@ -13,6 +13,7 @@ import { StudyFeedbackButton } from '@core/components/StudyFeedbackButton';
 import { meetingWindow, meetingsOf } from '@core/lib/attendance';
 import { bookScore, myAttendanceBook, type MyAttendanceBook } from '@core/lib/attendance-book';
 import { getUser, needsProfileBackfill } from '@core/lib/auth';
+import { calendarClubOnly } from '@core/lib/calendar';
 import { type Locale } from '@core/lib/content';
 import { t } from '@core/lib/i18n';
 import {
@@ -183,7 +184,7 @@ function WeekStrip({
             {locale === 'ko' ? '내 시간대: ' : 'My time zone: '}
             {scheduleZoneTitle(wallTz, locale)}
           </p>
-          {!needsProfileBackfill(getUser()) && (
+          {!needsProfileBackfill(getUser()) && !calendarClubOnly(studies) && (
             <Suspense fallback={null}>
               <CalendarSubscription studies={studies} locale={locale} />
             </Suspense>

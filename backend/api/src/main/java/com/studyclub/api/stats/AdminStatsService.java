@@ -22,8 +22,10 @@ import com.studyclub.domain.account.Account;
 import com.studyclub.domain.account.AccountRepository;
 import com.studyclub.domain.participant.StudyParticipant;
 import com.studyclub.domain.participant.StudyParticipantRepository;
+import com.studyclub.domain.study.ClubPeriod;
 import com.studyclub.domain.study.Study;
 import com.studyclub.domain.study.StudyCategory;
+import com.studyclub.domain.study.StudyKind;
 import com.studyclub.domain.study.StudyRepository;
 import com.studyclub.domain.study.StudyStatus;
 import java.time.DayOfWeek;
@@ -257,6 +259,7 @@ public class AdminStatsService {
                                                 study.studyId(),
                                                 study.programId(),
                                                 study.title(),
+                                                study.studyKind(),
                                                 null,
                                                 null,
                                                 null,
@@ -298,10 +301,16 @@ public class AdminStatsService {
                                                 s.studyId(),
                                                 s.programId(),
                                                 s.title(),
+                                                s.studyKind(),
                                                 s.recruitStatus(),
                                                 s.recruitDeadlineAt(),
                                                 TimeZoneFormatService.formatDeadline(
-                                                        s.recruitDeadlineAt(), zone.getId(), asOf),
+                                                        s.recruitDeadlineAt(),
+                                                        // 클럽의 날짜는 조회자와 상관없이 UTC+0 이다
+                                                        s.studyKind() == StudyKind.CLUB
+                                                                ? ClubPeriod.ZONE.getId()
+                                                                : zone.getId(),
+                                                        asOf),
                                                 deadlineBadge(
                                                         studies.get(s.studyId()),
                                                         s.currentApplicants(),

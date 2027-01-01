@@ -173,7 +173,7 @@ describe('클럽 「다음 달 기수 만들기」 (ST-021)', () => {
     expect(help).toHaveTextContent(
       '한 줄 소개 · 상세 설명 · 카테고리 · 신청 폼 · 디스코드 · 자료실을 이번 기수에서 가져옵니다.',
     );
-    expect(help).toHaveTextContent('썸네일 · 진행 일정 · 모집 시간대는 가져오지 않습니다.');
+    expect(help).toHaveTextContent('썸네일 · 진행 일정은 가져오지 않습니다.');
   });
 
   it('「출석 탭으로」는 창을 닫고 출석 탭으로 간다', async () => {

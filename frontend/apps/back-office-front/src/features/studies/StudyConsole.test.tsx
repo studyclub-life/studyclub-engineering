@@ -83,11 +83,11 @@ it('진행 일정 아래에 서버가 준 마지막 진행일을 보인다 — �
 });
 
 it.each([
-  ['STUDY', '2027-02-01까지', true],
-  ['CLUB', '2027-01-31까지', false],
-] as const)('%s 의 마지막 진행일: %s, 시간대를 바꾸면 빛남 %s', (studyKind, text, flashes) => {
-  // endDate 는 서버가 헤더 시간대로 준다(여기서는 서울보다 동쪽). 클럽은 서울 날짜를 보인다
-  renderConsole({ ...detail, studyKind, endAt: '2027-01-31T15:00:00Z', endDate: '2027-02-01' });
+  ['STUDY', '2027-02-01까지', '2027-02-01', true],
+  ['CLUB', '2027-01-31까지', '2027-01-31', false],
+] as const)('%s 의 마지막 진행일: %s (서버 endDate %s), 시간대를 바꾸면 빛남 %s', (studyKind, text, endDate, flashes) => {
+  // endDate 는 서버가 준다 — 스터디는 헤더 시간대, 클럽은 UTC 날짜
+  renderConsole({ ...detail, studyKind, endAt: '2027-02-01T00:00:00Z', endDate });
 
   act(() => markZoneChange());
 
@@ -194,6 +194,25 @@ it('정원 제한 없음은 배지로, 숫자 정원은 글자로 보인다', ()
   expect(screen.getByText('정원 20명')).not.toHaveClass('rounded-pill');
 });
 
+it('클럽의 모집 마감에는 시간대 이름을 붙이지 않는다', () => {
+  renderConsole({
+    ...detail,
+    studyKind: 'CLUB',
+    status: 'OPEN',
+    phase: 'RECRUITING',
+    recruitStatus: 'RECRUITING',
+    recruitDeadlineFormatted: {
+      localDate: '2026-12-31',
+      localTime: '23:59',
+      displayTimeZone: 'UTC',
+      abbreviation: 'UTC',
+      offsetLabel: 'UTC+00:00',
+    },
+  });
+
+  expect(screen.getByText('~2026-12-31 23:59')).toBeInTheDocument();
+});
+
 const emptyRoster = {
   studyId: 7,
   participantCount: 0,
@@ -238,4 +257,28 @@ it.each([403, 404])('캐시된 명단이 있어도 최신 신청자 조회가 %i
   await waitFor(() => expect(client.getQueryState(key)?.status).toBe('error'));
   expect(read).not.toHaveBeenCalled();
   expect(nav.replace).not.toHaveBeenCalled();
+});
+
+it('클럽에는 회고 탭이 없고 스터디에는 있다', () => {
+  renderConsole(detail);
+  expect(screen.getByRole('tab', { name: '회고' })).toBeInTheDocument();
+  cleanup();
+
+  renderConsole({ ...detail, studyKind: 'CLUB' });
+  expect(screen.queryByRole('tab', { name: '회고' })).not.toBeInTheDocument();
+});
+
+it('클럽을 tab=retro 주소로 열면 정보 탭을 보이고 회고를 부르지 않는다', () => {
+  nav.query = 'tab=retro';
+  renderConsole({ ...detail, studyKind: 'CLUB' });
+
+  expect(screen.getByRole('tab', { name: '정보' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.queryByText('회고를 불러오는 중입니다.')).not.toBeInTheDocument();
+  expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('/retros'))).toEqual([]);
+});
+
+it('스터디는 tab=retro 주소로 회고 탭이 열린다', () => {
+  nav.query = 'tab=retro';
+  renderConsole(detail);
+  expect(screen.getByRole('tab', { name: '회고' })).toHaveAttribute('aria-selected', 'true');
 });

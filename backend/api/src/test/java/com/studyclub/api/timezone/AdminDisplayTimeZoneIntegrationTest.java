@@ -91,8 +91,8 @@ class AdminDisplayTimeZoneIntegrationTest {
         body.put("oneLineSummary", "소개");
         body.put("category", "DATA");
         body.put("recruitDeadline", deadline.toString());
-        body.put("programTitle", "클럽");
-        body.put("studyKind", "CLUB");
+        // 클럽의 날짜는 헤더와 상관없이 UTC 라 일반 스터디로 본다
+        body.put("studyKind", "STUDY");
         body.put("startAt", "2099-01-01");
         body.put("endAt", "2099-01-31");
         var created =

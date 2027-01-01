@@ -178,7 +178,7 @@ public class AdminStudyController {
 
     @Operation(
             summary = "새 클럽 첫 기수의 기본 진행 기간",
-            description = "ADMIN만 호출 가능. 작성 시각(KST) 다음 달의 클럽 기간 (POL-0012 「기수 기간」).")
+            description = "ADMIN만 호출 가능. 작성 시각(UTC) 다음 달의 클럽 기간 (POL-0012 「기수 기간」).")
     @GetMapping("/club-period")
     public ClubPeriodResponse clubPeriod(Authentication authentication) {
         studyCaptainGuard.assertCaptain((Long) authentication.getPrincipal(), "스터디 등록 권한이 없습니다.");

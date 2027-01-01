@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from 'react';
 
-import { DayAttendanceBoard, MonthStepper, rosterLabels, seoulDay, toDayBoard, toDayUpdates, toast } from '@studyclub/ui';
+import { DayAttendanceBoard, MonthStepper, clubDay, rosterLabels, toDayBoard, toDayUpdates, toast } from '@studyclub/ui';
 
 import { useApplicationForm } from '@/features/application-form/queries';
 import { useGroupAttendance, useSaveAttendance } from '@/features/attendance/api';
@@ -23,8 +23,8 @@ export function ClubAttendanceTab({
   detail: ApiStudyDetail;
   onDirtyChange: (dirty: boolean) => void;
 }) {
-  const today = seoulDay(new Date());
-  const ownMonth = detail.cohortMonth ?? (detail.startAt ? seoulDay(detail.startAt) : today).slice(0, 7);
+  const today = clubDay(new Date());
+  const ownMonth = detail.cohortMonth ?? (detail.startAt ? clubDay(detail.startAt) : today).slice(0, 7);
   const [month, setMonth] = useState(ownMonth);
   const cohorts = useClubCohorts(detail.programId, detail.programTitle).data;
   const months = cohorts?.some((c) => c.month === ownMonth)

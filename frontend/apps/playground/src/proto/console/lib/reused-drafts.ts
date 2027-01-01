@@ -3,6 +3,7 @@ import type { Study } from '@studyclub/types';
 import { lifecycleState, todayISO } from '@studyclub/utils';
 
 import type { StudyFormValues } from '../components/StudyForm';
+import { CLUB_ZONE } from '@/proto/lib/club-zone';
 
 const key = 'playground.study-reuse.drafts.v1';
 
@@ -50,7 +51,7 @@ export function updateReusedDraft(study: Study) {
 /** 폼 값 → 저장본에 덮어쓸 필드. 등록과 정보 탭 저장이 같이 쓴다. */
 export async function draftFields(form: StudyFormValues, zone: string) {
   const image = await persistThumbnail(form.thumbnail);
-  const deadline = form.deadline ? zonedInstant(form.deadline, '23:59', zone) : undefined;
+  const deadline = form.deadline ? zonedInstant(form.deadline, '23:59', form.kind === 'club' ? CLUB_ZONE : zone) : undefined;
   deadline?.setUTCSeconds(59);
   const localized = (value: string) => ({ ko: value, en: value });
   return {

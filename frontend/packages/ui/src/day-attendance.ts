@@ -15,7 +15,12 @@ export function monthDays(month: string): string[] {
   return Array.from({ length: last }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`);
 }
 
-/** 그 시각의 한국 날짜 「YYYY-MM-DD」 — 클럽 기수의 날짜는 KST 다. */
+/** 그 시각의 UTC 날짜 「YYYY-MM-DD」 — 클럽 기수의 날짜는 UTC+0 이다 (POL-0012). */
+export function clubDay(at: Date | string): string {
+  return new Date(at).toISOString().slice(0, 10);
+}
+
+/** 그 시각의 한국 날짜 「YYYY-MM-DD」 — 클럽 밖에서 서울 날짜가 필요할 때 쓴다. */
 export function seoulDay(at: Date | string): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date(at));
 }
@@ -73,7 +78,7 @@ export function setDayCell(
 
 /* ── 출석 명부 응답 ↔ 날짜 판 ───────────────────────────────────────────
  * 백오피스(`/api/admin/…/attendances`)와 사용자 사이트(`/api/me/…/attendances`)가 같은 모양이라 여기 한 벌만 둔다.
- * 클럽 기수는 날마다 회차가 하나라 회차의 날(`date`, 없으면 `scheduledAt` 의 KST 날짜)이 곧 열이다 (specs/club-cohort 「출석」). */
+ * 클럽 기수는 날마다 회차가 하나라 회차의 날(`date`, 없으면 `scheduledAt` 의 UTC 날짜)이 곧 열이다 (specs/club-cohort 「출석」). */
 
 type ApiStatus = 'PRESENT' | 'LATE' | 'ABSENT' | 'EXCUSED';
 
@@ -110,7 +115,7 @@ const TO_API: Record<DayAttendanceStatus, ApiStatus> = {
  * `days` 는 날 → 회차 ID(저장할 때 되짚는다).
  */
 export function toDayBoard(res: DayRosterResponse, today: string) {
-  const dayOf = new Map(res.meetings.map((m) => [m.id, m.date ?? seoulDay(m.scheduledAt)]));
+  const dayOf = new Map(res.meetings.map((m) => [m.id, m.date ?? clubDay(m.scheduledAt)]));
   const days = new Map(res.meetings.map((m) => [dayOf.get(m.id)!, m.id]));
   const book: DayAttendanceBook = {};
   const members = res.participants.map((p) => {
@@ -125,7 +130,7 @@ export function toDayBoard(res: DayRosterResponse, today: string) {
       id,
       name: p.displayName,
       extras: p.rosterAnswers ?? [],
-      ...(p.leftAt && { leftOn: seoulDay(p.leftAt) }),
+      ...(p.leftAt && { leftOn: clubDay(p.leftAt) }),
       serverRate: p.attendanceRate,
     };
   });

@@ -10,7 +10,7 @@ import com.studyclub.domain.application.StudyApplicationRepository;
 import com.studyclub.domain.participant.StudyParticipant;
 import com.studyclub.domain.participant.StudyParticipantJoined;
 import com.studyclub.domain.participant.StudyParticipantRepository;
-import com.studyclub.domain.study.MeetingSchedule;
+import com.studyclub.domain.study.ClubPeriod;
 import com.studyclub.domain.study.Study;
 import com.studyclub.domain.study.StudyGroup;
 import com.studyclub.domain.study.StudyGroupRepository;
@@ -101,7 +101,7 @@ public class AdminNextCohortService {
                                         new BusinessException(
                                                 ErrorCode.NOT_FOUND, "스터디 프로그램을 찾을 수 없습니다."));
         Study next = current.nextClubCohort(program.getStudyKind(), program.getTitle(), accountId);
-        ZoneId zone = MeetingSchedule.DEFAULT_ZONE;
+        ZoneId zone = ClubPeriod.ZONE;
         return new NextCohortPreviewResponse(
                 LocalDate.ofInstant(next.getStartAt(), zone),
                 LocalDate.ofInstant(next.getEndAt().minusMillis(1), zone),

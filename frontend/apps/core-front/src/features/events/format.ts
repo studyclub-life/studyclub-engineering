@@ -4,7 +4,7 @@ import { formattingZone } from '@studyclub/utils';
 import type { EventLocalTime } from './response-schema';
 import { zoneAbbreviation } from '@/features/schedule/timezone';
 
-export function formatEventInstant(iso: string, timeZone: string, locale: Locale): string {
+export function formatEventInstant(iso: string, timeZone: string, locale: Locale, withZone = true): string {
   const at = new Date(iso);
   if (!Number.isFinite(at.getTime())) return iso;
   const loc = locale === 'ko' ? 'ko-KR' : 'en-US';
@@ -17,7 +17,7 @@ export function formatEventInstant(iso: string, timeZone: string, locale: Locale
     minute: '2-digit',
     hourCycle: 'h23',
   }).format(at);
-  return `${formatted} ${zoneAbbreviation(timeZone, at)}`;
+  return withZone ? `${formatted} ${zoneAbbreviation(timeZone, at)}` : formatted;
 }
 
 export function scheduleClock(time: EventLocalTime): string {

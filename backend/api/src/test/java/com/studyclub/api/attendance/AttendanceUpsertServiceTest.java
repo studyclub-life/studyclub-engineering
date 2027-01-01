@@ -19,6 +19,7 @@ import com.studyclub.domain.participant.ParticipantRole;
 import com.studyclub.domain.participant.ParticipantStatus;
 import com.studyclub.domain.participant.StudyParticipant;
 import com.studyclub.domain.participant.StudyParticipantRepository;
+import com.studyclub.domain.study.ClubPeriod;
 import com.studyclub.domain.study.Study;
 import com.studyclub.domain.study.StudyGroup;
 import com.studyclub.domain.study.StudyGroupRepository;
@@ -27,7 +28,6 @@ import com.studyclub.domain.study.StudyMeetingRepository;
 import com.studyclub.domain.study.StudyRepository;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
@@ -201,7 +201,7 @@ class AttendanceUpsertServiceTest {
     void 클럽_기수_미래_회차에_EXCUSED_아닌_출석은_400() {
         givenClubCohort();
         givenGroupBelongsToStudy();
-        givenMeetingInClubCohort(tomorrowKstMidnight());
+        givenMeetingInClubCohort(tomorrowUtcMidnight());
         when(studyParticipantRepository.findByIdInAndStudyId(any(), eq(STUDY_ID)))
                 .thenReturn(List.of(stubParticipant()));
 
@@ -225,7 +225,7 @@ class AttendanceUpsertServiceTest {
     void 클럽_기수_미래_회차에_EXCUSED는_허용() {
         givenClubCohort();
         givenGroupBelongsToStudy();
-        givenMeetingInClubCohort(tomorrowKstMidnight());
+        givenMeetingInClubCohort(tomorrowUtcMidnight());
         when(studyParticipantRepository.findByIdInAndStudyId(any(), eq(STUDY_ID)))
                 .thenReturn(List.of(stubParticipant()));
 
@@ -250,7 +250,7 @@ class AttendanceUpsertServiceTest {
     void 클럽_기수_미래_회차에_null은_허용() {
         givenClubCohort();
         givenGroupBelongsToStudy();
-        givenMeetingInClubCohort(tomorrowKstMidnight());
+        givenMeetingInClubCohort(tomorrowUtcMidnight());
         when(studyParticipantRepository.findByIdInAndStudyId(any(), eq(STUDY_ID)))
                 .thenReturn(List.of(stubParticipant()));
 
@@ -272,12 +272,7 @@ class AttendanceUpsertServiceTest {
         givenClubCohort();
         givenGroupBelongsToStudy();
         // meeting: 어제 — 미래 회차 규칙은 걸리지 않는다
-        Instant yesterdayKst =
-                LocalDate.now(ZoneId.of("Asia/Seoul"))
-                        .minusDays(1)
-                        .atStartOfDay(ZoneId.of("Asia/Seoul"))
-                        .toInstant();
-        givenMeetingInClubCohort(yesterdayKst);
+        givenMeetingInClubCohort(yesterdayUtcMidnight());
         // participant: 2일 전 참여 중단 → 어제 회차는 중단 뒤
         Instant twoDaysAgo = Instant.now().minus(2, ChronoUnit.DAYS);
         StudyParticipant withdrawnParticipant =
@@ -314,7 +309,7 @@ class AttendanceUpsertServiceTest {
     void 클럽_기수_시작_전_날에_저장하면_400() {
         givenClubCohort();
         givenGroupBelongsToStudy();
-        StudyMeeting meeting = givenMeetingInClubCohort(yesterdayKstMidnight());
+        StudyMeeting meeting = givenMeetingInClubCohort(yesterdayUtcMidnight());
         when(meeting.isBeforeCohortStart(any())).thenReturn(true);
         when(studyParticipantRepository.findByIdInAndStudyId(any(), eq(STUDY_ID)))
                 .thenReturn(List.of(stubParticipant()));
@@ -339,7 +334,7 @@ class AttendanceUpsertServiceTest {
     void 클럽_기수_시작_전_날에_null은_허용() {
         givenClubCohort();
         givenGroupBelongsToStudy();
-        StudyMeeting meeting = givenMeetingInClubCohort(yesterdayKstMidnight());
+        StudyMeeting meeting = givenMeetingInClubCohort(yesterdayUtcMidnight());
         // 지우기는 시작 전 날인지 묻지 않고 통과한다 — 판정이 true 여도 막지 않음을 보이려고 남겨 둔다
         lenient().when(meeting.isBeforeCohortStart(any())).thenReturn(true);
         when(studyParticipantRepository.findByIdInAndStudyId(any(), eq(STUDY_ID)))
@@ -364,7 +359,7 @@ class AttendanceUpsertServiceTest {
         Study notStarted = studyRepository.findById(STUDY_ID).orElseThrow();
         when(notStarted.getStartAt()).thenReturn(Instant.now().plusSeconds(10L * 86400));
         givenGroupBelongsToStudy();
-        givenMeetingInClubCohort(tomorrowKstMidnight());
+        givenMeetingInClubCohort(tomorrowUtcMidnight());
         when(studyParticipantRepository.findByIdInAndStudyId(any(), eq(STUDY_ID)))
                 .thenReturn(List.of(stubParticipant()));
 
@@ -413,18 +408,16 @@ class AttendanceUpsertServiceTest {
         return meeting;
     }
 
-    private static Instant yesterdayKstMidnight() {
-        return LocalDate.now(ZoneId.of("Asia/Seoul"))
+    // 클럽의 회차와 「오늘」은 UTC 날짜다 — 다른 시간대로 만들면 돌리는 시각에 따라 날짜가 어긋난다
+    private static Instant yesterdayUtcMidnight() {
+        return LocalDate.now(ClubPeriod.ZONE)
                 .minusDays(1)
-                .atStartOfDay(ZoneId.of("Asia/Seoul"))
+                .atStartOfDay(ClubPeriod.ZONE)
                 .toInstant();
     }
 
-    private static Instant tomorrowKstMidnight() {
-        return LocalDate.now(ZoneId.of("Asia/Seoul"))
-                .plusDays(1)
-                .atStartOfDay(ZoneId.of("Asia/Seoul"))
-                .toInstant();
+    private static Instant tomorrowUtcMidnight() {
+        return LocalDate.now(ClubPeriod.ZONE).plusDays(1).atStartOfDay(ClubPeriod.ZONE).toInstant();
     }
 
     private void givenStudyExists() {

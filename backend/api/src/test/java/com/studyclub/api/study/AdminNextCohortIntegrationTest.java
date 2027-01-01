@@ -67,7 +67,7 @@ class AdminNextCohortIntegrationTest {
         }
     }
 
-    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
+    private static final ZoneId UTC = ZoneId.of("UTC");
     private static final Long ADMIN_ID = 8610L;
     private static final Long MEMBER_ID = 8611L;
     private static final AtomicLong ACCOUNT_SEQ = new AtomicLong(986_100L);
@@ -108,7 +108,7 @@ class AdminNextCohortIntegrationTest {
         assertThat(response.getHeaders().getLocation().getPath())
                 .isEqualTo("/api/admin/studies/" + nextId);
 
-        YearMonth next = YearMonth.now(KST).plusMonths(1);
+        YearMonth next = YearMonth.now(UTC).plusMonths(1);
         Map<String, Object> study =
                 jdbcTemplate.queryForMap(
                         "SELECT s.STATUS, s.TITLE, s.COHORT_MONTH, s.START_AT, s.END_AT, s.PROGRAM_ID,"
@@ -132,10 +132,10 @@ class AdminNextCohortIntegrationTest {
                         nextId);
         assertThat(instant(recruitment.get("RECRUIT_DEADLINE_AT")))
                 .isEqualTo(
-                        YearMonth.now(KST)
+                        YearMonth.now(UTC)
                                 .atEndOfMonth()
                                 .atTime(LocalTime.of(23, 59, 59))
-                                .atZone(KST)
+                                .atZone(UTC)
                                 .toInstant());
         assertThat(recruitment).containsEntry("RECRUITMENT_CAPACITY", 20);
         assertThat(recruitment.get("START_AT")).isNull();
@@ -410,7 +410,7 @@ class AdminNextCohortIntegrationTest {
     @DisplayName("클럽 시작일 수정 - 시작한 기수도 시작일을 기수 달 안으로 옮기는 것은 달이 그대로다")
     void moveStart_intoOwnCohortMonth() {
         Long studyId = ongoingClubCohort("당겨 시작한 기수");
-        YearMonth month = YearMonth.now(KST);
+        YearMonth month = YearMonth.now(UTC);
         moveCohort(studyId, month, month.minusMonths(1).atDay(25), month.plusMonths(1).atDay(1));
 
         var response = patchStudy(studyId, Map.of("startAt", month.atDay(1).toString()));
@@ -422,8 +422,8 @@ class AdminNextCohortIntegrationTest {
     private void moveCohort(Long studyId, YearMonth month, LocalDate start, LocalDate end) {
         jdbcTemplate.update(
                 "UPDATE STUDY SET START_AT = ?, END_AT = ?, COHORT_MONTH = ? WHERE ID = ?",
-                Timestamp.from(start.atStartOfDay(KST).toInstant()),
-                Timestamp.from(end.atStartOfDay(KST).toInstant()),
+                Timestamp.from(start.atStartOfDay(UTC).toInstant()),
+                Timestamp.from(end.atStartOfDay(UTC).toInstant()),
                 java.sql.Date.valueOf(month.atDay(1)),
                 studyId);
     }
@@ -473,9 +473,9 @@ class AdminNextCohortIntegrationTest {
                                 "studyKind",
                                 "CLUB",
                                 "startAt",
-                                YearMonth.now(KST).atDay(1).toString(),
+                                YearMonth.now(UTC).atDay(1).toString(),
                                 "endAt",
-                                LocalDate.now(KST).plusMonths(1).toString(),
+                                LocalDate.now(UTC).plusMonths(1).toString(),
                                 "driveUrl",
                                 "https://drive.example.test/club"));
         jdbcTemplate.update(
@@ -487,7 +487,7 @@ class AdminNextCohortIntegrationTest {
                         authenticated(ADMIN_ID, null),
                         Void.class);
         assertThat(publish.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
-        YearMonth month = YearMonth.now(KST);
+        YearMonth month = YearMonth.now(UTC);
         jdbcTemplate.update(
                 "UPDATE STUDY SET START_AT = ?, END_AT = ?, COHORT_MONTH = ? WHERE ID = ?",
                 Timestamp.from(firstMoment(month)),
@@ -498,7 +498,7 @@ class AdminNextCohortIntegrationTest {
     }
 
     private static YearMonth futureMonth() {
-        return YearMonth.now(KST).plusYears(1);
+        return YearMonth.now(UTC).plusYears(1);
     }
 
     private Long clubStartingAt(String title, LocalDate startDate) {
@@ -558,7 +558,7 @@ class AdminNextCohortIntegrationTest {
     }
 
     private static Instant firstMoment(YearMonth month) {
-        return month.atDay(1).atStartOfDay(KST).toInstant();
+        return month.atDay(1).atStartOfDay(UTC).toInstant();
     }
 
     private Long participant(Long studyId, ParticipantStatus status) {

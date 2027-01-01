@@ -334,7 +334,7 @@ function StatusTooltip({
   );
 }
 
-/** 클럽 기수의 진행 날짜는 누가 보든 서울 날짜라, 표시 시간대를 따르지 않고 빛나지도 않는다. */
+/** 클럽 기수의 진행 날짜는 누가 보든 UTC 날짜라, 표시 시간대를 따르지 않고 빛나지도 않는다. */
 function isClub(study: Study) {
   return study.kind === 'club' || study.program?.kind === 'club';
 }
@@ -469,7 +469,7 @@ export function StudiesTable({ list }: { list: StudyListData }) {
             <strong>운영 종료</strong>: 디스코드 채널 삭제 등 운영 마무리까지 끝난 상태입니다.
           </span>
           <span className='mt-2 block border-t border-border pt-2'>
-            {`모집·시작 날짜는 헤더 시간대 기준입니다 (${zoneLabel(displayTz, 'ko')})`}
+            {`스터디의 모집·시작 날짜는 헤더 시간대 기준입니다 (${zoneLabel(displayTz, 'ko')})`}
           </span>
           <span className='mt-1 block'>담당 캡틴은 스터디 상세의 신청자 탭에서 바꿉니다.</span>
         </HelpPopover>
@@ -575,12 +575,15 @@ export function StudiesTable({ list }: { list: StudyListData }) {
                       className='tnum whitespace-nowrap type-label-sm text-fg-secondary'
                       title={
                         s.recruitment?.deadline?.includes('T')
-                          ? formatInstant(s.recruitment.deadline, displayTz)
+                          ? isClub(s)
+                            ? // 클럽 화면에는 시간대를 안내하지 않는다 (POL-0012)
+                              new Date(s.recruitment.deadline).toISOString().slice(0, 16).replace('T', ' ')
+                            : formatInstant(s.recruitment.deadline, displayTz)
                           : undefined
                       }
                     >
-                      <ZoneValue when={Boolean(s.recruitment?.deadline)}>
-                        {displayDate(s.recruitment?.deadline, displayTz)}
+                      <ZoneValue when={!isClub(s) && Boolean(s.recruitment?.deadline)}>
+                        {displayDate(s.recruitment?.deadline, isClub(s) ? 'UTC' : displayTz)}
                       </ZoneValue>
                     </td>
                     <td>
@@ -600,7 +603,7 @@ export function StudiesTable({ list }: { list: StudyListData }) {
                     </td>
                     <td className='tnum whitespace-nowrap type-label-sm text-fg-secondary'>
                       <ZoneValue when={!isClub(s) && Boolean(s.startAt)}>
-                        {zonedDate(s.startAt, isClub(s) ? 'Asia/Seoul' : displayTz) ?? toISODate(s.date) ?? '미정'}
+                        {zonedDate(s.startAt, isClub(s) ? 'UTC' : displayTz) ?? toISODate(s.date) ?? '미정'}
                       </ZoneValue>
                     </td>
                     <td

@@ -17,8 +17,8 @@ import com.studyclub.domain.participant.StudyParticipantGroupMoveRepository;
 import com.studyclub.domain.participant.StudyParticipantRepository;
 import com.studyclub.domain.storage.StorageObject;
 import com.studyclub.domain.storage.StoragePurpose;
+import com.studyclub.domain.study.ClubPeriod;
 import com.studyclub.domain.study.GroupType;
-import com.studyclub.domain.study.MeetingSchedule;
 import com.studyclub.domain.study.MeetingSnapshot;
 import com.studyclub.domain.study.RecruitmentTimeZones;
 import com.studyclub.domain.study.Study;
@@ -142,21 +142,23 @@ public class StudyService {
         }
         Instant now = Instant.now();
         Study source = resolveCopySource(request, now);
+        // 클럽의 날짜(진행 시작일 · 종료일 · 모집 마감일)는 헤더 시간대가 아니라 UTC 로 읽는다 (POL-0012)
+        String periodZone =
+                request.studyKind() == StudyKind.CLUB ? ClubPeriod.ZONE.getId() : displayTimeZone;
         Instant recruitDeadline =
                 request.recruitDeadline() == null
                         ? null
-                        : request.recruitDeadline().toDeadline(displayTimeZone);
-        String periodZone =
-                request.studyKind() == StudyKind.CLUB
-                        ? MeetingSchedule.DEFAULT_ZONE.getId()
-                        : displayTimeZone;
+                        : request.recruitDeadline().toDeadline(periodZone);
         Instant startAt = request.startAt() == null ? null : request.startAt().toStart(periodZone);
         Instant endAt = request.endAt() == null ? null : request.endAt().toEnd(periodZone);
+        // 클럽은 무엇이 와도 「한국 미국 동시」로 저장한다 (POL-0012)
         RecruitmentTimeZones recruitmentTimeZones =
-                request.recruitmentTimeZones() == null
-                        ? RecruitmentTimeZones.UNSET
-                        : request.recruitmentTimeZones().toDomain();
-        Instant recruitDeadlineDayEnd = StudyDateInput.dayEndOf(recruitDeadline, displayTimeZone);
+                request.studyKind() == StudyKind.CLUB
+                        ? RecruitmentTimeZones.CLUB
+                        : request.recruitmentTimeZones() == null
+                                ? RecruitmentTimeZones.UNSET
+                                : request.recruitmentTimeZones().toDomain();
+        Instant recruitDeadlineDayEnd = StudyDateInput.dayEndOf(recruitDeadline, periodZone);
         // 저장 전에 어긴 필드를 모두 모아 한 번에 답한다 — 하나씩 답하면 고쳐 보낼 때마다 다음 오류가 나온다 (스펙 등록 400)
         List<String> violations = new ArrayList<>();
         if (recruitDeadline == null) {
@@ -621,22 +623,23 @@ public class StudyService {
     private void applyUpdate(Study study, StudyUpdateRequest request, String displayTimeZone) {
         Instant oldStartAt = study.getStartAt();
         Instant oldEndAt = study.getEndAt();
+        boolean club = studyRepository.isClub(study.getId());
+        String periodZone = club ? ClubPeriod.ZONE.getId() : displayTimeZone;
         Instant recruitDeadline =
                 request.recruitDeadline() == null
                         ? null
-                        : request.recruitDeadline().toDeadline(displayTimeZone);
-        String periodZone =
-                studyRepository.isClub(study.getId())
-                        ? MeetingSchedule.DEFAULT_ZONE.getId()
-                        : displayTimeZone;
+                        : request.recruitDeadline().toDeadline(periodZone);
         Instant startAt = request.startAt() == null ? null : request.startAt().toStart(periodZone);
         Instant endAt = request.endAt() == null ? null : request.endAt().toEnd(periodZone);
         RecruitmentTimeZones recruitmentTimeZones =
-                !request.recruitmentTimeZonesPresent()
-                        ? null
-                        : request.recruitmentTimeZones() == null
-                                ? RecruitmentTimeZones.UNSET
-                                : request.recruitmentTimeZones().toDomain();
+                club
+                        // 클럽은 저장할 때마다 「한국 미국 동시」다 — 보낸 값과 저장돼 있던 값을 보지 않는다 (POL-0012)
+                        ? RecruitmentTimeZones.CLUB
+                        : !request.recruitmentTimeZonesPresent()
+                                ? null
+                                : request.recruitmentTimeZones() == null
+                                        ? RecruitmentTimeZones.UNSET
+                                        : request.recruitmentTimeZones().toDomain();
         if (request.title() != null && request.title().isBlank()) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "title: 제목을 입력하세요.");
         }
@@ -695,7 +698,7 @@ public class StudyService {
             study.changePeriod(
                     request.startAtPresent() ? startAt : study.getStartAt(),
                     request.endAtPresent() ? endAt : study.getEndAt(),
-                    StudyDateInput.dayEndOf(deadline, displayTimeZone),
+                    StudyDateInput.dayEndOf(deadline, periodZone),
                     recruitDeadline != null,
                     Instant.now());
         }

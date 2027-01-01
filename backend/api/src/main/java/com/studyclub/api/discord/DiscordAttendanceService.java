@@ -47,7 +47,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>화면에서 찍는 경로({@code AttendanceUpsertService})와 같은 테이블을 쓰지만 진입점이 다르다 — 회차를 호출자가 고르지 않고 여기서 판정하며,
  * 인증도 JWT 가 아니라 서비스 키다.
  *
- * <p><b>기수도 요청이 정하지 않는다.</b> 연결은 프로그램에 걸려 있다. 클럽은 그날(KST)이 속한 달({@code COHORT_MONTH})의 기수에, 스터디는
+ * <p><b>기수도 요청이 정하지 않는다.</b> 연결은 프로그램에 걸려 있다. 클럽은 그날(UTC)이 속한 달({@code COHORT_MONTH})의 기수에, 스터디는
  * 프로그램의 하나뿐인 기수에 찍는다.
  *
  * <p><b>반은 요청이 정하지 않는다.</b> 봇은 카테고리 ID 하나만 보내고 반이 여러 개라도 공부방(보이스)은 하나라, 어느 채널에서 쳤는지로는 반을 가를 수 없다.

@@ -19,6 +19,10 @@ public record RecruitmentTimeZones(RecruitmentTimeZoneMode mode, List<String> zo
     public static final RecruitmentTimeZones UNSET =
             new RecruitmentTimeZones(RecruitmentTimeZoneMode.UNSET, List.of());
 
+    /** 클럽은 항상 「한국 미국 동시」로 모집한다 — 고를 수 없다 (POL-0012). */
+    public static final RecruitmentTimeZones CLUB =
+            new RecruitmentTimeZones(RecruitmentTimeZoneMode.ALL, List.of());
+
     public RecruitmentTimeZones {
         if (mode == null) {
             throw invalid("mode 는 unset · all · selected 중 하나여야 합니다.");

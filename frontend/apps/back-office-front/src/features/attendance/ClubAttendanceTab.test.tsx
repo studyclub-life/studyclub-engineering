@@ -9,9 +9,9 @@ import { ClubAttendanceTab } from '@/features/attendance/ClubAttendanceTab';
 import type { ApiAttendance } from '@/features/attendance/repository';
 import type { ApiStudyDetail } from '@/features/studies/types';
 
-// 오늘은 2026-12-03(KST). 클럽 기수 회차는 그 날 0시(KST) = 전날 15:00Z
+// 오늘은 2026-12-03(UTC). 클럽 기수 회차는 그 날 0시(UTC)
 const NOW = new Date('2026-12-03T03:00:00Z');
-const meetingAt = (day: number) => new Date(Date.UTC(2026, 11, day - 1, 15)).toISOString();
+const meetingAt = (day: number) => new Date(Date.UTC(2026, 11, day)).toISOString();
 
 const detail = {
   id: 130,
@@ -27,7 +27,7 @@ function roster(): ApiAttendance & {
 } {
   return {
     study: { id: 130, title: '얼리버드', participantCount: 3, totalMeetings: 31, avgAttendanceRate: 0.75 },
-    // 날마다 회차 하나. 1일만 `date` 를 싣고 나머지는 scheduledAt 의 KST 날짜로 읽는다
+    // 날마다 회차 하나. 1일만 `date` 를 싣고 나머지는 scheduledAt 의 UTC 날짜로 읽는다
     meetings: Array.from({ length: 31 }, (_, i) => ({
       id: 1000 + i + 1,
       scheduledAt: meetingAt(i + 1),
@@ -92,7 +92,7 @@ function stubFetch() {
       if (url.includes('/api/admin/studies?'))
         return json({
           items: [
-            { studyId: 120, programId: 9, startAt: new Date(Date.UTC(2026, 9, 31, 15)).toISOString() },
+            { studyId: 120, programId: 9, startAt: new Date(Date.UTC(2026, 10, 1)).toISOString() },
             { studyId: 130, programId: 9, startAt: meetingAt(1) },
             // 이름이 같은 다른 클럽은 거른다
             { studyId: 777, programId: 4, startAt: meetingAt(1) },
@@ -155,7 +155,7 @@ afterEach(() => {
 });
 
 describe('응답 ↔ 날짜 판', () => {
-  it('회차의 날(date, 없으면 KST 날짜)이 열이고 오지 않은 날의 결석은 비운다', () => {
+  it('회차의 날(date, 없으면 UTC 날짜)이 열이고 오지 않은 날의 결석은 비운다', () => {
     const { book, days, members } = toDayBoard(roster(), '2026-12-03');
     expect(book['1']).toEqual({ '2026-12-01': 'present', '2026-12-02': 'late' });
     expect(days.get('2026-12-31')).toBe(1031);
@@ -187,7 +187,7 @@ describe('응답 ↔ 날짜 판', () => {
 
 describe('출석 탭(클럽 기수)', () => {
   it('기수의 달은 시작일이 아니라 cohortMonth 다 — 3월 21일에 시작한 4월 기수', async () => {
-    mount({ ...detail, startAt: '2027-03-20T15:00:00Z', cohortMonth: '2027-04' });
+    mount({ ...detail, startAt: '2027-03-21T00:00:00Z', cohortMonth: '2027-04' });
     expect(await screen.findByText('2027년 4월')).toBeInTheDocument();
   });
 

@@ -14,6 +14,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
@@ -325,7 +326,7 @@ class AdminStudyCrudIntegrationTest {
     @Test
     @DisplayName("성공(모집 시간대) - 등록 때 고른 지역을 정본 ID 로 저장하고 상세가 라벨과 함께 준다")
     void createSavesRecruitmentTimeZones() {
-        Map<String, Object> body = new HashMap<>(createBody("모집 시간대 등록"));
+        Map<String, Object> body = studyBody("모집 시간대 등록");
         body.put(
                 "recruitmentTimeZones",
                 Map.of("mode", "selected", "zones", List.of("US/Pacific", "Asia/Seoul")));
@@ -350,7 +351,7 @@ class AdminStudyCrudIntegrationTest {
     @Test
     @DisplayName("성공(모집 시간대) - 안 고르면 unset(미정)이다. 일정 문구로 추정하지 않는다")
     void createWithoutRecruitmentTimeZonesIsUnset() {
-        Map<String, Object> body = new HashMap<>(createBody("모집 시간대 미정"));
+        Map<String, Object> body = studyBody("모집 시간대 미정");
         body.put("schedule", "매주 목 20:00 KST");
         Long studyId = createStudy(body);
 
@@ -370,7 +371,7 @@ class AdminStudyCrudIntegrationTest {
                         Map.of("mode", "selected", "zones", List.of()),
                         Map.of("mode", "all", "zones", List.of("Asia/Seoul")),
                         Map.of("mode", "both", "zones", List.of()))) {
-            Map<String, Object> body = new HashMap<>(createBody("모집 시간대 오류"));
+            Map<String, Object> body = new HashMap<>(studyBody("모집 시간대 오류"));
             body.put("recruitmentTimeZones", value);
 
             var response = exchange(HttpMethod.POST, "/api/admin/studies", ADMIN_ID, body);
@@ -383,7 +384,7 @@ class AdminStudyCrudIntegrationTest {
     @Test
     @DisplayName("성공(모집 시간대) - 수정으로 바꾸고, 키를 빼면 유지하고, null 이면 미정으로 되돌린다")
     void updateChangesRecruitmentTimeZones() {
-        Long studyId = createStudy("모집 시간대 수정");
+        Long studyId = createStudy(studyBody("모집 시간대 수정"));
         String url = "/api/admin/studies/" + studyId;
 
         assertThat(
@@ -480,6 +481,7 @@ class AdminStudyCrudIntegrationTest {
         String deadlineDate = LocalDate.now().plusDays(30).toString();
         Map<String, Object> body = new HashMap<>(createBody("날짜 입력 기본"));
         body.put("recruitDeadline", deadlineDate);
+        body.put("studyKind", "STUDY"); // 클럽의 날짜는 늘 UTC 다
 
         Long studyId = createStudy(body);
 
@@ -651,7 +653,8 @@ class AdminStudyCrudIntegrationTest {
         Map<String, Object> body = new HashMap<>(createBody(title));
         body.put("recruitDeadline", LocalDate.now().minusDays(2).toString());
         body.put("capacity", 0);
-        body.put("endAt", LocalDate.now().minusDays(1).toString());
+        // 클럽의 종료일은 UTC 날짜로 읽는다
+        body.put("endAt", LocalDate.now(ZoneOffset.UTC).minusDays(1).toString());
 
         var response = exchange(HttpMethod.POST, "/api/admin/studies", ADMIN_ID, body);
 
@@ -781,7 +784,7 @@ class AdminStudyCrudIntegrationTest {
                         HttpMethod.PATCH,
                         url,
                         ADMIN_ID,
-                        Map.of("endAt", LocalDate.now().minusDays(1).toString()));
+                        Map.of("endAt", LocalDate.now(ZoneOffset.UTC).minusDays(1).toString()));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat((String) response.getBody().get("errorMessage"))
@@ -921,6 +924,14 @@ class AdminStudyCrudIntegrationTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         String path = response.getHeaders().getLocation().getPath();
         return Long.parseLong(path.substring(path.lastIndexOf('/') + 1));
+    }
+
+    /** 일반 스터디 — 모집 시간대를 고른 대로 저장한다 (클럽은 「한국 미국 동시」 고정). */
+    private static Map<String, Object> studyBody(String title) {
+        Map<String, Object> body = new HashMap<>(createBody(title));
+        body.put("studyKind", "STUDY");
+        body.remove("programTitle");
+        return body;
     }
 
     private static Map<String, Object> createBody(String title) {

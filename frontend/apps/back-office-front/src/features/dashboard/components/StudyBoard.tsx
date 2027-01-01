@@ -142,12 +142,18 @@ function BoardRows({
   );
 }
 
+/** 마감 툴팁. 클럽 화면에는 시간대를 안내하지 않는다 (POL-0012). */
+function deadlineTitle({ studyKind, recruitDeadlineFormatted: at }: ApiStudyBoardItem) {
+  if (!at) return undefined;
+  return studyKind === 'CLUB' ? `${at.localDate} ${at.localTime}` : formattedTimeLabel(at);
+}
+
 /** 마감 칸 — 문구는 서버의 표시 코드로 고르고, 날짜·D-N 은 응답의 시간대로 적는다. */
 function DeadlineCell({ item, asOf, timeZone }: { item: ApiStudyBoardItem; asOf: string; timeZone: string }) {
   const { text, tone } = deadlineLabel(item, asOf, timeZone);
   return (
     <span
-      title={item.recruitDeadlineFormatted ? formattedTimeLabel(item.recruitDeadlineFormatted) : undefined}
+      title={deadlineTitle(item)}
       className={`tnum shrink-0 whitespace-nowrap text-right type-label-lg ${DEADLINE_TONE[tone]}`}
     >
       <ZoneValue when={Boolean(item.recruitDeadlineAt)}>{text}</ZoneValue>
