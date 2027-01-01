@@ -43,6 +43,12 @@ export function upcomingCalendarEvents(studies: Study[], locale: Locale, now = D
   return events;
 }
 
+/** 참여 중인 것이 클럽뿐이면 연동 버튼을 두지 않는다. 스터디에도 참여하면 그대로다 (POL-0012) */
+export function calendarClubOnly(studies: Study[]) {
+  const live = studies.filter((study) => lifeStatus(study) !== 'ended');
+  return live.length > 0 && live.every(isClub);
+}
+
 export function calendarSummary(studies: Study[], locale: Locale, subscribed: boolean, now = Date.now()) {
   const included = studies.filter((study) => !isClub(study) && lifeStatus(study) !== 'ended');
   const en = locale === 'en';
