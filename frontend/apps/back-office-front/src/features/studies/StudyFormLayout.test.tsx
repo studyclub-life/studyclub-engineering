@@ -74,12 +74,17 @@ describe('스터디 입력 폼', () => {
   });
 
   it('진행 시작일 달력은 킥오프 전날을 막고 당일은 고를 수 있다', () => {
-    render(<Harness initial={{ kickoffAt: '2027-01-14' }} />);
+    // 달력은 오늘의 달이나 그 뒤를 연다 — 고정한 날짜는 지나면 칸이 없다
+    const today = new Date();
+    const kickoff = new Date(today.getFullYear(), today.getMonth() + 1, 14);
+    const year = kickoff.getFullYear();
+    const month = kickoff.getMonth() + 1;
+    render(<Harness initial={{ kickoffAt: `${year}-${String(month).padStart(2, '0')}-14` }} />);
 
     fireEvent.click(screen.getByRole('button', { name: '진행 시작일 달력 열기' }));
 
-    expect(screen.getByRole('button', { name: /2027년 1월 13일/ })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /2027년 1월 14일/ })).toBeEnabled();
+    expect(screen.getByRole('button', { name: new RegExp(`${year}년 ${month}월 13일`) })).toBeDisabled();
+    expect(screen.getByRole('button', { name: new RegExp(`${year}년 ${month}월 14일`) })).toBeEnabled();
   });
 
   it('프로그램 제목과 썸네일의 「?」 안내를 보인다', () => {
